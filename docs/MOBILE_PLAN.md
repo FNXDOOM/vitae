@@ -1,12 +1,12 @@
 # Dossier Mobile — Flutter implementation plan
 
-**Opt-in workflows:** Find can search enabled portals and request a score for one profile and complete posting. External scoring services require a separate opt-in. Searches populate the shared library. Score status checks are explicit and unresolved scores remain blocked. Track → Agent drafts can request preparation for a complete candidate scored for an explicitly assigned profile, then show prepared text and unverified claims before a decision. Skills supports adding, regrouping and removing entries. Saved matches offer skill confirmation with optional role evidence. Inbox can page through linked or shared unlinked saved mail, move threads, handle or reopen incoming messages, and dismiss unlinked messages. Web and mobile initial sends and follow-ups reserve delivery before Gmail dispatch. See [configuration and rollout constraints](backend/README.md).
+**Opt-in workflows:** Find can search enabled portals and request a score for one profile and complete posting. External scoring services require a separate opt-in. Searches populate the shared library. Score status checks are explicit and unresolved scores remain blocked. Track → Agent drafts can request preparation for a complete candidate scored for an explicitly assigned profile, then show prepared text and unverified claims before a decision. Skills supports adding, regrouping and removing entries. Saved matches offer skill confirmation with optional role evidence. Inbox can page through linked or shared unlinked saved mail, move threads, handle or reopen incoming messages, and dismiss unlinked messages. Web and mobile initial sends and follow-ups reserve delivery before Gmail dispatch. See [configuration and rollout constraints](BACKEND.md).
 
 **Decision:** Build one Android and iOS app. Open on **Daybook** and use the other five approved designs for their respective tasks. Keep Dossier’s warm paper, dark ink, serif headings, handwritten notes and application-stage colours. Let the user change fonts without changing their exported documents.
 
-**Status:** Native Flutter opens paired sessions in Track or directly in Docs. Today, Week, Inbox and Find share the selected live profile. Inbox and Find require server capabilities. The six-screen demo stays separate. Next.js serves `/pair`, an opt-in `/api/mobile/v1` bridge to Go, and the only AI executor. See [service flags and limits](backend/README.md#optional-mobile-services-in-070) and [the mobile contract](backend/openapi.yaml).
+**Status:** Native Flutter opens paired sessions in Track or directly in Docs. Today, Week, Inbox and Find share the selected live profile. Inbox and Find require server capabilities. The six-screen demo stays separate. Next.js serves `/pair`, an opt-in `/api/mobile/v1` bridge to Go, and the only AI executor. See [service flags and limits](BACKEND.md#optional-mobile-services-in-080) and [the mobile contract](../backend/openapi.yaml).
 
-On both databases, Go first-send snapshots matched Prisma for drafts following the profile and for hand-edited drafts. Tests also verified direct Sent and Interview creation, an open profile edit, a stale send during a web application edit and web undo of Go sends. PostgreSQL first sends from Go and Next now keep a consistent snapshot when a profile edit commits between reads. New status events share an undo order across both writers, including backdated and equal-time events. [Legacy history and coordinated upgrades](backend/README.md#status-history-compatibility) still require a rollout rehearsal. Device handoff, native rendering, live-provider and Google account verification, and store release remain pending.
+On both databases, Go first-send snapshots matched Prisma for drafts following the profile and for hand-edited drafts. Tests also verified direct Sent and Interview creation, an open profile edit, a stale send during a web application edit and web undo of Go sends. PostgreSQL first sends from Go and Next now keep a consistent snapshot when a profile edit commits between reads. New status events share an undo order across both writers, including backdated and equal-time events. [Legacy history and coordinated upgrades](BACKEND.md#status-history-compatibility) still require a rollout rehearsal. Device handoff, native rendering, live-provider and Google account verification, and store release remain pending.
 
 **AI execution decision:** Next remains the only AI executor. Go migration 002 adds `MobileRegenerationAttempt` without changing Prisma `Job` or the v1 response. Next records provider start before delegation and fences document writes by execution revision. Attempts survive job cleanup until application deletion. Recovery resumes only proven queued attempts; legacy interruptions and uncertain outcomes are quarantined. Never overlap old and new Next writers during upgrades or rollback.
 
@@ -20,7 +20,7 @@ The Go store resolves layout settings, profile text, resume photo visibility, co
 
 The opt-in Chromium fixture compares six resume and cover letter previews and PDF text per page on SQLite and PostgreSQL. Chrome 159 produced matching screenshots and a three-page A4 letter with all 32 paragraphs in order. Both paths use the web renderer. The standalone HTTPS tests also download a real resume PDF on both databases. The live native application dialog now previews the exported PDF and shares the same bytes. Flutter tests simulate rasterization and sharing. Verify the native renderer and share sheet on devices, including page order, zoom, right-to-left text and memory use. The separate Proof Room destination still uses demo data.
 
-**0.6.0 implementation:** The live viewer supports opt-in generation and refinement with explicit status checks, PDF sharing, synced Gmail headers, reply drafts and Calendar interview management. Tests use a local AI provider and simulated Google results. Live accounts, native handoff and mobile mail delivery remain open. See [server gates and rollback](backend/README.md#optional-mobile-services-in-060).
+**0.6.0 implementation:** The live viewer supports opt-in generation and refinement with explicit status checks, PDF sharing, synced Gmail headers, reply drafts and Calendar interview management. Tests use a local AI provider and simulated Google results. Live accounts, native handoff and mobile mail delivery remain open. See [server gates and rollback](BACKEND.md#optional-mobile-services-in-080).
 
 **Gmail reply delivery:** Apply `20261222120000_gmail_reply_delivery` and `20261222130000_mobile_reply_receipt` and regenerate both clients before enabling the updated web sender. Drain older senders first. Do not roll back to a sender that ignores receipts. Existing deliveries are not backfilled. Preserve the database during recovery: receipts survive inbox and application deletion and are retained indefinitely. Each stores hashes of the incoming Gmail ID and normalized reply body, reservation time, an optional device-scoped receipt hash and, on success, the outgoing Gmail ID.
 
@@ -54,7 +54,7 @@ The live viewer offers **Check status** when the user reopens a document with a 
 
 Widget and storage tests cover viewer recreation with zero automatic requests, double taps, read-only access, expired jobs, both success outcomes, malformed data, storage failures and a delayed response racing a newer attempt or quarantine. Restored checks send zero POSTs. The v1 schema and secure-storage format are unchanged. Native secure-storage and deployed HTTPS handoff remain unverified.
 
-**Target location:** `mobile/` in this repository. Live data stays separate from demo state. See `backend/openapi.yaml` for the implemented contract, `backend/README.md` for bridge configuration and `mobile/README.md` for pairing instructions.
+**Target location:** `mobile/` in this repository. Live data stays separate from demo state. See `backend/openapi.yaml` for the implemented contract, `BACKEND.md` for bridge configuration and `MOBILE.md` for pairing instructions.
 
 ## Contents
 
@@ -169,7 +169,7 @@ Daybook           File Cabinet      New            Match Deck        Proof Room
 
 ## 3. Appearance, fonts and assets
 
-Use [the web design tokens](src/app/globals.css) as the source of truth. Use semantic names throughout the client, so switching themes updates sheets, controls, text and illustrations together.
+Use [the web design tokens](../src/app/globals.css) as the source of truth. Use semantic names throughout the client, so switching themes updates sheets, controls, text and illustrations together.
 
 | Token | Light | Dark |
 |---|---|---|
@@ -201,9 +201,9 @@ Use [the web design tokens](src/app/globals.css) as the source of truth. Use sem
 
 Show **Aa** samples in each font and a live preview containing a greeting, long company name, stage, date, note and primary button. Provide Save, Cancel and Restore defaults. Persist appearance locally across restarts. Test font fallbacks for missing characters and right-to-left text.
 
-**Font catalogue:** Newsreader, EB Garamond, Source Serif 4, Lora, Libre Caslon Text, Playfair Display, Fraunces, Geist, IBM Plex Sans, Inter, Manrope, Work Sans, Space Grotesk, Jost, Archivo Wide, IBM Plex Mono and JetBrains Mono. Use Caveat separately for notes. Source compatible assets and their licence files from the [font inventory](src/fonts/README.md). Check size and glyph coverage before packaging.
+**Font catalogue:** Newsreader, EB Garamond, Source Serif 4, Lora, Libre Caslon Text, Playfair Display, Fraunces, Geist, IBM Plex Sans, Inter, Manrope, Work Sans, Space Grotesk, Jost, Archivo Wide, IBM Plex Mono and JetBrains Mono. Use Caveat separately for notes. Source compatible assets and their licence files from the [font inventory](FONTS.md). Check size and glyph coverage before packaging.
 
-**Assets:** Reuse the [Dossier monogram](src/app/icon.svg). Use one coherent Icons8 outline family for navigation. The preview used Home `6AGHyLA8bTw4`, Briefcase `482`, Search `e4NkZ7kWAD7f`, Resume `23877`, Calendar `3RCqOpFguMLz`, Inbox `2879` and Bookmark `7a15LKYzKNgi`. Verify usage rights, bundle permitted assets locally and include [Icons8 attribution](https://icons8.com/). Draw the lighthouse, paper plane, folders and stationery as original scalable artwork.
+**Assets:** Reuse the [Dossier monogram](../src/app/icon.svg). Use one coherent Icons8 outline family for navigation. The preview used Home `6AGHyLA8bTw4`, Briefcase `482`, Search `e4NkZ7kWAD7f`, Resume `23877`, Calendar `3RCqOpFguMLz`, Inbox `2879` and Bookmark `7a15LKYzKNgi`. Verify usage rights, bundle permitted assets locally and include [Icons8 attribution](https://icons8.com/). Draw the lighthouse, paper plane, folders and stationery as original scalable artwork.
 
 ## 4. Motion and performance
 
@@ -247,7 +247,7 @@ mobile/
 ```
 
 - **State ownership:** Keep transient gesture state local. Share the active profile, application summaries, selected record and session through repositories. Derive counts from authoritative data rather than maintaining one counter per screen.
-- **Demo mode:** Adapt the [sample applications](prisma/seed/prototype-sample.json). Include Northstar Health, Oaken Studio and Brightline Transit, with dates relative to the test clock. Clearly identify simulated AI and mail. Keep demo changes separate from live data.
+- **Demo mode:** Adapt the [sample applications](../prisma/seed/prototype-sample.json). Include Northstar Health, Oaken Studio and Brightline Transit, with dates relative to the test clock. Clearly identify simulated AI and mail. Keep demo changes separate from live data.
 - **Live mode:** Start online-first. Keep server data in memory by default. Store session credentials in platform-protected storage and non-sensitive appearance settings separately. Clear account state on logout or server change.
 - **Failure handling:** Distinguish initial load, refreshing, empty, disconnected, expired session, conflicting edit and failed write. Preserve unsaved text while recovering. Never silently replace a failed live request with demo data.
 - **Long work:** Track server job IDs. On resume, fetch current status before reconnecting to progress. Ignore stale responses from a previous account, profile or screen selection.
@@ -258,12 +258,12 @@ mobile/
 
 | Repository reference | Implication for mobile |
 |---|---|
-| [Health](src/app/api/health/route.ts) | `GET /api/health` reports availability and version; it does not authenticate the user. |
-| [Session](src/app/api/session/route.ts) and [route guard](src/lib/route.ts) | `GET /api/session` checks an existing browser session. Private routes use session and origin checks. |
-| [Dashboard](src/app/%28app%29/page.tsx) and [board actions](src/app/%28app%29/applications/actions.ts) | Some web features call server code directly. Expose the required operations through a documented mobile contract. |
-| [Job progress](src/app/api/jobs/%5Bid%5D/events/route.ts) | Background jobs have server-sent progress events. These IDs identify work, not job vacancies. |
-| [PDF rendering](src/app/api/pdf/route.ts) | Reuse the existing rendering logic for base resume, tailored resume and cover letter. Temporary download links can expire. |
-| [Domain schema](prisma/schema.prisma) | Preserve application statuses, profile ownership, interview rounds, document versions and agent review rules. |
+| [Health](../src/app/api/health/route.ts) | `GET /api/health` reports availability and version; it does not authenticate the user. |
+| [Session](../src/app/api/session/route.ts) and [route guard](../src/lib/route.ts) | `GET /api/session` checks an existing browser session. Private routes use session and origin checks. |
+| [Dashboard](../src/app/%28app%29/page.tsx) and [board actions](../src/app/%28app%29/applications/actions.ts) | Some web features call server code directly. Expose the required operations through a documented mobile contract. |
+| [Job progress](../src/app/api/jobs/%5Bid%5D/events/route.ts) | Background jobs have server-sent progress events. These IDs identify work, not job vacancies. |
+| [PDF rendering](../src/app/api/pdf/route.ts) | Reuse the existing rendering logic for base resume, tailored resume and cover letter. Temporary download links can expire. |
+| [Domain schema](../prisma/schema.prisma) | Preserve application statuses, profile ownership, interview rounds, document versions and agent review rules. |
 
 ### Target mobile contract — partially implemented
 
@@ -319,7 +319,7 @@ The first release focuses on these six journeys. Full desktop administration, ba
 
 ### Local checks from `mobile/`
 
-See [mobile verification and screenshots](mobile/README.md#23-december-2026). The widget suite uses demo data and mocked network responses. The [Go integration suite](backend/README.md#verify) exercises the production Next bridge with disposable databases. The five native journeys still require a paired device and isolated accounts. There is no `integration_test/` device suite yet.
+See [mobile verification and screenshots](MOBILE.md#23-december-2026). The widget suite uses demo data and mocked network responses. The [Go integration suite](BACKEND.md#verify) exercises the production Next bridge with disposable databases. The five native journeys still require a paired device and isolated accounts. There is no `integration_test/` device suite yet.
 
 ```sh
 flutter doctor -v

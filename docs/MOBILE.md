@@ -20,7 +20,7 @@ When the session advertises `documents.change`, use **Edit** on a saved unit or 
 - Previews allow up to 12 pages, 24 MiB of page images and 20 seconds of rendering. If preview fails, saved text and direct sharing remain available. Email documents have no PDF controls. Flutter web stays in demo mode.
 - When the writable device session advertises `documents.regenerateUnit`, an eligible persisted resume or cover-letter unit can be regenerated explicitly. The viewer polls only the safe job projection with bounded backoff; email, trimmed units, non-written frame units (sender/date/signature), verbatim resume units, and read-only sessions do not expose a start control. Persisted written recipient/greeting units remain eligible. The server capability remains disabled by default.
 - Regeneration attempts are durably scoped by a random device ID, origin, profile, application, kind, and unit in secure storage. Attempt records never contain bearer tokens or document text. A restored pending record with a known job ID offers **Check status**, including for a read-only session with access to its own job. Each tap checks once. Only the original active attempt polls automatically. Confirmed `DONE` clears a matching pending record and refreshes the document and its history. Ambiguous starts, unknown outcomes and failures remain blocked across viewer and process restoration. Widget disposal never clears a record.
-- Live application details can generate a missing resume or cover letter, refine one saved document, share a server-rendered PDF, view synced Gmail subjects and inspect a linked interview. Each control requires the corresponding [server capability](../backend/README.md#optional-mobile-services-in-080).
+- Live application details can generate a missing resume or cover letter, refine one saved document, share a server-rendered PDF, view synced Gmail subjects and inspect a linked interview. Each control requires the corresponding [server capability](BACKEND.md#optional-mobile-services-in-080).
 - **Skills** beside the live profile selector opens the selected profile’s list. Add a skill, change its group or confirm removal. Removing a skill also detaches it from roles and projects. For a saved match, confirm the suggested skill and optionally link a role and one example of your work. Older roles load in batches of 100.
 - **Track → Agent drafts → Candidates** shows complete postings with a saved score for a search assigned to your profile. **Prepare with AI** requests a resume and cover letter. Refresh the queue to check progress. Read the prepared documents and verify claims before approval. Approval adds a draft to Track. Dismissal deletes it.
 - **Find** can search configured portals and request a score for a complete posting. Check status explicitly. Search results enter the shared library. The selected scoring service receives posting and profile data.
@@ -35,7 +35,7 @@ When the session advertises `documents.change`, use **Edit** on a saved unit or 
 
 ## Run
 
-From this directory:
+From the repository’s `mobile/` directory:
 
     flutter pub get
     flutter run -d chrome
@@ -61,7 +61,7 @@ iOS builds require a macOS host with Xcode and an Apple developer setup.
 
 All 125 Flutter tests passed with `flutter test --no-pub`. Analysis and formatting passed. The six demo destinations were tested in light and dark themes at 320 × 700 and 640 × 360, with 100% and 130% app text size. These tests check layout errors. Screen-reader navigation, native sharing, secure storage and device frame timing still require hardware.
 
-Demo screenshots from a 390 × 844 browser viewport: [Today](screenshots/today.png), [Track](screenshots/track.png), [Find](screenshots/find.png), [Docs](screenshots/docs.png), [Week](screenshots/week.png), [Inbox](screenshots/inbox.png).
+Demo screenshots from a 390 × 844 browser viewport: [Today](../mobile/screenshots/today.png), [Track](../mobile/screenshots/track.png), [Find](../mobile/screenshots/find.png), [Docs](../mobile/screenshots/docs.png), [Week](../mobile/screenshots/week.png), [Inbox](../mobile/screenshots/inbox.png).
 
 ### 20 December 2026
 
@@ -88,7 +88,7 @@ For opt-in frame timing logs use `flutter run --profile --dart-define=DOSSIER_FR
 
 ## Live integration boundary
 
-1. Configure the private Go service and the Next.js bridge as described in [backend setup](../backend/README.md#reverse-proxy-requirement).
+1. Configure the private Go service and the Next.js bridge as described in [backend setup](BACKEND.md#reverse-proxy-requirement).
 2. In the native app, open profile settings → **Open live applications**. Enter your server's HTTPS origin, then tap **Get pairing code**. The Flutter web preview stays in demo mode.
 3. Tap **Open Vitae in browser**, sign in, enter the six digits shown on your phone and approve. Return to the app to finish the single-use exchange. The browser link contains only the pairing ID.
 4. Choose a profile. The live File Cabinet refreshes on resume, every minute while active and on **Sync now**. A new draft saves to the selected profile. Use the row menu to change its stage, including marking it as sent on servers that advertise `applications.firstSend`. Stale edits trigger a refresh instead of overwriting a newer change.
@@ -98,7 +98,7 @@ For opt-in frame timing logs use `flutter run --profile --dart-define=DOSSIER_FR
 
 The server origin and token are stored together using native secure storage. Live application records are held in memory; there is no offline application write queue. Regeneration attempt metadata is persisted separately without duplicating the bearer token or document text. If a draft response is lost, sync first. Retrying the same company and role in the same profile reuses the request key until a different draft is submitted or the live screen closes.
 
-See `../backend/README.md` and `../backend/openapi.yaml` for the implemented `/api/mobile/v1` contract and its limits. First-send snapshots and persisted document/version reads are verified on SQLite and PostgreSQL. The typed Flutter client decodes only the safe regeneration projection; the viewer supports capability-gated start/status polling alongside document/version reads. Full Proof Room WYSIWYG rendering/editing, provider execution, PDF rendering, Google sync, and mail delivery remain server-side work. Real unit regeneration requires explicit server enablement and the session capability. The original product boundary and later integration milestones remain in `../MOBILE_PLAN.md` section 6.
+See `BACKEND.md` and `../backend/openapi.yaml` for the implemented `/api/mobile/v1` contract and its limits. First-send snapshots and persisted document/version reads are verified on SQLite and PostgreSQL. The typed Flutter client decodes only the safe regeneration projection; the viewer supports capability-gated start/status polling alongside document/version reads. Full Proof Room WYSIWYG rendering/editing, provider execution, PDF rendering, Google sync, and mail delivery remain server-side work. Real unit regeneration requires explicit server enablement and the session capability. The original product boundary and later integration milestones remain in `MOBILE_PLAN.md` section 6.
 
 ## Project map
 
@@ -115,4 +115,4 @@ See `../backend/README.md` and `../backend/openapi.yaml` for the implemented `/a
 
 ## Assets
 
-See ATTRIBUTION.md for historical Icons8 credits and current font/brand notices. Font licence texts are in assets/fonts/licenses.
+See [asset attribution](ATTRIBUTION.md) for historical Icons8 credits and current font/brand notices. Font licence texts are in assets/fonts/licenses.

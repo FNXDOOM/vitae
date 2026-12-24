@@ -17,7 +17,7 @@ describe("sqliteSchema", () => {
 });
 
 describe("the SQLite migrations", () => {
-  it("make exactly prisma/sqlite/schema.prisma (make a migration for SQLite too, see DEVELOPMENT.md)", () => {
+  it("make exactly prisma/sqlite/schema.prisma (make a migration for SQLite too, see docs/DEVELOPMENT.md)", () => {
     // `migrate diff --exit-code` exits with 2, and lists the difference, when there is one.
     const diff = spawnSync(
       process.execPath,

@@ -183,7 +183,7 @@ for (const item of ordered) {
   const {path, name, callers} = item;
   if (path !== previousPath) {
     previousPath = path;
-    report.push("", `## [\`${path}\`](<${path}>)`, "", "| Export | Caller | Target | Related Go path | Flutter | Test lead |", "|---|---|---|---|---|---|");
+    report.push("", `## [\`${path}\`](<../${path}>)`, "", "| Export | Caller | Target | Related Go path | Flutter | Test lead |", "|---|---|---|---|---|---|");
   }
   const key = `${path}:${name}`;
   const [owner, endpoint, screen, test] = mappings.get(key) ?? [pending];
@@ -206,13 +206,14 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](backend/README.md#optional-mobile-services-in-080) for the other operations.
+Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
 Regenerate with \`node scripts/migration-inventory.mjs\`; use \`--check\` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
 ${report.join("\n")}\n`;
+const inventory = "docs/MIGRATION_INVENTORY.md";
 if (process.argv.includes("--check")) {
-  if (read("MIGRATION_INVENTORY.md") !== output) throw Error("Migration inventory is stale");
-} else writeFileSync("MIGRATION_INVENTORY.md", output);
+  if (read(inventory) !== output) throw Error("Migration inventory is stale");
+} else writeFileSync(inventory, output);
 console.log(title);

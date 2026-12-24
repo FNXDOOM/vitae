@@ -1,6 +1,6 @@
 # Security
 
-Vitae is a single-user app you run on your own server. It holds your career history, your job applications and, if you use a hosted model, an AI provider's API key. This page covers what protects that data, what it expects from your setup, and how to report a problem. What Vitae keeps, for how long and who receives what is in [PRIVACY.md](PRIVACY.md).
+Vitae is a single-user app you run on your own server. It holds your career history, your job applications and, if you use a hosted model, an AI provider's API key. This page covers what protects that data, what it expects from your setup, and how to report a problem. What Vitae keeps, for how long and who receives what is in [PRIVACY.md](../PRIVACY.md).
 
 ## Reporting a vulnerability
 

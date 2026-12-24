@@ -1,6 +1,6 @@
 // The SQLite schema is made from the PostgreSQL one, so the data model has
 // one source. After editing prisma/schema.prisma, run `yarn sqlite-schema`,
-// then make a migration for each database (see DEVELOPMENT.md).
+// then make a migration for each database (see docs/DEVELOPMENT.md).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

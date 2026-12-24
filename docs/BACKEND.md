@@ -20,7 +20,7 @@ Implemented in the current worktree:
 - A Flutter viewer with lazy document and version reads. Manual edits and restoration share the optional `documents.change` capability. Unit regeneration is independently gated.
 - Bounded HTTP/server pools, strict JSON decoding, security headers, same-origin browser approval, optional HTTPS enforcement, and graceful shutdown.
 
-The OpenAPI contract is in [openapi.yaml](openapi.yaml). Environment names and safe defaults are in [.env.example](.env.example).
+The OpenAPI contract is in [openapi.yaml](../backend/openapi.yaml). Environment names and safe defaults are in [.env.example](../backend/.env.example).
 
 ## Deliberate boundaries
 
@@ -85,11 +85,11 @@ All switches default off. Pair each Go flag with the corresponding Next flag bel
 | `calendar.create` (writable devices, requires both Calendar read flags) | `DOSSIER_GO_CALENDAR_CREATE` | `DOSSIER_MOBILE_CALENDAR_CREATE` |
 | `calendar.change` (writable devices, requires both Calendar read flags) | `DOSSIER_GO_CALENDAR_CHANGE` | `DOSSIER_MOBILE_CALENDAR_CHANGE` |
 
-`POST .../gmail/reply` reviews the latest saved reply by email ID and draft revision. The device must display the full review and obtain explicit approval before repeating the request with the five-minute confirmation. Only Next contacts Gmail. `GET .../gmail/reply/{receipt}` checks the device-scoped database record without contacting Google. `UNKNOWN` cannot establish that delivery failed. Never automatically repeat a send. Apply both [delivery migrations](../MOBILE_PLAN.md) and drain old senders before rollout.
+`POST .../gmail/reply` reviews the latest saved reply by email ID and draft revision. The device must display the full review and obtain explicit approval before repeating the request with the five-minute confirmation. Only Next contacts Gmail. `GET .../gmail/reply/{receipt}` checks the device-scoped database record without contacting Google. `UNKNOWN` cannot establish that delivery failed. Never automatically repeat a send. Apply both [delivery migrations](MOBILE_PLAN.md) and drain old senders before rollout.
 
 `POST .../calendar/change` independently supports `move` and `delete` for upcoming, single, timed events with no attendees in the selected calendar. Supply the application revision, `previous` UTC time and `start` UTC time (equal to `previous` for deletion). Review first, then include the returned confirmation with the same inputs. The five-minute review binds the event version and operation. Google receives `If-Match` with the reviewed version. A precondition failure restores the previous local date if the reservation still matches. An uncertain result retains the reservation. Inspect the linked event before reconciling on the web.
 
-`POST .../calendar/schedule` reviews a future interview for an application with no scheduled date or Calendar link. The response includes the connected account email, destination calendar, title, duration and a five-minute confirmation bound to the device, application, profile, revision and event details. Submit the same inputs with that confirmation only after explicit approval. A successful confirmation consumes the application revision, saves the date and round, and creates one event without inviting attendees. Status stays unchanged. For a timeout or an uncertain result, refresh Vitae and inspect Calendar before doing anything else. Never retry the POST automatically. See [recovery and rollback](../MOBILE_PLAN.md) before enabling writes.
+`POST .../calendar/schedule` reviews a future interview for an application with no scheduled date or Calendar link. The response includes the connected account email, destination calendar, title, duration and a five-minute confirmation bound to the device, application, profile, revision and event details. Submit the same inputs with that confirmation only after explicit approval. A successful confirmation consumes the application revision, saves the date and round, and creates one event without inviting attendees. Status stays unchanged. For a timeout or an uncertain result, refresh Vitae and inspect Calendar before doing anything else. Never retry the POST automatically. See [recovery and rollback](MOBILE_PLAN.md) before enabling writes.
 
 Next owns provider calls, printing and Google access. The signed `document-ai` command uses migration 002 and a single `DOCUMENT_AI` attempt per application. The `document-ai:` receipt binds device, key and payload. `GET .../ai/{jobId}` returns only `jobId` and `status`. The existing unit projection stays unchanged. An unresolved or failed whole-document request blocks new mobile changes and web AI starts on that application, including failures before provider execution. There is no retry or reset endpoint. Do not delete records to bypass the block.
 
@@ -302,7 +302,7 @@ For deployment, rehearse draining the actual Go and Next services with controlle
 
 ## Verify
 
-From `dossier/backend`:
+From the repository’s `backend/` directory:
 
 ```bash
 go fmt ./cmd/... ./internal/...

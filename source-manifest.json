@@ -17,7 +17,7 @@
   ],
   ".github/ISSUE_TEMPLATE/config.yml": [
     "100644",
-    "301e880c98f00eb66d1c58410201fcdf3f3bd802c1c224d6135c8e71bc832904"
+    "6f1363ee50818514a7b2e2af66bf71c774655f8fac18e1ad11e40284663baca8"
   ],
   ".github/ISSUE_TEMPLATE/feature_request.yml": [
     "100644",
@@ -99,18 +99,6 @@
     "100644",
     "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0"
   ],
-  "CHANGELOG.md": [
-    "100644",
-    "a746a1c785c0d35020e31b0984c3a372d04dd3c42c4203b88c5d4b2b81866d0d"
-  ],
-  "CONTRIBUTING.md": [
-    "100644",
-    "4c0d8e5e0c37da1b66fc109dbf0776515a0d0de68f3568b1e90ae841aee1388a"
-  ],
-  "DEVELOPMENT.md": [
-    "100644",
-    "1dcf25eb4608a55d67b9535baf06976453b5b068fb059e47b5739deb9a59b1d1"
-  ],
   "Dockerfile": [
     "100644",
     "e7cf6091a13e4d6d77661d3c2fe2745b0cedb1847cc5a6f1743a4b43c8204275"
@@ -119,33 +107,17 @@
     "100644",
     "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
   ],
-  "MIGRATION_CHECKLIST.md": [
-    "100644",
-    "c9b10c5e7550973d233641f9ac468ccd285e97361d69c1f6cc220ec459965581"
-  ],
-  "MIGRATION_INVENTORY.md": [
-    "100644",
-    "5fefb265cebced15a5f1dbc6eb259081a10317adc128b06077304e753b6da92a"
-  ],
-  "MOBILE_PLAN.md": [
-    "100644",
-    "8d5c833a36e8001a94bf3d626aaa08252dc7311280b6d0607cd54a290b2a3518"
-  ],
   "NOTICE.md": [
     "100644",
-    "a45f3c1de38d7bf6dd7ec5237b5bd79f4ab873ef0a8b870a75044c0441f88a1e"
+    "50b9120802a868166d9209ce271278fb6752b04b279566d8cbda974198f8db8c"
   ],
   "PRIVACY.md": [
     "100644",
-    "d197f770fd8a7259dde069889b4f100fa22291f5a6166623ed3f43734f0ea0c7"
+    "f85f54f1037d7e7468115ed9f2f1955d53ea8d8dc1c32f85569d01714cebbb06"
   ],
   "README.md": [
     "100644",
-    "0a109a92c8ed5e13cc2cf65f852f8ecb0591483b0805b0dd02c631fbd251855b"
-  ],
-  "SECURITY.md": [
-    "100644",
-    "5809d1ae047a75c0e10a5d640013d0f88d58a549e013d84a4432373cb999fb63"
+    "404d87ce658a87cdc3dc2eaebc263846a24572e38e7f876f730c88cffc66d236"
   ],
   "backend/.env.example": [
     "100644",
@@ -154,10 +126,6 @@
   "backend/.gitignore": [
     "100644",
     "f447020dbbf6c42f8e1cb0f4d477496aeec7e5f991208f12d92aa26f3281d1c0"
-  ],
-  "backend/README.md": [
-    "100644",
-    "f2178463711edb86690a24b2c1b983f1440db602cd5a29998e232001966bcccb"
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
@@ -753,7 +721,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "c50bae4c978dd0ffb5b20ed2fb5407bc668d415eca7634044a24f9b7e27784b2"
+    "a28c0fd1b203b207be1d0eec629c382b710899d34aa5e5f472d7f21a3cc0e3ce"
   ],
   "captain-definition": [
     "100644",
@@ -785,7 +753,7 @@
   ],
   "desktop/electron-builder.yml": [
     "100644",
-    "6f11d8ed14b252d9943cd502fdc30781e68ef1d7c4092bd6cc42ad57422d976c"
+    "85cff2308d9a66ba320603274a8ee2af19447c9dee2001b5d114fba929f55c19"
   ],
   "desktop/package.json": [
     "100644",
@@ -882,6 +850,62 @@
   "docker/studio-proxy.mjs": [
     "100644",
     "0cf4e36789e08fda090c277d8712ef615ae1cb44296a910ef7d6ed6200c2bb4d"
+  ],
+  "docs/ATTRIBUTION.md": [
+    "100644",
+    "08b81e0a48698061357ec9a3f59cb0129fb535d10308811bf74cf19b6f00aa8e"
+  ],
+  "docs/BACKEND.md": [
+    "100644",
+    "8970d427a3c3424b309395c51f8f9ba9291e9859d22dea39d15757842b88d59d"
+  ],
+  "docs/CHANGELOG.md": [
+    "100644",
+    "31295ae36ae797c13ef4db52742476d01a0fe7d1475b8ef9a29f9d5b147bf8ee"
+  ],
+  "docs/CONTRIBUTING.md": [
+    "100644",
+    "96321577f822457bf6ca4c5b2820c8b0ddb4d3454b847181d9386d20965c4154"
+  ],
+  "docs/DEVELOPMENT.md": [
+    "100644",
+    "95e7b4f7f1b609cddf74bdc85ffbeb57ef61ce8706035fff8b111eebdbdec00a"
+  ],
+  "docs/FONTS.md": [
+    "100644",
+    "c0f1c0f61e7d3158ab784e3b9f54dece46e0582cf7d34b71ce645394b64a8f0b"
+  ],
+  "docs/IOS_LAUNCH_SCREEN.md": [
+    "100644",
+    "3ecfe9565905394034aa1fb55f17b7d9cc1110d5d8e14fa7ecc60cf5be569d82"
+  ],
+  "docs/MIGRATION_CHECKLIST.md": [
+    "100644",
+    "4d9d85c1aa40bb0e786422b5e169fb8d2e85541b2ebd7402702a800261671920"
+  ],
+  "docs/MIGRATION_INVENTORY.md": [
+    "100644",
+    "72be34d65e4f5b8f23cc0fce6f6c57f6384ae1a6327afff5d660d3eaec00d70a"
+  ],
+  "docs/MOBILE.md": [
+    "100644",
+    "c8e7bd54f8a880b8fc2f697d36806b3f666aff6be0c7e1b582020782c6becf36"
+  ],
+  "docs/MOBILE_PLAN.md": [
+    "100644",
+    "0d3b3aa8df8144148bad6d647757b54002235f118728ef664d0ba61bd037753c"
+  ],
+  "docs/README.md": [
+    "100644",
+    "e679c4a08cc79fd55fe8d0335d6e268341f5a485b4997e109635009ee5b5d180"
+  ],
+  "docs/SECURITY.md": [
+    "100644",
+    "516d0d8c7f91be9b596ebe05cdcc77b35db0756d2d02d079758be866816350d7"
+  ],
+  "docs/SELF_HOSTING.md": [
+    "100644",
+    "8e414c8f23f860c0ee5b3f15e890f7b816f0001408635788ebe0e926dc01e41e"
   ],
   "e2e/accessibility.spec.ts": [
     "100644",
@@ -1081,7 +1105,7 @@
   ],
   "eslint.config.mjs": [
     "100644",
-    "7de33b626f998b92772d44deb3168aa4e07e56f958175adb30d2aacdc158af9a"
+    "614d6acf55abef861e0c4d81fc5fd06e1824e4665d0d28c5c7e4d6199128b4f2"
   ],
   "knip.json": [
     "100644",
@@ -1094,14 +1118,6 @@
   "mobile/.metadata": [
     "100644",
     "18bb993f814a62719ae6f1c8a3eff7bba48739c1b59699d0c1abc43c73e5e1a1"
-  ],
-  "mobile/ATTRIBUTION.md": [
-    "100644",
-    "08b81e0a48698061357ec9a3f59cb0129fb535d10308811bf74cf19b6f00aa8e"
-  ],
-  "mobile/README.md": [
-    "100644",
-    "0073257fb97356738b293de81603aa6e8073c8ea86b23df9d5155204a8cb793e"
   ],
   "mobile/analysis_options.yaml": [
     "100644",
@@ -1523,10 +1539,6 @@
     "100644",
     "93ae7d494fad0fb30cbf3ae746a39c4bc7a0f8bbf87fbb587a3f3c01f3c5ce20"
   ],
-  "mobile/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md": [
-    "100644",
-    "a985b626c4f7546a8ba392d135e9226c3547c8e2b46895f5f2bdf40d7b14ef9f"
-  ],
   "mobile/ios/Runner/Base.lproj/LaunchScreen.storyboard": [
     "100644",
     "857e61203b3deafb05766d8fcda898b86a7cb6f3d5e385ecc9926c4d698215e9"
@@ -1897,11 +1909,11 @@
   ],
   "playwright.config.ts": [
     "100644",
-    "0ee1f4bd81b40075422cfe5a65a08d99cf9fda2c20ac9544a8f84b3a34ce33ef"
+    "d093ebad73cdae5a7bd1fbc4b443cf21ba8696e9bbbf9f71bb260b8762b5b78b"
   ],
   "playwright.readme.config.ts": [
     "100644",
-    "0298e8364f51c44ea1d6eab874a0a4d6339324ea01fb307cf686fbbd83cda758"
+    "1bc24b4951126da1197edcbf668e19a79e49dae9e8be982decb1feaca45048e3"
   ],
   "postcss.config.mjs": [
     "100644",
@@ -2237,11 +2249,11 @@
   ],
   "prisma/sqlite/derive.test.ts": [
     "100644",
-    "81c70d045e5ccb642edcf0d05147a624f8ad60661e7ee75a7d0ce56282d37e54"
+    "3804d8f861d969fc0449bbc1460bf2e6179c8d5111537f090fe55f171d1a33a4"
   ],
   "prisma/sqlite/derive.ts": [
     "100644",
-    "4ea486f2f11c19e769ab83983cd1caf1e665c31fc23f25c14d9824fb9f696f23"
+    "aa3431bf2431fe0c5202db6a141c0071cb47498d2361ac6172bc5dc4881e71d8"
   ],
   "prisma/sqlite/migrations.test.ts": [
     "100644",
@@ -2425,7 +2437,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "57bd7a346f2481f913213b4fd92cd7024b0ba250636b740272ed9389ad272567"
+    "27689164be3a20f9c1f35b0e151d16cbd1a096a60fec542cc7dc91728588c54a"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",
@@ -2441,7 +2453,7 @@
   ],
   "site/index.html": [
     "100644",
-    "0310acd3728e61a0f7dd978247582b87293d3f8c35b5c7657083c978ee48668e"
+    "341baaf25ef20bfef2d92b6252b30594495246c19b2dc821e31034ddc4547c63"
   ],
   "site/main.js": [
     "100644",
@@ -3629,7 +3641,7 @@
   ],
   "src/app/api/import/route.ts": [
     "100644",
-    "3b12f13a6ba4affe502d00311da2574454c7a1b0034673bc9adb090ae98b7978"
+    "62c2a26ed617d0f9bef2a81a9939665b1c201cca8eb61b6378dc9a501e5445a0"
   ],
   "src/app/api/internal/mobile/v1/agent-review/route.ts": [
     "100644",
@@ -4171,10 +4183,6 @@
     "100644",
     "efe7e9ccae290a07da97a4c732c391af625464ab0885651681dcd189228dc63d"
   ],
-  "src/fonts/README.md": [
-    "100644",
-    "5cee777f4468f2850959304d7a02b9cb65408dd01ae2e6313f59b3109ddfb5d4"
-  ],
   "src/fonts/archivo/ArchivoExpanded-Bold.woff2": [
     "100644",
     "611c57bb7f9288f88d2152c4ed594dda675f21c028334f69f03397c5a3f9c006"
@@ -4369,7 +4377,7 @@
   ],
   "src/fonts/index.ts": [
     "100644",
-    "5d5ce7de68d15dbc7f05299396085a095a78294c21e0eabc5b2378541ebab259"
+    "390f82bbd3f51ff6e305105aa70d9296f2048e53aa8e76b58ed35910af3446fd"
   ],
   "src/fonts/inter/Inter-Bold.woff2": [
     "100644",
@@ -5405,7 +5413,7 @@
   ],
   "src/lib/db-lock.ts": [
     "100644",
-    "e1365276dfdf3b9a18e9f161a8210d074b6406620ed02cacdf60c6ff9ed9ffb4"
+    "acd6114a2519201f04bafbca41fd7c757f1eddee1984abca4c6528a5c7cbb543"
   ],
   "src/lib/dedupe.test.ts": [
     "100644",

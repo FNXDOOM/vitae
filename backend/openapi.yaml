@@ -16,7 +16,7 @@ info:
     Manual edits and restores are independently disabled by default.
     Whole-document generation, refinement, PDF export, Gmail,
     Calendar, manual provider retry, and session refresh remain unavailable. See
-    README.md before running the additive migration against a copy of an existing
+    docs/BACKEND.md before running the additive migration against a copy of an existing
     Vitae database.
 servers:
   - url: http://127.0.0.1:8081

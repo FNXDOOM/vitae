@@ -7,7 +7,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     // SQLite has no skipDuplicates, and the PostgreSQL client's types used for
-    // both don't catch it (see SQLite in DEVELOPMENT.md).
+    // both don't catch it (see SQLite in docs/DEVELOPMENT.md).
     rules: {
       "no-restricted-syntax": [
         "error",

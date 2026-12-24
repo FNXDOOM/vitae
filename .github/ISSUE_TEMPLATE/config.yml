@@ -8,4 +8,4 @@ contact_links:
     about: What to do about the problems people run into most.
   - name: Report a security problem
     url: https://github.com/FNXDOOM/vitae/security/advisories/new
-    about: Report it privately, never in a public issue. SECURITY.md says how.
+    about: Report it privately, never in a public issue. docs/SECURITY.md says how.

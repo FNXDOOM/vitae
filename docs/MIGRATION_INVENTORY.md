@@ -8,13 +8,13 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](backend/README.md#optional-mobile-services-in-080) for the other operations.
+Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
 Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
 
-## [`src/app/(app)/actions.ts`](<src/app/(app)/actions.ts>)
+## [`src/app/(app)/actions.ts`](<../src/app/(app)/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -24,7 +24,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | rememberQuietDays | `app/(app)/quiet-days.tsx` | Migrate | — | — | Gap |
 | writeDailyNoteAction | `app/(app)/daily-note.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(app)/agent/actions.ts`](<src/app/(app)/agent/actions.ts>)
+## [`src/app/(app)/agent/actions.ts`](<../src/app/(app)/agent/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -39,7 +39,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
 | setRecurringSearchEnabled | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
 
-## [`src/app/(app)/applications/[id]/actions.ts`](<src/app/(app)/applications/[id]/actions.ts>)
+## [`src/app/(app)/applications/[id]/actions.ts`](<../src/app/(app)/applications/[id]/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -89,7 +89,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | updateNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 
-## [`src/app/(app)/applications/[id]/part-actions.ts`](<src/app/(app)/applications/[id]/part-actions.ts>)
+## [`src/app/(app)/applications/[id]/part-actions.ts`](<../src/app/(app)/applications/[id]/part-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -98,14 +98,14 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(app)/applications/actions.ts`](<src/app/(app)/applications/actions.ts>)
+## [`src/app/(app)/applications/actions.ts`](<../src/app/(app)/applications/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | rememberListView | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
 | reorderBoard | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
 
-## [`src/app/(app)/jobs/actions.ts`](<src/app/(app)/jobs/actions.ts>)
+## [`src/app/(app)/jobs/actions.ts`](<../src/app/(app)/jobs/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -131,13 +131,13 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | score-posting.db.test.ts |
 | unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
 
-## [`src/app/(app)/jump/actions.ts`](<src/app/(app)/jump/actions.ts>)
+## [`src/app/(app)/jump/actions.ts`](<../src/app/(app)/jump/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | jumpSearch | `app/(app)/jump/jump-to.tsx` | Migrate | — | — | Gap |
 
-## [`src/app/(app)/new/actions.ts`](<src/app/(app)/new/actions.ts>)
+## [`src/app/(app)/new/actions.ts`](<../src/app/(app)/new/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -150,7 +150,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | startWritingApplication | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
 | trackApplication | `app/(app)/new/track-it.tsx` | Migrate | applications | live_screen | TestMobileApplicationJourney |
 
-## [`src/app/(app)/profile/actions.ts`](<src/app/(app)/profile/actions.ts>)
+## [`src/app/(app)/profile/actions.ts`](<../src/app/(app)/profile/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -215,7 +215,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setSkillOrder | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills/order | skill_order | TestProfileSkillOrder |
 | sortEntriesByDate | `app/(app)/profile/education-section.tsx`<br>`app/(app)/profile/experience-section.tsx`<br>`app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
 
-## [`src/app/(app)/profile/profiles-actions.ts`](<src/app/(app)/profile/profiles-actions.ts>)
+## [`src/app/(app)/profile/profiles-actions.ts`](<../src/app/(app)/profile/profiles-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -227,7 +227,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setProfileLevels | `app/(app)/profile/levels-field.tsx` | Migrate | — | — | Gap |
 | setProfileWorkplace | `app/(app)/profile/workplace-field.tsx` | Migrate | — | — | Gap |
 
-## [`src/app/(app)/resume/actions.ts`](<src/app/(app)/resume/actions.ts>)
+## [`src/app/(app)/resume/actions.ts`](<../src/app/(app)/resume/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -241,7 +241,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setFitBaseResume | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
 | setTailoringCaps | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(app)/settings/actions.ts`](<src/app/(app)/settings/actions.ts>)
+## [`src/app/(app)/settings/actions.ts`](<../src/app/(app)/settings/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -285,7 +285,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | updatePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
 | updateSettings | `app/(app)/settings/about-section.tsx`<br>`app/(app)/settings/ai-behaviour.tsx`<br>`app/(app)/settings/data-section.tsx`<br>`app/(app)/settings/documents-section.tsx`<br>`app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(app)/settings/notifications-actions.ts`](<src/app/(app)/settings/notifications-actions.ts>)
+## [`src/app/(app)/settings/notifications-actions.ts`](<../src/app/(app)/settings/notifications-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -298,7 +298,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 | testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(app)/startups/actions.ts`](<src/app/(app)/startups/actions.ts>)
+## [`src/app/(app)/startups/actions.ts`](<../src/app/(app)/startups/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -309,7 +309,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setStartupStatus | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
 | startScoringStartup | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
 
-## [`src/app/(setup)/welcome/actions.ts`](<src/app/(setup)/welcome/actions.ts>)
+## [`src/app/(setup)/welcome/actions.ts`](<../src/app/(setup)/welcome/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -317,127 +317,127 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | findLocalAi | `app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
 | saveSetupGuide | `app/(setup)/welcome/setup-frame.tsx` | Retain | — | — | Gap |
 
-## [`src/app/api/desktop/browser-link/route.ts`](<src/app/api/desktop/browser-link/route.ts>)
+## [`src/app/api/desktop/browser-link/route.ts`](<../src/app/api/desktop/browser-link/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Desktop client | Retain | — | — | Gap |
 
-## [`src/app/api/desktop/browser-sign-in/route.ts`](<src/app/api/desktop/browser-sign-in/route.ts>)
+## [`src/app/api/desktop/browser-sign-in/route.ts`](<../src/app/api/desktop/browser-sign-in/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Desktop client | Retain | — | — | Gap |
 
-## [`src/app/api/desktop/sign-in/route.ts`](<src/app/api/desktop/sign-in/route.ts>)
+## [`src/app/api/desktop/sign-in/route.ts`](<../src/app/api/desktop/sign-in/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Desktop client | Retain | — | — | Gap |
 
-## [`src/app/api/downloads/[id]/route.ts`](<src/app/api/downloads/[id]/route.ts>)
+## [`src/app/api/downloads/[id]/route.ts`](<../src/app/api/downloads/[id]/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web download | Retain | — | — | Gap |
 
-## [`src/app/api/export/route.ts`](<src/app/api/export/route.ts>)
+## [`src/app/api/export/route.ts`](<../src/app/api/export/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Backup export | Retain | — | — | Gap |
 
-## [`src/app/api/google/callback/route.ts`](<src/app/api/google/callback/route.ts>)
+## [`src/app/api/google/callback/route.ts`](<../src/app/api/google/callback/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Google authorization | Retain | — | — | Gap |
 
-## [`src/app/api/google/connect/route.ts`](<src/app/api/google/connect/route.ts>)
+## [`src/app/api/google/connect/route.ts`](<../src/app/api/google/connect/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Google authorization | Retain | — | — | Gap |
 
-## [`src/app/api/health/route.ts`](<src/app/api/health/route.ts>)
+## [`src/app/api/health/route.ts`](<../src/app/api/health/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Service probe | Retain | — | — | Gap |
 
-## [`src/app/api/import/route.ts`](<src/app/api/import/route.ts>)
+## [`src/app/api/import/route.ts`](<../src/app/api/import/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Backup restore | Retain | — | — | Gap |
 
-## [`src/app/api/internal/mobile/v1/agent-review/route.ts`](<src/app/api/internal/mobile/v1/agent-review/route.ts>)
+## [`src/app/api/internal/mobile/v1/agent-review/route.ts`](<../src/app/api/internal/mobile/v1/agent-review/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | agent-drafts/{id} | agent_review | TestApplicationReadFullStackHTTPS |
 
-## [`src/app/api/internal/mobile/v1/application-read/route.ts`](<src/app/api/internal/mobile/v1/application-read/route.ts>)
+## [`src/app/api/internal/mobile/v1/application-read/route.ts`](<../src/app/api/internal/mobile/v1/application-read/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | documents/{kind}/pdf | pdf_proof | TestApplicationReadFullStackHTTPS |
 
-## [`src/app/api/internal/mobile/v1/document-ai/route.ts`](<src/app/api/internal/mobile/v1/document-ai/route.ts>)
+## [`src/app/api/internal/mobile/v1/document-ai/route.ts`](<../src/app/api/internal/mobile/v1/document-ai/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
 
-## [`src/app/api/internal/mobile/v1/document-change/route.ts`](<src/app/api/internal/mobile/v1/document-change/route.ts>)
+## [`src/app/api/internal/mobile/v1/document-change/route.ts`](<../src/app/api/internal/mobile/v1/document-change/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
 
-## [`src/app/api/internal/mobile/v1/interview/route.ts`](<src/app/api/internal/mobile/v1/interview/route.ts>)
+## [`src/app/api/internal/mobile/v1/interview/route.ts`](<../src/app/api/internal/mobile/v1/interview/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | calendar/change | schedule_interview | TestInterviewReviewAndConfirmation |
 
-## [`src/app/api/internal/mobile/v1/position-search/route.ts`](<src/app/api/internal/mobile/v1/position-search/route.ts>)
+## [`src/app/api/internal/mobile/v1/position-search/route.ts`](<../src/app/api/internal/mobile/v1/position-search/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | positions/search | portal_search | TestApplicationReadFullStackHTTPS |
 
-## [`src/app/api/internal/mobile/v1/reply-draft/route.ts`](<src/app/api/internal/mobile/v1/reply-draft/route.ts>)
+## [`src/app/api/internal/mobile/v1/reply-draft/route.ts`](<../src/app/api/internal/mobile/v1/reply-draft/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | gmail/draft | reply_editor | google.db.test.ts |
 
-## [`src/app/api/internal/mobile/v1/reply/route.ts`](<src/app/api/internal/mobile/v1/reply/route.ts>)
+## [`src/app/api/internal/mobile/v1/reply/route.ts`](<../src/app/api/internal/mobile/v1/reply/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | gmail/reply | reply_editor | TestGmailReply |
 
-## [`src/app/api/internal/mobile/v1/unit-regeneration/route.ts`](<src/app/api/internal/mobile/v1/unit-regeneration/route.ts>)
+## [`src/app/api/internal/mobile/v1/unit-regeneration/route.ts`](<../src/app/api/internal/mobile/v1/unit-regeneration/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Go signed RPC | Retain | documents/{kind}/regenerations | live_documents_view | TestRegenerationFullStackHTTPSAndStartup |
 
-## [`src/app/api/jobs/[id]/events/route.ts`](<src/app/api/jobs/[id]/events/route.ts>)
+## [`src/app/api/jobs/[id]/events/route.ts`](<../src/app/api/jobs/[id]/events/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web job viewer | Retain | — | — | Gap |
 
-## [`src/app/api/jobs/[id]/route.ts`](<src/app/api/jobs/[id]/route.ts>)
+## [`src/app/api/jobs/[id]/route.ts`](<../src/app/api/jobs/[id]/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web job viewer | Retain | — | — | Gap |
 
-## [`src/app/api/mcp/route.ts`](<src/app/api/mcp/route.ts>)
+## [`src/app/api/mcp/route.ts`](<../src/app/api/mcp/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -445,7 +445,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | GET | MCP client | Retain | — | — | Gap |
 | POST | MCP client | Retain | — | — | Gap |
 
-## [`src/app/api/mobile/v1/[...path]/route.ts`](<src/app/api/mobile/v1/[...path]/route.ts>)
+## [`src/app/api/mobile/v1/[...path]/route.ts`](<../src/app/api/mobile/v1/[...path]/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -454,88 +454,88 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | PATCH | Paired app / approval page | Retain | applications/{id}/status | live_screen | TestApplicationReadFullStackHTTPS |
 | POST | Paired app / approval page | Retain | applications | live_screen | TestApplicationReadFullStackHTTPS |
 
-## [`src/app/api/oauth/metadata/route.ts`](<src/app/api/oauth/metadata/route.ts>)
+## [`src/app/api/oauth/metadata/route.ts`](<../src/app/api/oauth/metadata/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | OAuth client | Retain | — | — | Gap |
 
-## [`src/app/api/oauth/protected-resource/route.ts`](<src/app/api/oauth/protected-resource/route.ts>)
+## [`src/app/api/oauth/protected-resource/route.ts`](<../src/app/api/oauth/protected-resource/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | OAuth client | Retain | — | — | Gap |
 
-## [`src/app/api/oauth/register/route.ts`](<src/app/api/oauth/register/route.ts>)
+## [`src/app/api/oauth/register/route.ts`](<../src/app/api/oauth/register/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | OAuth client | Retain | — | — | Gap |
 
-## [`src/app/api/oauth/token/route.ts`](<src/app/api/oauth/token/route.ts>)
+## [`src/app/api/oauth/token/route.ts`](<../src/app/api/oauth/token/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | OAuth client | Retain | — | — | Gap |
 
-## [`src/app/api/pdf/[id]/route.ts`](<src/app/api/pdf/[id]/route.ts>)
+## [`src/app/api/pdf/[id]/route.ts`](<../src/app/api/pdf/[id]/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web print/export | Retain | documents/{kind}/pdf | pdf_proof | TestApplicationReadFullStackHTTPS |
 
-## [`src/app/api/pdf/route.ts`](<src/app/api/pdf/route.ts>)
+## [`src/app/api/pdf/route.ts`](<../src/app/api/pdf/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web print/export | Retain | — | — | Gap |
 | POST | Web print/export | Retain | — | — | Gap |
 
-## [`src/app/api/profile/import/route.ts`](<src/app/api/profile/import/route.ts>)
+## [`src/app/api/profile/import/route.ts`](<../src/app/api/profile/import/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | POST | Profile import | Retain | — | — | Gap |
 
-## [`src/app/api/session/route.ts`](<src/app/api/session/route.ts>)
+## [`src/app/api/session/route.ts`](<../src/app/api/session/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | GET | Web session client | Retain | — | — | Gap |
 
-## [`src/app/login/actions.ts`](<src/app/login/actions.ts>)
+## [`src/app/login/actions.ts`](<../src/app/login/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | signIn | `app/login/login-form.tsx` | Retain | — | — | Gap |
 | signInWithForm | `app/login/login-form.tsx` | Retain | — | — | Gap |
 
-## [`src/app/oauth/authorize/actions.ts`](<src/app/oauth/authorize/actions.ts>)
+## [`src/app/oauth/authorize/actions.ts`](<../src/app/oauth/authorize/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | answerConnector | `app/oauth/authorize/consent.tsx` | Retain | — | — | Gap |
 
-## [`src/lib/announcements/actions.ts`](<src/lib/announcements/actions.ts>)
+## [`src/lib/announcements/actions.ts`](<../src/lib/announcements/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | dismissAnnouncement | `app/(app)/announcement-notice.tsx` | Retain | — | — | Gap |
 
-## [`src/lib/application-actions.ts`](<src/lib/application-actions.ts>)
+## [`src/lib/application-actions.ts`](<../src/lib/application-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | deleteApplication | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
 | setArchived | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
 
-## [`src/lib/auth/actions.ts`](<src/lib/auth/actions.ts>)
+## [`src/lib/auth/actions.ts`](<../src/lib/auth/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | signOut | `app/(app)/sidebar.tsx` | Retain | — | — | Gap |
 
-## [`src/lib/fact-actions.ts`](<src/lib/fact-actions.ts>)
+## [`src/lib/fact-actions.ts`](<../src/lib/fact-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -544,7 +544,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | restoreFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
 | saveFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
 
-## [`src/lib/google/actions.ts`](<src/lib/google/actions.ts>)
+## [`src/lib/google/actions.ts`](<../src/lib/google/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
@@ -566,21 +566,21 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | sendWithGmail | `app/(app)/applications/[id]/send-with-gmail.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
 | startDraftingReply | `components/email/conversation.tsx` | Retain | — | — | Gap |
 
-## [`src/lib/jobs/actions.ts`](<src/lib/jobs/actions.ts>)
+## [`src/lib/jobs/actions.ts`](<../src/lib/jobs/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | cancel | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
 | retry | `app/(app)/applications/[id]/application-view.tsx`<br>`app/(app)/new/new-application.tsx`<br>`app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
 
-## [`src/lib/status-actions.ts`](<src/lib/status-actions.ts>)
+## [`src/lib/status-actions.ts`](<../src/lib/status-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | setStatus | `components/change-status.ts` | Migrate | applications/{id}/status | live_screen | TestMobileApplicationJourney |
 | undoStatus | `components/change-status.ts` | Migrate | — | — | Gap |
 
-## [`src/lib/update-actions.ts`](<src/lib/update-actions.ts>)
+## [`src/lib/update-actions.ts`](<../src/lib/update-actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|

@@ -4,7 +4,7 @@ import { APP_PORT, appEnv, FAKE_AI_PORT, FAKE_GOOGLE_PORT, FAKE_JOBS_PORT, STORA
 
 // End-to-end tests (E11-2): a production build (`yarn build` first) with its
 // own database, a fake AI server and fake job sources, in headless Chromium.
-// See DEVELOPMENT.md → "End-to-end tests".
+// See docs/DEVELOPMENT.md → "End-to-end tests".
 export default defineConfig({
   testDir: "e2e",
   // One database, so one test at a time.

@@ -19,12 +19,12 @@ Bug fixes don't need an issue first, and neither do small corrections to text or
 Many AI services speak OpenAI's API, and Vitae's **OpenAI-compatible** provider works with any of them: you enter the server's address, your API key and the model. OpenRouter, DeepSeek, Ollama's cloud, vLLM and Azure OpenAI are all used this way. So try the service with OpenAI-compatible first.
 
 - **It works:** there's nothing to add. If the [Choosing an AI provider](https://github.com/AienTech/dossier/wiki/Choosing-an-AI-provider) page doesn't mention it, open an issue and I'll add it there.
-- **It almost works,** because the server differs in a small way (its API is at another path, it needs a header, every request needs a field): add an entry in [`src/lib/ai/providers/servers.ts`](src/lib/ai/providers/servers.ts) and a test in `servers.test.ts`, not a provider of its own. The AI provider section of DEVELOPMENT.md explains how.
+- **It almost works,** because the server differs in a small way (its API is at another path, it needs a header, every request needs a field): add an entry in [`src/lib/ai/providers/servers.ts`](../src/lib/ai/providers/servers.ts) and a test in `servers.test.ts`, not a provider of its own. The AI provider section of DEVELOPMENT.md explains how.
 - **It can't work:** only then add a provider. That means the service's API isn't OpenAI's, as with Anthropic, or a feature needs the server's own API, as with LM Studio loading a model with enough context. Say in its issue what you tried with OpenAI-compatible and what failed.
 
 ## 3. Before adding a job source, check what it does with the user's data
 
-A job source receives a search from the user's server and nothing more: the keywords, place, country, radius and filters, never anything from the profile ([PRIVACY.md](PRIVACY.md)). A new source has to keep to that.
+A job source receives a search from the user's server and nothing more: the keywords, place, country, radius and filters, never anything from the profile ([PRIVACY.md](../PRIVACY.md)). A new source has to keep to that.
 
 - **Send only what the search needs.** No name, email, profile, resume or applications, and nothing that ties searches to a person beyond the key the source itself requires.
 - **Check the source before writing code.** Read its privacy policy and terms. It mustn't gather information about the people searching or build profiles of them. Link both in its issue, and say what it collects.

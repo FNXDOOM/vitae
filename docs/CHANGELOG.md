@@ -8,7 +8,7 @@ including any changes to installation, migrations or the source offer.
 ### 2026-12-25 — Initial fork
 
 - Imported Dossier 1.16.0 and the existing FNXDOOM web, Go and Flutter work,
-  including pending local edits. See [NOTICE.md](NOTICE.md) for provenance.
+  including pending local edits. See [NOTICE.md](../NOTICE.md) for provenance.
 - Adopted the Vitae name and V monogram. Updated repository and release
   links, package metadata, installation guidance and brand-specific tests.
 - Replaced nine inherited Icons8 assets with original navigation icons

@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 
 // Every font ships with the app (PRD RES-7), so nothing is fetched from a font
-// CDN and the app and its PDFs work offline. See README.md in this folder.
+// CDN and the app and its PDFs work offline. See docs/FONTS.md.
 //
 // Each font sets a --typeface-* variable on <html>; globals.css maps them to
 // Tailwind's font-* utilities, and the resume themes use them directly.
@@ -330,7 +330,7 @@ const plexSansKr = localFont({
   ],
 });
 
-/** Simplified Chinese: the GB 2312 characters, regular and semibold (see README.md). */
+/** Simplified Chinese: the GB 2312 characters, regular and semibold (see docs/FONTS.md). */
 const notoSansSc = localFont({
   src: [
     { path: "./noto-sans-sc/NotoSansSC-Regular.woff2", weight: "400" },
@@ -346,7 +346,7 @@ const notoSansSc = localFont({
  * Caveat, hand-written: the dashboard's daily note (E27-1, #523), and the
  * headline of a theme that sets it in handwriting (E35-4). A Latin subset,
  * so a headline in another script falls back to the theme's body font; it
- * isn't preloaded (see README.md).
+ * isn't preloaded (see docs/FONTS.md).
  */
 const caveat = localFont({
   src: [{ path: "./caveat/Caveat-Medium.woff2", weight: "500" }],

@@ -1,4 +1,4 @@
-# How the desktop app is packed. See "The desktop app" in DEVELOPMENT.md.
+# How the desktop app is packed. See "The desktop app" in docs/DEVELOPMENT.md.
 appId: io.github.fnxdoom.vitae
 productName: Vitae
 copyright: Free software under the AGPL-3.0

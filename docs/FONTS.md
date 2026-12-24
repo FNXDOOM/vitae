@@ -1,6 +1,6 @@
 # Bundled fonts
 
-All fonts are licensed under the SIL Open Font License 1.1; each folder has its `OFL.txt`.
+The fonts in [src/fonts](../src/fonts/) are licensed under the SIL Open Font License 1.1; each folder has its `OFL.txt`.
 
 | Folder | Family | Styles | Source file in [google/fonts](https://github.com/google/fonts) |
 | --- | --- | --- | --- |

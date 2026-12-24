@@ -1,10 +1,10 @@
 # Developing Vitae
 
-Next.js 16 (App Router) + Prisma 7 + PostgreSQL 18, run with Docker Compose and Yarn 4. Nothing runs on the host: every command goes through the containers. For installing and running Vitae, see the [README](README.md); for how it's secured, [SECURITY.md](SECURITY.md).
+Next.js 16 (App Router) + Prisma 7 + PostgreSQL 18, run with Docker Compose and Yarn 4. Nothing runs on the host: every command goes through the containers. For installing and running Vitae, see the [README](../README.md); for how it's secured, [SECURITY.md](SECURITY.md).
 
 ## Getting started
 
-For the fork's production setup and source review process, see [README.md](README.md).
+For production setup and source review, see [Self-hosting Vitae](SELF_HOSTING.md).
 Use a private local environment for development. Before running the build
 on changed sources, stage reviewed files, run `yarn source:review`, inspect
 and stage `source-manifest.json`, then run `yarn build`.
@@ -144,7 +144,7 @@ Three rules the looks of 1.16 (E35) follow:
 - **Text stays readable on colour.** A page is never darker than `PAGE_FLOOR`, whatever the highlight, and the muted grey is darker on a coloured page. `src/lib/themes.test.ts` checks a range of highlights and every built-in.
 - **Ornaments are shapes, not text.** A quote mark is a mask, not a character, so the text job sites read gains nothing. The only words a theme adds are the vertical word and the handwritten headline, which is the profile's own.
 
-Fonts are static faces, never variable ones: see `src/fonts/README.md`. `e2e/themes.spec.ts` prints every built-in and fails on a Type 3 font.
+Fonts are static faces, never variable ones: see the [font inventory](FONTS.md). `e2e/themes.spec.ts` prints every built-in and fails on a Type 3 font.
 
 ## Mutations and private routes
 

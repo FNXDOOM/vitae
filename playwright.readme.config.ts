@@ -7,7 +7,7 @@ import base from "./playwright.config";
 
 // The README's screenshots and its recording, taken from the demo data on
 // the end-to-end stack (a production build with the fake AI server and job
-// sources; see DEVELOPMENT.md). Not part of `yarn test:e2e`. After `yarn build`:
+// sources; see docs/DEVELOPMENT.md). Not part of `yarn test:e2e`. After `yarn build`:
 //
 //   docker/bin/yarn playwright test --config playwright.readme.config.ts
 //
