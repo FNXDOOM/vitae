@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help installing Vitae
+    url: https://github.com/FNXDOOM/vitae#installation
+    about: Build and run Vitae from source.
+  - name: Upstream Dossier troubleshooting
+    url: https://github.com/AienTech/dossier/wiki/Troubleshooting
+    about: What to do about the problems people run into most.
+  - name: Report a security problem
+    url: https://github.com/FNXDOOM/vitae/security/advisories/new
+    about: Report it privately, never in a public issue. SECURITY.md says how.

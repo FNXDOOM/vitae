@@ -1,0 +1,2492 @@
+openapi: 3.0.3
+info:
+  title: Vitae Mobile API
+  version: 0.8.0
+  description: |
+    Incremental Go backend for Vitae. It provides device pairing, profile reads,
+    idempotent application creation, application reads, revision-checked status
+    changes, scoped persisted document/version reads, and unit-regeneration
+    start/status adaptation. First send atomically freezes the profile, document
+    themes and settings.
+
+    Flutter uses the same-origin Next.js bridge and browser approval page. Document
+    reads return persisted units, not a rendered WYSIWYG preview. Unit regeneration
+    is implemented only as a default-disabled start/status slice: Next.js remains
+    the sole AI executor, and Go never calls a provider or writes an AI document.
+    Manual edits and restores are independently disabled by default.
+    Whole-document generation, refinement, PDF export, Gmail,
+    Calendar, manual provider retry, and session refresh remain unavailable. See
+    README.md before running the additive migration against a copy of an existing
+    Vitae database.
+servers:
+  - url: http://127.0.0.1:8081
+    description: Default loopback listener; use an HTTPS same-origin reverse proxy externally.
+tags:
+  - name: System
+  - name: Pairing
+  - name: Mobile
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      summary: Check process and database health
+      responses:
+        '200':
+          description: Database reachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Database unreachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /api/mobile/v1/pairings:
+    post:
+      tags: [Pairing]
+      summary: Start a device pairing
+      description: Returns the six-digit approval code and pairing secret once. Only their hashes are stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePairingRequest' }
+      responses:
+        '201':
+          description: Pairing created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatePairingResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/pairings/{id}:
+    get:
+      tags: [Pairing]
+      summary: Poll pairing status
+      parameters:
+        - { $ref: '#/components/parameters/PairingID' }
+        - $ref: '#/components/parameters/PairingSecretHeader'
+      responses:
+        '200':
+          description: Current pairing state (PENDING, APPROVED, CONSUMED, or EXPIRED).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingStatusResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/pairings/{id}/approve:
+    post:
+      tags: [Pairing]
+      summary: Approve a pairing from the signed-in Vitae web app
+      description: Requires the existing dossier_session cookie and a same-origin browser request.
+      security:
+        - cookieAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/PairingID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovePairingRequest' }
+      responses:
+        '204': { description: Approved; repeating an already approved request is safe. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/PairingExpired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/pairings/{id}/exchange:
+    post:
+      tags: [Pairing]
+      summary: Exchange an approved pairing for a device token
+      description: The exchange is atomic and single-use. Store the returned bearer token securely; it is shown once.
+      parameters:
+        - { $ref: '#/components/parameters/PairingID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExchangePairingRequest' }
+      responses:
+        '200':
+          description: Device token issued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExchangePairingResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/PairingExpired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/session:
+    get:
+      tags: [Mobile]
+      summary: Read the current device session and capabilities
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current device session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Mobile]
+      summary: Revoke the current device token
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Token revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/details:
+    post:
+      summary: Edit selected tracking fields without changing status or documents
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, changes]
+              properties:
+                revision: { type: string, format: date-time }
+                changes:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: false
+                  description: Omitted fields remain unchanged. Empty strings clear fields. Company and location are locked after sending. Keep a company or role.
+                  properties:
+                    company: { type: string, maxLength: 200 }
+                    role: { type: string, maxLength: 200 }
+                    location: { type: string, maxLength: 200 }
+                    mode: { type: string, maxLength: 200 }
+                    salary: { type: string, maxLength: 200 }
+                    postingUrl: { type: string, maxLength: 2000 }
+                    deadline: { type: string, maxLength: 10, description: YYYY-MM-DD or empty }
+      responses:
+        '204':
+          description: Saved or replayed. Reload the application for its current revision.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { description: Invalid tracking fields. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable device required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Revision conflict, locked address or reused key." }
+  /api/mobile/v1/applications/{id}/activity:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      summary: Latest 50 stage changes, private notes and interview rounds per section
+      parameters:
+        - { name: roleAfter, in: query, description: Last role handle from the previous 100 choices, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: History by occurrence time, notes by creation time and interviews by round number, descending.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, applicationId, revision, events, notes, rounds]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: { type: string, format: date-time }
+                  events:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [from, to, at]
+                      properties:
+                        from: { type: string }
+                        to: { type: string }
+                        at: { type: string, format: date-time }
+                  notes:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [id, text, created, revision]
+                      properties:
+                        id: { type: string }
+                        text: { type: string }
+                        created: { type: string, format: date-time }
+                        revision: { type: string, format: date-time }
+                  offer:
+                    type: object
+                    description: Only at OFFER. Existing offers include id, revision and terms together.
+                    required: [postedSalary]
+                    properties:
+                      postedSalary: { type: string }
+                      id: { type: string }
+                      revision: { type: string, format: date-time }
+                      terms: { $ref: '#/components/schemas/OfferTerms' }
+                  match:
+                    type: array
+                    description: Saved requirements in source order. Covered and partial count toward coverage. Only gaps can have a knownGapId.
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [requirement, result]
+                      properties:
+                        requirement: { type: string, maxLength: 2000 }
+                        result: { type: string, enum: [covered, partial, gap] }
+                        note: { type: string, maxLength: 2000 }
+                        mustHave: { type: boolean }
+                        knownGapId: { type: string }
+                        addable: { type: string, maxLength: 200 }
+                  skillRoles:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [handle, label]
+                      properties:
+                        handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                        label: { type: string }
+                  nextRound:
+                    type: integer
+                    minimum: 2
+                    description: Present when the last numbered round has passed and scheduling is clear.
+                  rounds:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [id, round, at, minutes, place, people, text, revision]
+                      properties:
+                        id: { type: string }
+                        round: { type: integer }
+                        at: { type: string, format: date-time, nullable: true }
+                        minutes: { type: integer, nullable: true }
+                        place: { type: string }
+                        people: { type: string }
+                        text: { type: string }
+                        revision: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Manage private notes, interview rounds, offers and known gaps
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, revision]
+              oneOf:
+                - required: [offer]
+                  properties:
+                    kind: { enum: [OFFER] }
+                - required: [text]
+                  properties:
+                    kind: { enum: [NOTE, ROUND, NEXT_ROUND, MARK_GAP, FORGET_GAP] }
+                - required: [text, skill]
+                  properties:
+                    kind: { enum: [ADD_SKILL] }
+              description: Edits require both id and itemRevision. Omit both to add a NOTE. NEXT_ROUND requires details and the latest round's id and itemRevision. It adds an undated round without scheduling. Text up to 5000 UTF-16 units for NOTE or 10000 for interviews. Blank text allowed only with round details.
+              properties:
+                kind: { type: string, enum: [NOTE, ROUND, NEXT_ROUND, OFFER, MARK_GAP, FORGET_GAP, ADD_SKILL] }
+                skill:
+                  type: object
+                  additionalProperties: false
+                  required: [index, name]
+                  description: ADD_SKILL only. Send the exact gap in text and the suggested name. Evidence requires a current role handle.
+                  properties:
+                    index: { type: integer, minimum: 0, maximum: 99 }
+                    name: { type: string, maxLength: 200 }
+                    role: { type: string, pattern: '^[0-9a-f]{64}$' }
+                    evidence: { type: string, maxLength: 500 }
+                offer: { $ref: '#/components/schemas/OfferTerms' }
+                revision: { type: string, format: date-time }
+                id: { type: string }
+                itemRevision: { type: string, format: date-time }
+                text:
+                  type: string
+                  maxLength: 10000
+                  description: For MARK_GAP and FORGET_GAP pass the exact current gap requirement (max 2000 UTF-16 units). Omit itemRevision for both. Only FORGET_GAP requires id set to knownGapId.
+                details:
+                  type: object
+                  description: ROUND or NEXT_ROUND only. Zero minutes clears duration. Calendar events are unchanged.
+                  required: [place, people, minutes]
+                  properties:
+                    place: { type: string, maxLength: 300 }
+                    people: { type: string, maxLength: 2000 }
+                    minutes: { type: integer, minimum: 0, maximum: 1440 }
+      responses:
+        '204': { description: Saved or replayed; exact retries return Idempotency-Replayed true. }
+        '409': { description: Stale revision or conflicting request key. }
+        '403': { description: Writable device required. }
+  /api/mobile/v1/profile/languages:
+    get:
+      summary: Read languages shared across all profiles in saved order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Complete shared list with a revision bound to the selected profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, revision, items]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  items:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [id, name, level]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        level: { $ref: '#/components/schemas/LanguageLevel' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      summary: Add a shared language, set its proficiency or remove it
+      description: |
+        Requires profile.languages.change and explicit confirmation across profiles.
+        ADD trims the name (1 to 100 UTF-16 units) and updates the level of a
+        matching name using the database's case-insensitive comparison.
+        LEVEL and REMOVE target the saved ID from this revision.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, action, confirmShared]
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                confirmShared: { type: boolean, enum: [true] }
+                action: { type: string, enum: [ADD, LEVEL, REMOVE] }
+                id: { type: string, minLength: 1 }
+                name: { type: string, minLength: 1 }
+                level: { $ref: '#/components/schemas/LanguageLevel' }
+              oneOf:
+                - properties: { action: { enum: [ADD] } }
+                  required: [name, level]
+                  not: { required: [id] }
+                - properties: { action: { enum: [LEVEL] } }
+                  required: [id, level]
+                  not: { required: [name] }
+                - properties: { action: { enum: [REMOVE] } }
+                  required: [id]
+                  not: { anyOf: [{ required: [name] }, { required: [level] }] }
+      responses:
+        '204': { description: Saved or replayed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/profile/photo:
+    get:
+      summary: Read the shared resume photo for the selected profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Empty src means there is no usable photo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, revision, src, onResumes]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  src: { type: string, maxLength: 700000 }
+                  onResumes: { type: boolean }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Replace, hide, show or remove the photo across all profiles
+      description: Requires profile.photo.change. SAVE accepts a cropped 720 by 960 JPEG. VISIBILITY leaves the original image untouched. REMOVE clears both shared rows.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, action, confirmShared]
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                confirmShared: { type: boolean, enum: [true] }
+                action: { type: string, enum: [SAVE, VISIBILITY, REMOVE] }
+                src: { type: string, maxLength: 700000, pattern: '^data:image/jpeg;base64,' }
+                onResumes: { type: boolean }
+              oneOf:
+                - properties: { action: { enum: [SAVE] } }
+                  required: [src, onResumes]
+                - properties: { action: { enum: [VISIBILITY] } }
+                  required: [onResumes]
+                  not: { required: [src] }
+                - properties: { action: { enum: [REMOVE] } }
+                  not: { anyOf: [{ required: [src] }, { required: [onResumes] }] }
+      responses:
+        '204': { description: Saved or replayed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/profile/basics:
+    get:
+      summary: Read the selected profile's text and shared contact information
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Only headline and summary belong exclusively to the selected profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, revision, basics]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  basics:
+                    allOf:
+                      - { $ref: '#/components/schemas/ProfileBasics' }
+                      - required: [name, headline, email, phone, dob, address, city, country, summary, showAge, links]
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Save a revision-bound set of changed profile fields
+      description: |
+        Requires profile.basics.change. Set confirmShared to true after explicit review
+        if changing any field other than headline or summary. Empty strings clear text.
+        Providing links replaces the entire list and retires legacy Website and LinkedIn rows.
+        All text limits use UTF-16 units. Omitted fields and stored photos are untouched.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, changes]
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                confirmShared: { type: boolean, default: false }
+                changes: { $ref: '#/components/schemas/ProfileBasics' }
+      responses:
+        '204': { description: Changes saved or replayed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/profile/skills:
+    get:
+      summary: Read the selected profile's skills in saved order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Complete revision-bound list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, revision, items]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  items:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [name, group]
+                      properties:
+                        name: { type: string }
+                        group: { type: string }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      summary: Edit skills or rename a profile skill group
+      description: |
+        ADD updates only the group of an existing skill. An empty group clears membership.
+        RENAME_GROUP requires profile.skills.renameGroup. Move every exact fromGroup match
+        into group, merging with an existing group. Both names must be nonempty after trimming.
+        Missing source or stale revision returns 409. Links and order remain unchanged.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, action]
+              oneOf:
+                - required: [name, group]
+                  properties: { action: { enum: [ADD, GROUP] } }
+                  not: { required: [fromGroup] }
+                - required: [name]
+                  properties: { action: { enum: [REMOVE] } }
+                  not: { anyOf: [{ required: [group] }, { required: [fromGroup] }] }
+                - required: [fromGroup, group]
+                  properties: { action: { enum: [RENAME_GROUP] }, group: { minLength: 1 } }
+                  not: { required: [name] }
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                action: { type: string, enum: [ADD, GROUP, REMOVE, RENAME_GROUP] }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                group: { type: string, maxLength: 60 }
+                fromGroup: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '204': { description: Change committed or replayed }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/profile/skills/order:
+    get:
+      summary: Read saved profile order and the tailored resume preference
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Revision covers the skill list and the effective preference
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, revision, items, order]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  order: { type: string, enum: [manual, relevance] }
+                  items:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [name, group]
+                      properties:
+                        name: { type: string }
+                        group: { type: string }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      summary: Set the tailored resume preference or save a manual permutation
+      description: |
+        Requires profile.skills.order. Use the revision from this endpoint.
+        Omit positions to leave the profile list unchanged. With manual order,
+        positions may list every original zero-based index exactly once in the
+        desired order. A stale revision never overwrites a newer list or preference.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, order]
+              additionalProperties: false
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                order: { type: string, enum: [manual, relevance] }
+                positions:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  uniqueItems: true
+                  items: { type: integer, minimum: 0, maximum: 999 }
+              not:
+                required: [positions]
+                properties: { order: { enum: [relevance] } }
+      responses:
+        '204': { description: Preference and optional order committed or replayed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/agent-candidates:
+    get:
+      summary: Browse scored candidates from searches explicitly assigned to one profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Pending includes interrupted preparations. Never automatically resubmit.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [candidateId, revision, title, company, excerpt, score, pending]
+                      properties:
+                        candidateId: { type: string }
+                        revision: { type: string, format: date-time }
+                        title: { type: string }
+                        company: { type: string }
+                        excerpt: { type: string }
+                        score: { type: integer, minimum: 0, maximum: 100 }
+                        pending: { type: boolean }
+  /api/mobile/v1/agent-candidates/{id}/prepare:
+    post:
+      summary: Request Next to prepare a resume and cover letter for review
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: string, format: date-time }
+      responses:
+        '204': { description: Request recorded. Refresh candidates and drafts explicitly. }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/mobile/v1/agent-drafts:
+    get:
+      summary: Prepared agent drafts awaiting review for the selected profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Pending drafts only, in descending candidate ID order. No document bodies.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [candidateId, applicationId, revision, applicationRevision, title, company, source, place, excerpt, documents]
+                      properties:
+                        candidateId: { type: string }
+                        applicationId: { type: string }
+                        revision: { type: string, format: date-time }
+                        applicationRevision: { type: string, format: date-time }
+                        title: { type: string }
+                        company: { type: string }
+                        source: { type: string }
+                        place: { type: string }
+                        excerpt: { type: string, maxLength: 2000 }
+                        documents: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/agent-drafts/{id}/documents:
+    get:
+      summary: Read current text and verification warnings for a pending draft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Match both revisions against the queue before displaying. Each document is limited to 512 KiB of stored units.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidateId, applicationId, profileId, revision, applicationRevision, documents]
+                properties:
+                  candidateId: { type: string }
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, format: date-time }
+                  applicationRevision: { type: string, format: date-time }
+                  documents:
+                    type: object
+                    description: Keys are RESUME, COVER_LETTER and EMAIL when present.
+                    additionalProperties:
+                      type: array
+                      maxItems: 500
+                      items: { $ref: '#/components/schemas/DocumentUnit' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Content is invalid or exceeds limits. }
+  /api/mobile/v1/agent-drafts/{id}:
+    post:
+      summary: Approve a draft into Track or permanently dismiss it and its posting
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, description: Candidate ID, schema: { type: string } }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, applicationId, revision, applicationRevision]
+              properties:
+                decision: { type: string, enum: [approve, dismiss] }
+                applicationId: { type: string }
+                revision: { type: string, format: date-time }
+                applicationRevision: { type: string, format: date-time }
+      responses:
+        '204':
+          description: Decision committed. No email sent. Exact retries return the original acknowledgement.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable device required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale draft, conflicting key or completed decision." }
+  /api/mobile/v1/positions/search:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+    get:
+      summary: Check a portal search using the original device and key
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/PortalStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Queue a search on enabled portals in the shared library
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keywords, country]
+              properties:
+                keywords: { type: string, minLength: 1, maxLength: 200 }
+                country: { type: string, pattern: '^[a-zA-Z]{2}$' }
+                place: { type: string, maxLength: 200 }
+                remoteOnly: { type: boolean, default: false }
+      responses:
+        '200': { $ref: '#/components/responses/PortalStatus' }
+        '409': { description: No eligible portal or request key reused for a different query. }
+  /api/mobile/v1/positions/{id}/score:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      summary: Check the latest mobile score attempt if owned by this pairing
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/ScoreStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Request AI scoring of a complete posting for one profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: string, format: date-time }
+      responses:
+        '200': { $ref: '#/components/responses/ScoreStatus' }
+        '409': { description: "Stale posting, incomplete configuration, key mismatch or unresolved attempt." }
+  /api/mobile/v1/positions:
+    get:
+      summary: Browse unlinked postings in the shared library with profile-specific scores
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { name: after, in: query, schema: { type: string } }
+        - { name: saved, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Up to 20 unarchived, visible positions in descending ID order. Saved and unsaved decks are separate.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, title, company, location, source, salary, description, complete, url, revision, remote, score, postedAt]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        company: { type: string }
+                        location: { type: string }
+                        source: { type: string }
+                        salary: { type: string }
+                        description: { type: string }
+                        complete: { type: boolean }
+                        url: { type: string }
+                        remote: { type: boolean, nullable: true }
+                        score: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+                        postedAt: { type: string, format: date-time, nullable: true }
+                        revision: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/positions/{id}/save:
+    post:
+      summary: Save an existing shared position under a revision check
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: string, format: date-time }
+      responses:
+        '204': { description: Saved to the shared positions library. }
+        '409': { description: Posting changed or already linked. Refresh the library. }
+        '403': { description: Writable device required. }
+  /api/mobile/v1/inbox/messages:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      summary: Read saved incoming messages with a writable pairing
+      description: Linked mail is scoped to active applications. Unlinked mail is shared across profiles. Pages use descending message ID.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: view, in: query, required: true, schema: { type: string, enum: [linked, unlinked] } }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Up to 20 saved messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, from, subject, body, sentAt, revision, handled]
+                      properties:
+                        id: { type: string }
+                        applicationId: { type: string }
+                        from: { type: string }
+                        subject: { type: string }
+                        body: { type: string, maxLength: 20001 }
+                        sentAt: { type: string, format: date-time }
+                        revision: { type: string }
+                        handled: { type: boolean }
+        '403': { description: Writable pairing required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Manage a saved message or its visible thread
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: DISMISS removes one unlinked message's content. All other actions require applicationId and applicationRevision. LINK and UNLINK affect the entire visible thread.
+              required: [id, revision, action]
+              properties:
+                id: { type: string }
+                revision: { type: string }
+                action: { type: string, enum: [LINK, UNLINK, HANDLE, REOPEN, DISMISS] }
+                applicationId: { type: string }
+                applicationRevision: { type: string, format: date-time }
+      responses:
+        '204': { description: Saved or replayed. }
+        '409': { description: Message or application changed or the thread has mixed ownership. }
+  /api/mobile/v1/inbox:
+    get:
+      summary: Latest 20 unanswered linked incoming headers for this profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Newest first. Excludes archived, unlinked, dismissed and review-pending records.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [applicationId, subject, sentAt]
+                      properties:
+                        applicationId: { type: string }
+                        subject: { type: string, maxLength: 300 }
+                        sentAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/dashboard:
+    get:
+      summary: Profile funnel and ordered priorities for visible applications
+      description: Counts include archived applications, excluding pending agent reviews. Tasks use application IDs only. The client filters dates beyond its local seven-day window.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Periods count applications by creation time and furthest stage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, all, 30d, 90d, priorities]
+                properties:
+                  profileId: { type: string }
+                  all: { $ref: '#/components/schemas/Funnel' }
+                  30d: { $ref: '#/components/schemas/Funnel' }
+                  90d: { $ref: '#/components/schemas/Funnel' }
+                  priorities:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, action]
+                      properties:
+                        id: { type: string }
+                        action: { type: string, enum: [SEND, FINISH, REVIEW, PREPARE, SCHEDULE, UPDATE, FOLLOW_UP] }
+                        day: { type: string, format: date }
+                        at: { type: string, format: date-time }
+        '400': { description: Missing or invalid profile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/mobile/v1/profiles:
+    get:
+      tags: [Mobile]
+      summary: List profiles in web-app order
+      description: Creates the default profile on an empty installation, matching existing Vitae behavior.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profiles available as application ownership scopes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications:
+    get:
+      tags: [Mobile]
+      summary: List applications using stable keyset pagination
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProfileIDQueryRequired'
+        - $ref: '#/components/parameters/StatusQuery'
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: One page ordered by updatedAt descending, then id descending.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Mobile]
+      summary: Create an application idempotently
+      description: |
+        DRAFT creates an unsent application. A non-draft status first records SENT
+        on sentOn, then the requested status, freezing the profile, themes and
+        document settings in the same transaction. Retrying with the same token,
+        key, and payload returns the original application with
+        Idempotency-Replayed: true and status 200. Reusing the key with a different
+        payload returns 409.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateApplicationRequest' }
+      responses:
+        '200':
+          description: Idempotent replay of the original creation.
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '201':
+          description: Application created; a non-draft creation includes its first-send snapshot and status history.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}:
+    get:
+      tags: [Mobile]
+      summary: Read one application within its profile scope
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationID'
+        - $ref: '#/components/parameters/ProfileIDQueryRequired'
+      responses:
+        '200':
+          description: Application found.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/status:
+    patch:
+      tags: [Mobile]
+      summary: Change application status with optimistic concurrency
+      description: |
+        expectedUpdatedAt must equal the application's current revision. A stale
+        revision returns 409. Status history is written in the same transaction.
+        The first send also freezes the profile, document themes and settings;
+        sentVia is optional and is recorded only on that transition.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusChangeRequest' }
+      responses:
+        '200':
+          description: Transition applied, or the requested status was already current.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/documents:
+    get:
+      tags: [Mobile]
+      summary: List an application's persisted tailored documents
+      description: Returns at most three summaries in RESUME, COVER_LETTER, EMAIL order. Units and version bodies are omitted.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Documents visible inside the application and profile scope.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/documents/{kind}:
+    get:
+      tags: [Mobile]
+      summary: Read one document's persisted units and trimming data
+      description: This is structured content, not a rendered preview. Unreadable units or trimming JSON is returned as null.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/DocumentKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Document found. ETag is its own updatedAt revision, not the application's revision.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/versions:
+    get:
+      tags: [Mobile]
+      summary: List retained document versions, newest first
+      description: Version units and state are omitted. Ordering matches the web app's createdAt-descending history query.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/DocumentKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Retained version metadata for the scoped document.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/versions/{versionId}:
+    get:
+      tags: [Mobile]
+      summary: Read one retained version's units
+      description: The version must belong to the specified document, application, and visible profile scope. State and restore data are not exposed in this slice.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/DocumentKind' }
+        - { $ref: '#/components/parameters/VersionID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Version found. Unreadable units JSON is returned as null.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/changes:
+    post:
+      tags: [Mobile]
+      summary: Edit one persisted unit or restore a retained version
+      description: |
+        Requires documents.change. Send the application updatedAt and document revision
+        from the open viewer and the newest version ID (explicit null for no history).
+        The public body and signed internal envelope are each limited to 64 KiB.
+        On an uncertain response retry only with the same key and payload.
+        A receipt acknowledges that commit; reload current content and history.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/DocumentKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [documentId, expectedApplicationRevision, expectedDocumentRevision, expectedLatestVersionId, change]
+              properties:
+                documentId: { type: string, minLength: 1, maxLength: 100 }
+                expectedApplicationRevision: { type: string, format: date-time }
+                expectedDocumentRevision: { type: string, format: date-time }
+                expectedLatestVersionId: { type: string, nullable: true, minLength: 1, maxLength: 100 }
+                change:
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId, expected, text]
+                      properties:
+                        operation: { type: string, enum: [edit] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        expected: { type: string }
+                        text: { type: string, maxLength: 10000, description: Limited to 10000 UTF-16 code units. }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, versionId]
+                      properties:
+                        operation: { type: string, enum: [restore] }
+                        versionId: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Applied or previously applied by this device.
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applied]
+                properties:
+                  applied: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/regenerations:
+    post:
+      tags: [Mobile]
+      summary: Start or follow one persisted unit regeneration
+      description: |
+        Default-disabled adapter for RESUME and COVER_LETTER only. It requires both
+        DOSSIER_GO_REGENERATION_ENABLED=true and DOSSIER_NEXT_INTERNAL_URL, plus the
+        internal Next.js RPC and a writable device session advertising
+        documents.regenerateUnit. Disabled requests return 404 before authentication
+        or executor work. Next.js remains the only AI executor.
+
+        The unit must already be persisted in the current document; trimmed or
+        materialized frame units are not created. expectedDocumentRevision must match
+        the document revision used to render the request. Reuse the same
+        Idempotency-Key and logical payload for a safe replay. EMAIL, verbatim resume
+        units, and non-written cover-letter frame units are rejected. There is no
+        manual provider retry operation in this slice.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartUnitRegenerationRequest' }
+      responses:
+        '202':
+          description: A new job was accepted. Location is the public same-origin status URL.
+          headers:
+            Location: { $ref: '#/components/headers/RegenerationLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitRegenerationProjection' }
+        '200':
+          description: Compatible active work or an idempotent replay; no duplicate job was created.
+          headers:
+            Location: { $ref: '#/components/headers/RegenerationLocation' }
+            Idempotency-Replayed:
+              description: Present only when the durable request mapping was replayed.
+              schema: { type: string, enum: ['true'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitRegenerationProjection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/RegenerationExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/regenerations/{jobId}:
+    get:
+      tags: [Mobile]
+      summary: Read one mobile unit-regeneration job projection
+      description: |
+        Default-disabled status read bound to the verified device token, profile,
+        application, document kind, unit, job type/key, and durable MobileRequest
+        operation. Browser/legacy and cross-token jobs are not adopted. Read-only
+        device tokens may poll an existing job but cannot start one. The projection
+        contains no provider input/result, document text, token ID, or hashes.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/RegenerationJobID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/UnitIDQueryRequired' }
+      responses:
+        '200':
+          description: Current safe job and document metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitRegenerationProjection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/ai:
+    post:
+      summary: Generate a missing document or refine a saved document
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [operation, expectedApplicationRevision, original]
+                  properties:
+                    operation: { type: string, enum: [generate] }
+                    expectedApplicationRevision: { type: string, format: date-time }
+                    original: { type: object, nullable: true, enum: [null] }
+                - type: object
+                  additionalProperties: false
+                  required: [operation, expectedApplicationRevision, original, request]
+                  properties:
+                    operation: { type: string, enum: [refine] }
+                    expectedApplicationRevision: { type: string, format: date-time }
+                    request: { type: string, minLength: 1, maxLength: 2000 }
+                    original:
+                      type: object
+                      additionalProperties: false
+                      required: [id, revision]
+                      properties:
+                        id: { type: string, minLength: 1, maxLength: 100 }
+                        revision: { type: string, format: date-time }
+      responses:
+        '202': { $ref: '#/components/responses/DocumentAI' }
+        '200':
+          description: Exact replay of the original request.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentAIStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/RegenerationExpired' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}:
+    get:
+      summary: Check a whole-document job owned by this device
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/RegenerationJobID' }
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/pdf-styles:
+    get:
+      summary: List server themes and fonts available for a temporary PDF preview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Requires PDF read access. No document or theme changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [themes, fonts]
+                properties:
+                  themes: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
+                  fonts: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/applications/{id}/documents/{kind}/pdf:
+    get:
+      summary: Export the selected document revision using the web print renderer
+      description: Optional style IDs from pdf-styles affect this download only. Omit themeId for the saved theme and either font for its theme default.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { name: revision, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: themeId, in: query, schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' } }
+        - { name: headFont, in: query, schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' } }
+        - { name: bodyFont, in: query, schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' } }
+      responses:
+        '200':
+          description: PDF attachment up to 16 MiB.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '413': { description: PDF exceeds the mobile download limit. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/gmail:
+    get:
+      summary: Read the latest linked Gmail headers already synced to Vitae
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Newest first, excluding dismissed mail.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [subject, direction, sentAt]
+                      properties:
+                        subject: { type: string, maxLength: 300 }
+                        direction: { type: string, enum: [INCOMING, OUTGOING] }
+                        sentAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/gmail/delivery:
+    post:
+      summary: Review or confirm a saved initial application email or follow-up
+      description: Only a writable pairing can request a five-minute review. Persist the receipt before confirming once. Never retry an uncertain send.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [application, follow-up] }
+                confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Review saved content or confirm recorded acceptance by Gmail.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [account, to, subject, body, attachments, receipt, confirmation]
+                    properties:
+                      account: { type: string, format: email }
+                      to: { type: string, maxLength: 500 }
+                      subject: { type: string, maxLength: 1000 }
+                      body: { type: string, maxLength: 20000 }
+                      attachments: { type: array, maxItems: 2, items: { type: string } }
+                      receipt: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+                  - type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [SENT] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/gmail/delivery/{receipt}:
+    get:
+      summary: Check initial or follow-up delivery on the original pairing
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { name: receipt, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+      responses:
+        '200':
+          description: UNKNOWN includes missing reservations and lost acknowledgments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [SENT, UNKNOWN] }
+  /api/mobile/v1/applications/{id}/gmail/reply:
+    post:
+      summary: Review or confirm the latest saved Gmail reply
+      description: Omit confirmation to review. Repeat with the five-minute confirmation only after explicit approval. Never automatically retry.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [emailId, revision]
+              properties:
+                emailId: { type: string, pattern: '^[A-Za-z0-9_-]{1,100}$' }
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Full review or recorded Gmail acceptance
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [account, to, subject, body, confirmation, receipt]
+                    properties:
+                      account: { type: string, format: email }
+                      to: { type: string, format: email }
+                      subject: { type: string, maxLength: 1000 }
+                      body: { type: string, maxLength: 20000 }
+                      confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+                      receipt: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  - type: object
+                    additionalProperties: false
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [SENT] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Request exceeds 4096 bytes. }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/gmail/reply/{receipt}:
+    get:
+      summary: Check a Gmail delivery receipt for the same writable device
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - name: receipt
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: UNKNOWN includes absent and unresolved receipts. Check Gmail Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: { type: string, enum: [SENT, UNKNOWN] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/gmail/draft:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      summary: Open the latest unanswered incoming reply draft on a writable device
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Vitae draft, or null when no message is eligible.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft]
+                properties:
+                  draft:
+                    type: object
+                    nullable: true
+                    additionalProperties: false
+                    required: [emailId, revision, subject, from, body]
+                    properties:
+                      emailId: { type: string, maxLength: 100 }
+                      revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      subject: { type: string, maxLength: 300 }
+                      from: { type: string, maxLength: 320 }
+                      body: { type: string, maxLength: 20000 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    post:
+      summary: Save the current Vitae reply draft without sending
+      description: Reopen on conflict or uncertain delivery. Limit 64 KiB encoded, 20000 UTF-16 code units of text.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [emailId, revision, body]
+              properties:
+                emailId: { type: string, maxLength: 100 }
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                body: { type: string, maxLength: 20000 }
+      responses:
+        '200':
+          description: Saved in Vitae.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied]
+                properties:
+                  applied: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Encoded draft exceeds the request limit. }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/calendar/schedule:
+    post:
+      summary: Review or confirm a new interview on a writable device
+      description: Omit confirmation for review. After approval repeat the same inputs with the five-minute confirmation. A lost acknowledgement requires checking Calendar and Vitae before any new request.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, start]
+              properties:
+                revision: { type: string, format: date-time }
+                start: { type: string, format: date-time, example: '2031-04-23T11:00:00.000Z', description: Future UTC minute with seconds and milliseconds set to zero. }
+                confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Review details or confirmed scheduling.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [account, calendar, summary, minutes, confirmation]
+                    properties:
+                      account: { type: string }
+                      calendar: { type: string }
+                      summary: { type: string }
+                      minutes: { type: integer, minimum: 1, maximum: 1440 }
+                      confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+                  - type: object
+                    additionalProperties: false
+                    required: [applied]
+                    properties:
+                      applied: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Request exceeds 4096 bytes. }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/calendar/change:
+    post:
+      summary: Review or confirm moving or deleting a linked interview
+      description: Omit confirmation for review. Repeat unchanged inputs with the returned confirmation within five minutes after approval. Use UTC minutes with zero seconds and milliseconds. Do not automatically retry uncertain changes.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, operation, previous, start]
+              properties:
+                revision: { type: string, format: date-time }
+                operation: { type: string, enum: [move, delete] }
+                previous: { type: string, format: date-time, example: '2031-04-23T11:00:00.000Z' }
+                start: { type: string, format: date-time, description: A different future time for move or the previous time for delete. }
+                confirmation: { type: string, pattern: '^[0-9]{13}\.[a-f0-9]{64}$' }
+      responses:
+        '200': { $ref: '#/paths/~1api~1mobile~1v1~1applications~1%7Bid%7D~1calendar~1schedule/post/responses/200' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Request exceeds 4096 bytes. }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/calendar:
+    get:
+      summary: Read a linked Google Calendar interview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Linked timed interview, or null if unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event]
+                properties:
+                  event:
+                    type: object
+                    nullable: true
+                    required: [start, end, place]
+                    properties:
+                      start: { type: string, format: date-time }
+                      end: { type: string, format: date-time, nullable: true }
+                      place: { type: string, maxLength: 300 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A dossier_pat_ device token returned by pairing exchange.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: dossier_session
+      description: Existing encrypted Vitae browser session; approval also requires same origin.
+  parameters:
+    PairingID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 100 }
+    ApplicationID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 100 }
+    DocumentKind:
+      name: kind
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/DocumentKind' }
+    RegenerationKind:
+      name: kind
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/RegenerationKind' }
+    VersionID:
+      name: versionId
+      in: path
+      required: true
+      schema: { type: string, maxLength: 100 }
+    RegenerationJobID:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    PairingSecretHeader:
+      name: X-Dossier-Pairing-Secret
+      in: header
+      required: true
+      schema: { type: string }
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 16–128 visible ASCII characters; leading, trailing, and embedded spaces are invalid.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+        pattern: '^[\x21-\x7E]+$'
+    ProfileIDQueryRequired:
+      name: profileId
+      in: query
+      required: true
+      schema: { type: string, maxLength: 100 }
+    UnitIDQueryRequired:
+      name: unitId
+      in: query
+      required: true
+      description: Persisted unit ID; kept in the query because IDs may contain ':'.
+      schema: { type: string, minLength: 1, maxLength: 200 }
+    StatusQuery:
+      name: status
+      in: query
+      schema: { $ref: '#/components/schemas/ApplicationStatus' }
+    SearchQuery:
+      name: q
+      in: query
+      description: Case-insensitive contains search over company, role, and title; LIKE wildcards are treated literally.
+      schema: { type: string, maxLength: 200 }
+    CursorQuery:
+      name: cursor
+      in: query
+      description: Opaque nextCursor from the preceding page; do not construct cursors in clients.
+      schema: { type: string, maxLength: 512 }
+    LimitQuery:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+  headers:
+    ETag:
+      description: Quoted resource revision, identical to the revision response field when present.
+      schema: { type: string }
+    Location:
+      description: Relative URL for the created application, including its profile scope.
+      schema: { type: string }
+    RegenerationLocation:
+      description: Relative public status URL with encoded profileId and unitId query parameters; never an internal RPC URL.
+      schema: { type: string }
+  responses:
+    PortalStatus:
+      description: New positions found by this search. Check web history for individual portal failures.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, found]
+            properties:
+              status: { type: string, enum: [QUEUED, RUNNING, DONE, FAILED] }
+              found: { type: integer, minimum: 0 }
+    ScoreStatus:
+      description: Only DONE has a score. UNKNOWN blocks further mobile attempts.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, score]
+            properties:
+              status: { type: string, enum: [QUEUED, RUNNING, DONE, UNKNOWN] }
+              score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+    DocumentAI:
+      description: Device-scoped status. UNKNOWN blocks subsequent requests.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DocumentAIStatus' }
+    BadRequest:
+      description: Invalid JSON, validation failed, or insecure transport.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked authentication.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Invalid pairing, cross-origin approval, or read-only token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Resource not found inside the supplied profile scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Stale revision, reused idempotency key with another payload, invalid pairing state, or token limit.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PairingExpired:
+      description: Pairing expired; start a new pairing.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RegenerationExpired:
+      description: The durable regeneration request no longer has a job; start a new request only after reviewing the document.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: Route-specific rate limit exceeded.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PayloadTooLarge:
+      description: JSON body exceeded the route limit.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnsupportedMediaType:
+      description: Content-Type must be application/json.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: Unexpected server error; the response does not expose internals.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    BadGateway:
+      description: The internal executor is unavailable, returned an unsafe response, or its outcome cannot be confirmed; no internal details are exposed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    LanguageLevel:
+      type: string
+      enum: [NATIVE, C2, C1, B2, B1, A2, A1]
+    ProfileBasics:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200 }
+        headline: { type: string, maxLength: 300 }
+        summary: { type: string, maxLength: 5000 }
+        email: { type: string, maxLength: 320 }
+        phone: { type: string, maxLength: 60 }
+        dob: { type: string, pattern: '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$' }
+        address: { type: string, maxLength: 300 }
+        city: { type: string, maxLength: 120 }
+        country: { type: string, maxLength: 120 }
+        showAge: { type: boolean }
+        links:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, url]
+            properties:
+              label: { type: string, maxLength: 40 }
+              url: { type: string, maxLength: 500 }
+    OfferTerms:
+      type: object
+      additionalProperties: false
+      description: Supply all five fields. Dates use YYYY-MM-DD or an empty string to clear.
+      required: [salary, holidays, office, startDate, decideBy]
+      properties:
+        salary: { type: string, maxLength: 200 }
+        holidays: { type: string, maxLength: 200 }
+        office: { type: string, maxLength: 300 }
+        startDate: { type: string, maxLength: 10 }
+        decideBy: { type: string, maxLength: 10 }
+    Funnel:
+      type: object
+      required: [sent, heardBack, interviews, offers]
+      properties:
+        sent: { type: integer, minimum: 0 }
+        heardBack: { type: integer, minimum: 0 }
+        interviews: { type: integer, minimum: 0 }
+        offers: { type: integer, minimum: 0 }
+    PdfChoice:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
+        name: { type: string }
+    DocumentAIStatus:
+      type: object
+      additionalProperties: false
+      required: [jobId, status]
+      properties:
+        jobId: { type: string, minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [QUEUED, RUNNING, DONE, FAILED, UNKNOWN] }
+    Health:
+      type: object
+      required: [status, version, db]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        version: { type: string }
+        db: { type: string, enum: [ok, unreachable] }
+    CreatePairingRequest:
+      type: object
+      properties:
+        deviceName:
+          type: string
+          maxLength: 80
+          description: Optional; defaults to Phone after whitespace normalization.
+    CreatePairingResponse:
+      type: object
+      required: [id, code, secret, status, expiresAt, pollAfterMs]
+      properties:
+        id: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+        secret: { type: string }
+        status: { type: string, enum: [PENDING] }
+        expiresAt: { type: string, format: date-time }
+        pollAfterMs: { type: integer, example: 2000 }
+    PairingStatusResponse:
+      type: object
+      required: [id, status, expiresAt]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, CONSUMED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+    ApprovePairingRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    ExchangePairingRequest:
+      type: object
+      required: [secret]
+      properties:
+        secret: { type: string, minLength: 20, maxLength: 256 }
+    ExchangePairingResponse:
+      type: object
+      required: [token, tokenType, expiresAt, capabilities]
+      properties:
+        token: { type: string, description: Shown once; only its SHA-256 hash is stored. }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresAt: { type: string, format: date-time }
+        capabilities: { $ref: '#/components/schemas/Capabilities' }
+    SessionResponse:
+      type: object
+      required: [name, expiresAt, capabilities]
+      properties:
+        name: { type: string }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        capabilities: { $ref: '#/components/schemas/Capabilities' }
+    Capabilities:
+      type: object
+      required: [profiles.read, applications.read, applications.create, applications.status, applications.firstSend, session.refresh, documents.read, documents.generate, documents.regenerateUnit, documents.refine, pdf.export, gmail, calendar]
+      properties:
+        profiles.read: { type: boolean, example: true }
+        dashboard.read: { type: boolean, example: true }
+        positions.read: { type: boolean }
+        positions.search: { type: boolean }
+        positions.score: { type: boolean }
+        agentDrafts.documents: { type: boolean }
+        agentDrafts.read: { type: boolean }
+        agentDrafts.decide: { type: boolean }
+        agentDrafts.prepare: { type: boolean }
+        profile.skills.read: { type: boolean }
+        profile.basics.read: { type: boolean }
+        profile.photo.read: { type: boolean }
+        profile.photo.change: { type: boolean }
+        profile.languages.read: { type: boolean }
+        profile.languages.change: { type: boolean }
+        profile.basics.change: { type: boolean }
+        profile.skills.change: { type: boolean }
+        profile.skills.renameGroup: { type: boolean }
+        profile.skills.order: { type: boolean }
+        activity.read: { type: boolean }
+        activity.change: { type: boolean }
+        profile.addMatchSkill: { type: boolean }
+        applications.edit: { type: boolean }
+        positions.change: { type: boolean }
+        inbox.read: { type: boolean, example: true }
+        inbox.manage: { type: boolean }
+        applications.read: { type: boolean, example: true }
+        applications.create: { type: boolean, example: true, description: Idempotent draft and tracked non-draft creation. }
+        applications.status: { type: boolean, example: true, description: Revision-checked status changes. }
+        applications.firstSend: { type: boolean, example: true, description: Atomic first-send snapshots and non-draft creation. }
+        session.refresh: { type: boolean, example: false }
+        documents.read: { type: boolean, example: true, description: 'Scoped persisted units, trimming data, and version history; not a rendered preview.' }
+        documents.generate: { type: boolean, example: false }
+        documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
+        documents.regenerateUnit:
+          type: boolean
+          example: false
+          description: True only when the default-off adapter is fully configured and the device is writable; status GET remains available to read-only tokens for their own existing jobs.
+        documents.refine: { type: boolean, example: false }
+        pdf.export: { type: boolean, example: false }
+        pdf.styles: { type: boolean, example: true, description: Optional preview styles available with PDF export. }
+        gmail.read: { type: boolean, example: false }
+        gmail.drafts: { type: boolean, example: false }
+        gmail.reply: { type: boolean, example: false }
+        gmail.delivery: { type: boolean, example: false }
+        calendar.read: { type: boolean, example: false }
+        calendar.create: { type: boolean, example: false }
+        calendar.change: { type: boolean, example: false }
+        gmail: { type: boolean, example: false }
+        calendar: { type: boolean, example: false }
+    Profile:
+      type: object
+      required: [id, name, headline]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        headline: { type: string }
+    ProfileListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Profile' }
+    ApplicationStatus:
+      type: string
+      enum: [DRAFT, SENT, SCREENING, INTERVIEW, OFFER, ACCEPTED, REJECTED, DECLINED]
+    FunnelStage:
+      type: string
+      enum: [SENT, SCREENING, INTERVIEW, OFFER, ACCEPTED]
+    Application:
+      type: object
+      required: [id, profileId, title, company, role, location, mode, salary, postingUrl, status, furthestStage, sentAt, sentVia, nextInterviewAt, deadline, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        profileId: { type: string, nullable: true }
+        title: { type: string }
+        company: { type: string }
+        role: { type: string }
+        location: { type: string }
+        mode: { type: string }
+        salary: { type: string }
+        postingUrl: { type: string }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        furthestStage:
+          allOf:
+            - $ref: '#/components/schemas/FunnelStage'
+          nullable: true
+        sentAt: { type: string, format: date-time, nullable: true }
+        sentVia: { type: string, enum: [GMAIL, EMAIL, PORTAL, OTHER], nullable: true }
+        nextInterviewAt: { type: string, format: date-time, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision:
+          type: string
+          format: date-time
+          description: Opaque optimistic-concurrency revision; currently the UTC updatedAt timestamp.
+    ApplicationListResponse:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Application' }
+        nextCursor: { type: string, nullable: true }
+    DocumentKind:
+      type: string
+      enum: [RESUME, COVER_LETTER, EMAIL]
+    RegenerationKind:
+      type: string
+      enum: [RESUME, COVER_LETTER]
+    VersionCause:
+      type: string
+      enum: [WRITTEN, TRIMMED, REGENERATED, REFINED, UNDONE, BEFORE_RESTORE, RESTORED, BY_HAND]
+    UnitServes:
+      type: object
+      required: [line, requirements]
+      properties:
+        line: { type: string }
+        requirements:
+          type: array
+          items: { type: string }
+    DocumentUnit:
+      type: object
+      required: [id, label, text]
+      properties:
+        id: { type: string, minLength: 1 }
+        label: { type: string }
+        text: { type: string }
+        unverified:
+          type: array
+          items: { type: string }
+        serves:
+          type: array
+          items: { $ref: '#/components/schemas/UnitServes' }
+    TrimmedUnit:
+      type: object
+      required: [kind, unit, index]
+      properties:
+        kind: { type: string, enum: [unit] }
+        unit: { $ref: '#/components/schemas/DocumentUnit' }
+        index: { type: integer, minimum: 0 }
+        byHand: { type: boolean, enum: [true] }
+        lessRelevant: { type: boolean, enum: [true] }
+    TrimmedBullets:
+      type: object
+      required: [kind, unitId, label, lines]
+      properties:
+        kind: { type: string, enum: [bullets] }
+        unitId: { type: string, minLength: 1 }
+        label: { type: string }
+        lines:
+          type: array
+          minItems: 1
+          items: { type: string }
+    TrimmedEntry:
+      oneOf:
+        - { $ref: '#/components/schemas/TrimmedUnit' }
+        - { $ref: '#/components/schemas/TrimmedBullets' }
+      discriminator:
+        propertyName: kind
+        mapping:
+          unit: '#/components/schemas/TrimmedUnit'
+          bullets: '#/components/schemas/TrimmedBullets'
+    DocumentSummary:
+      type: object
+      required: [id, kind, themeId, writtenWith, updatedAt, revision, versionCount, trimmedCount]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/DocumentKind' }
+        themeId: { type: string, nullable: true }
+        writtenWith: { type: string, nullable: true }
+        updatedAt: { type: string, format: date-time }
+        revision:
+          type: string
+          format: date-time
+          description: The document's UTC updatedAt, independent of the application revision.
+        versionCount: { type: integer, minimum: 0 }
+        trimmedCount: { type: integer, minimum: 0 }
+    DocumentDetail:
+      allOf:
+        - { $ref: '#/components/schemas/DocumentSummary' }
+        - type: object
+          required: [units, trimmed]
+          properties:
+            units:
+              type: array
+              nullable: true
+              description: Null when the persisted JSON is unreadable or fails unit validation, including duplicate IDs.
+              items: { $ref: '#/components/schemas/DocumentUnit' }
+            trimmed:
+              type: array
+              nullable: true
+              description: Null for SQL NULL, unreadable JSON, or an empty trimming array.
+              items: { $ref: '#/components/schemas/TrimmedEntry' }
+    DocumentListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 3
+          items: { $ref: '#/components/schemas/DocumentSummary' }
+    VersionSummary:
+      type: object
+      required: [id, cause, detail, writtenWith, createdAt]
+      properties:
+        id: { type: string }
+        cause: { $ref: '#/components/schemas/VersionCause' }
+        detail: { type: string }
+        writtenWith: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    VersionDetail:
+      allOf:
+        - { $ref: '#/components/schemas/VersionSummary' }
+        - type: object
+          required: [documentId, kind, units]
+          properties:
+            documentId: { type: string }
+            kind: { $ref: '#/components/schemas/DocumentKind' }
+            units:
+              type: array
+              nullable: true
+              description: Null when the persisted JSON is unreadable or fails unit validation, including duplicate IDs.
+              items: { $ref: '#/components/schemas/DocumentUnit' }
+    VersionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/VersionSummary' }
+    StartUnitRegenerationRequest:
+      type: object
+      additionalProperties: false
+      required: [unitId, expectedDocumentRevision]
+      properties:
+        unitId:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: ID of a unit already persisted in the current document.
+        expectedDocumentRevision:
+          type: string
+          format: date-time
+          description: Exact document revision from which the request was made.
+    RegenerationVersion:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        createdAt: { type: string, format: date-time }
+    UnitRegenerationProjection:
+      type: object
+      additionalProperties: false
+      description: Safe metadata only. DONE has a non-null outcome; QUEUED, RUNNING, and FAILED have a null outcome. changed means a concurrent edit was preserved, not that new text replaced it.
+      required: [jobId, status, step, error, jobRevision, retryable, outcomeUnknown, documentRevision, currentLatestVersion, outcome]
+      properties:
+        jobId: { type: string, minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [QUEUED, RUNNING, DONE, FAILED] }
+        step: { type: string, nullable: true }
+        error:
+          type: string
+          nullable: true
+          description: Fixed mobile-safe message only; provider and document details are never relayed.
+        jobRevision: { type: string, format: date-time }
+        retryable:
+          type: boolean
+          enum: [false]
+          description: Always false until attempt fencing and providerStarted support manual retry safely.
+        outcomeUnknown:
+          type: boolean
+          description: True requires fail-closed handling; clients must not claim success or start another provider attempt.
+        documentRevision: { type: string, format: date-time }
+        currentLatestVersion:
+          allOf:
+            - { $ref: '#/components/schemas/RegenerationVersion' }
+          nullable: true
+        outcome:
+          type: string
+          enum: [rewritten, changed]
+          nullable: true
+    CreateApplicationRequest:
+      type: object
+      required: [status]
+      properties:
+        positionId: { type: string, description: Optional shared library posting. Requires positionRevision and explicit profile. Draft only. }
+        positionRevision: { type: string, format: date-time }
+        posting: { type: string, maxLength: 100000 }
+        postingUrl:
+          type: string
+          maxLength: 2000
+          description: HTTP(S) URL; a missing scheme defaults to https:// and schemes are case-insensitive.
+        company: { type: string, maxLength: 200 }
+        role: { type: string, maxLength: 200 }
+        location: { type: string, maxLength: 200 }
+        mode: { type: string, maxLength: 200 }
+        salary: { type: string, maxLength: 200 }
+        status:
+          allOf:
+            - $ref: '#/components/schemas/ApplicationStatus'
+          description: Initial status; non-draft values require sentOn and perform the first-send freeze.
+        sentOn:
+          type: string
+          format: date
+          nullable: true
+          description: Required for a non-draft initial status; the send is recorded at midday UTC.
+        deadline: { type: string, format: date, nullable: true }
+        note: { type: string, maxLength: 5000 }
+        profileId:
+          type: string
+          maxLength: 100
+          description: Optional for creation; omitted means the first profile. Reads and status changes require it explicitly.
+      description: Company or role is required. Non-draft initial statuses require sentOn and create the first-send snapshot and status events.
+    StatusChangeRequest:
+      type: object
+      required: [profileId, status, expectedUpdatedAt]
+      properties:
+        profileId: { type: string, maxLength: 100 }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: Must exactly match the current revision value.
+        sentVia:
+          type: string
+          enum: [GMAIL, EMAIL, PORTAL, OTHER]
+          description: Optional delivery method recorded only on the first send.
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_json, payload_too_large, unsupported_media_type, validation_error, unauthorized, read_only, cross_origin, insecure_transport, invalid_pairing, pairing_pending, pairing_expired, token_limit, conflict, not_found, rate_limited, internal_error]
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }

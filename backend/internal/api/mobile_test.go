@@ -1,0 +1,65 @@
+package api
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+func TestMobileCapabilityBoundaries(t *testing.T) {
+	t.Parallel()
+	const base = "profiles.read dashboard.read applications.read documents.read"
+	const coreWrites = " applications.create applications.status applications.firstSend"
+	const localReads = " activity.read positions.read agentDrafts.read agentDrafts.documents profile.skills.read profile.basics.read"
+	const localWrites = " applications.edit activity.change profile.addMatchSkill positions.change profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.change"
+	const remoteReads = " gmail.read inbox.read calendar.read pdf.export pdf.styles"
+	const remoteWrites = " documents.generate documents.refine documents.change documents.regenerateUnit positions.search positions.score agentDrafts.decide agentDrafts.prepare gmail.drafts gmail.reply gmail.delivery inbox.manage calendar.create calendar.change"
+	local := config.Config{
+		ApplicationDetails: true, Activity: true, MatchSkills: true, ProfileSkills: true, ProfileBasics: true,
+		AgentReview: true, AgentDocuments: true, AgentPrepare: true,
+		Positions: true, PositionSearch: true, PositionScore: true,
+		GoDocumentAI: true, GoDocumentWrites: true, GoRegenerationEnabled: true, PDFRead: true,
+		GmailRead: true, InboxManage: true, GmailDrafts: true, GmailReply: true, GmailDelivery: true,
+		CalendarRead: true, CalendarCreate: true, CalendarChange: true,
+	}
+	all := local
+	all.NextInternalURL = "https://next.example.invalid"
+	orphan := all
+	orphan.Activity, orphan.AgentReview, orphan.Positions = false, false, false
+	orphan.GmailRead, orphan.CalendarRead = false, false
+	for _, tc := range []struct {
+		name     string
+		cfg      config.Config
+		readOnly bool
+		want     string
+	}{
+		{"default", config.Config{}, false, base + coreWrites},
+		{"default reader", config.Config{}, true, base},
+		{"language reader", config.Config{ProfileLanguages: true}, true, base + " profile.languages.read"},
+		{"language writer", config.Config{ProfileLanguages: true}, false, base + coreWrites + " profile.languages.read profile.languages.change"},
+		{"photo reader", config.Config{ProfilePhoto: true}, true, base + " profile.photo.read"},
+		{"photo writer", config.Config{ProfilePhoto: true}, false, base + coreWrites + " profile.photo.read profile.photo.change"},
+		{"no internal URL", local, false, base + coreWrites + localReads + localWrites},
+		{"reader with all flags", all, true, base + localReads + remoteReads},
+		{"writer with all flags", all, false, base + coreWrites + localReads + localWrites + remoteReads + remoteWrites},
+		{"missing parent flags", orphan, false, base + coreWrites + " applications.edit profile.skills.read profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.read profile.basics.change pdf.export pdf.styles documents.change documents.generate documents.refine documents.regenerateUnit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := (&Server{config: tc.cfg}).capabilities(domain.Identity{ReadOnly: tc.readOnly})
+			for _, name := range strings.Fields(tc.want) {
+				if !got[name] {
+					t.Errorf("missing capability %s", name)
+				}
+				delete(got, name)
+			}
+			for name, enabled := range got {
+				if enabled {
+					t.Errorf("unexpected capability %s", name)
+				}
+			}
+		})
+	}
+}

@@ -1,0 +1,218 @@
+// Run from the repository root. No database, credentials or running services required.
+import { readFileSync, writeFileSync } from "node:fs";
+import { relative } from "node:path";
+import ts from "typescript";
+
+const read = path => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+if (config.error) throw Error(config.error.messageText);
+const parsed = ts.parseJsonConfigFileContent({ ...config.config, include: ["src/**/*.ts", "src/**/*.tsx"] }, ts.sys, process.cwd());
+if (parsed.errors.length) throw Error(parsed.errors[0].messageText);
+const program = ts.createProgram(parsed.fileNames, parsed.options);
+const checker = program.getTypeChecker();
+const pathOf = file => relative(process.cwd(), file.fileName).replaceAll("\\", "/");
+const files = program.getSourceFiles().filter(file =>
+  /^src\/(?!generated\/|test\/|app\/dev\/)/.test(pathOf(file)) && !file.isDeclarationFile && !/\.(test|spec)\./.test(file.fileName));
+const resolve = symbol => symbol?.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+const actions = new Map();
+const routes = [];
+for (const file of files) {
+  const path = pathOf(file);
+  const route = /^src\/app\/api\/.*\/route\.ts$/.test(path);
+  const server = file.statements[0]?.expression?.text === "use server";
+  if (!route && !server) continue;
+  for (const exported of checker.getExportsOfModule(checker.getSymbolAtLocation(file))) {
+    const name = exported.name;
+    if (route) {
+      if (/^(GET|POST|PATCH|DELETE|PUT|HEAD|OPTIONS)$/.test(name)) routes.push({path, name});
+    } else if (resolve(exported).flags & ts.SymbolFlags.Value) {
+      const symbol = resolve(exported);
+      if (actions.has(symbol)) throw Error(`Review re-export ${path}: ${name}`);
+      actions.set(symbol, {path, name, callers: new Set()});
+    }
+  }
+}
+const names = new Set([...actions.values()].map(a => a.name));
+for (const file of files) {
+  const path = pathOf(file);
+  function visit(node) {
+    if (ts.isIdentifier(node) && (names.has(node.text) || ts.isImportSpecifier(node.parent))) {
+      const action = actions.get(resolve(checker.getSymbolAtLocation(node)));
+      if (action && action.path !== path) action.callers.add(path);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+}
+
+// Each mapping describes a related surface, never a claim of equivalent semantics.
+const mappings = new Map();
+function map(module, exports, owner, endpoint, screen, evidence) {
+  for (const name of exports.split(" ")) {
+    const key = `src/${module}.ts:${name}`;
+    if (mappings.has(key)) throw Error(`Duplicate mapping ${key}`);
+    mappings.set(key, [owner, endpoint, screen, evidence]);
+  }
+}
+const app = "app/(app)/";
+const detail = `${app}applications/[id]/actions`;
+const go = "Migrate", next = "Retain", pending = "Decide";
+const full = "TestApplicationReadFullStackHTTPS";
+map(`${app}profile/actions`, "addSkill setSkillGroup removeSkill", go, "profile/skills", "profile_skills", "TestProfileSkills");
+map(`${app}new/actions`, "trackApplication", go, "applications", "live_screen", "TestMobileApplicationJourney");
+map("lib/status-actions", "setStatus", go, "applications/{id}/status", "live_screen", "TestMobileApplicationJourney");
+map("lib/status-actions", "undoStatus", go);
+map(detail, "addMatchSkill", go, "activity", "live_match", "TestActivitySkill");
+map(detail, "markKnownGap forgetKnownGap", go, "activity", "live_match", "TestActivityMatch");
+map(detail, "addNote updateNote updateInterview addInterviewRound", go, "activity", "live_activity", "TestActivityJourney");
+map(detail, "saveOffer", go, "activity", "live_offer", "TestActivityOffer");
+map(detail, "saveUnit restoreVersion", next, "documents/{kind}/changes", "live_documents_view", "TestDocumentChangeFullStackHTTPS");
+map(detail, "listVersions", go, "documents/{kind}/versions", "live_documents_view", "TestDocumentHTTPScopeAndReadOnly");
+map(detail, "loadVersion", go, "documents/{kind}/versions/{versionId}", "live_documents_view", "TestDocumentHTTPScopeAndReadOnly");
+map(detail, "startRegenerating", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
+map(detail, "startWritingDocument rewriteLetter", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
+map(`${app}jobs/actions`, "loadLibraryPage", go, "positions", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "savePostingForLater unsavePosting", go, "positions/{id}/save", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "startApplicationFrom", go, "applications", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "runJobSearch", next, "positions/search", "portal_search", full);
+map(`${app}jobs/actions`, "startScoringPosting", next, "positions/{id}/score", "live_screen", "score-posting.db.test.ts");
+map(`${app}agent/actions`, "prepareAgentDraft", next, "agent-candidates/{id}/prepare", "agent_review", "draft.db.test.ts");
+map(`${app}agent/actions`, "approveAgentDraft", next, "agent-drafts/{id}", "agent_review", "TestAgentReviewQueue");
+map("lib/google/actions", "linkEmail markHandled dismissEmail", go, "inbox/messages", "saved_mail", full);
+map("lib/google/actions", "saveReplyDraft", next, "gmail/draft", "reply_editor", "google.db.test.ts");
+map("lib/google/actions", "sendReplyEmail", next, "gmail/reply", "reply_editor", "TestGmailReply");
+map("lib/google/actions", "sendWithGmail reviewMessageWithGmail sendMessageWithGmail", next, "gmail/delivery", "application_delivery", "google.db.test.ts");
+map("lib/google/actions", "confirmInterview", next, "calendar/schedule", "schedule_interview", "TestInterviewReviewAndConfirmation");
+const rpc = "app/api/internal/mobile/v1/";
+map(`${rpc}application-read/route`, "POST", next, "documents/{kind}/pdf", "pdf_proof", full);
+map(`${rpc}document-ai/route`, "POST", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
+map(`${rpc}document-change/route`, "POST", next, "documents/{kind}/changes", "live_documents_view", "TestDocumentChangeFullStackHTTPS");
+map(`${rpc}unit-regeneration/route`, "POST", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
+map(`${rpc}agent-review/route`, "POST", next, "agent-drafts/{id}", "agent_review", full);
+map(`${rpc}position-search/route`, "POST", next, "positions/search", "portal_search", full);
+map(`${rpc}interview/route`, "POST", next, "calendar/change", "schedule_interview", "TestInterviewReviewAndConfirmation");
+map(`${rpc}reply/route`, "POST", next, "gmail/reply", "reply_editor", "TestGmailReply");
+map(`${rpc}reply-draft/route`, "POST", next, "gmail/draft", "reply_editor", "google.db.test.ts");
+map("app/api/pdf/[id]/route", "GET", next, "documents/{kind}/pdf", "pdf_proof", full);
+map("app/api/mobile/v1/[...path]/route", "PATCH", next, "applications/{id}/status", "live_screen", full);
+map("app/api/mobile/v1/[...path]/route", "DELETE", next, "session", "live_screen", full);
+map("app/api/mobile/v1/[...path]/route", "GET POST", next, "applications", "live_screen", full);
+
+// Restrict proposals to reviewed operations. Unknown actions default to a decision.
+map(`${app}applications/actions`, "rememberListView reorderBoard", go);
+map(detail, "deleteNote restoreNote tickPrep", go);
+map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingEmail startWritingMessage", next);
+map(`${app}jump/actions`, "jumpSearch", go);
+map(`${app}profile/profiles-actions`, "newProfile renameProfileAction deleteProfileAction setProfileLevels setProfileWorkplace sawProfileWorkplace", go);
+map(`${app}profile/profiles-actions`, "guessProfileLevels", next);
+map(`${app}profile/actions`, "renameSkillGroup", go, "profile/skills", "profile_skills", "TestProfileSkillGroupRename");
+map(`${app}profile/actions`, "reorderSkills setSkillOrder", go, "profile/skills/order", "skill_order", "TestProfileSkillOrder");
+map(`${app}profile/actions`, "saveBasics", go, "profile/basics", "profile_basics", "TestProfileBasics");
+map(`${app}profile/actions`, "savePhoto removePhoto setPhotoOnResumes", go, "profile/photo", "profile_photo", "TestProfilePhoto");
+map(`${app}profile/actions`, "addLanguage setLanguageLevel removeLanguage", go, "profile/languages", "profile_languages", "TestProfileLanguages");
+map(`${app}profile/actions`, "createExperience saveExperience setRoleVolunteering removeExperience restoreExperience setExperienceSkill attachNewSkill createProject saveProject removeProject restoreProject setProjectSkill attachNewProjectSkill createEducation saveEducation removeEducation restoreEducation createCertification saveCertification removeCertification restoreCertification reorderCertifications createCustomSection deleteCustomSection restoreCustomSection saveCustomSection createCustomItem saveCustomItem removeCustomItem restoreCustomItem reorderCustomItems createPublication savePublication removePublication restorePublication reorderPublications reorderEntries sortEntriesByDate createReference saveReference removeReference restoreReference addAskedSkill notHereAskedSkill hideAskedSkill", go);
+map("lib/fact-actions", "createFact saveFact removeFact restoreFact", go);
+map("lib/application-actions", "setArchived deleteApplication", go);
+map(`${app}new/actions`, "startReadingPosting startWritingApplication startScoringPosting", next);
+map(`${app}startups/actions`, "startScoringStartup", next);
+map(`${app}actions`, "writeDailyNoteAction", next);
+map(`${app}settings/actions`, "startZippingPdfs", next);
+// Shared persistent preferences and library edits can move independently.
+// Keep writer groups that share external reservations or rendering together.
+map(`${app}actions`, "rememberDashboardPeriod rememberQuietDays hideDailyNote", go);
+map(`${app}actions`, "chooseUsagePing", next);
+map(`${app}agent/actions`, "deleteRecurringSearch moveRecurringSearch saveAgentSettings saveRecurringSearch setRecurringSearchEnabled", go);
+map(`${app}agent/actions`, "runAgentNow restoreAgentCandidate", next);
+map(`${app}agent/actions`, "dismissAgentCandidate", next, "agent-drafts/{id}", "agent_review", "TestAgentReviewQueue");
+map(detail, "addApplicationSection addLetterParagraph editEntryDetails editResumeHeader followBaseSections goBackTo leaveOutUnit moveUnit putBackTrimmed restoreUnit setApplicationSections setApplicationTheme setFollowThemeLayout setShowPhoto updateFromProfile undoEmailRewrite", next);
+map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage undoMessage setInterviewDate", next);
+map(`${app}applications/[id]/part-actions`, "addEntryFromProfile addPartToProfile addResumeEntry addResumeSection", next);
+map(`${app}jobs/actions`, "acceptArbeitsagenturNote addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go);
+map(`${app}jobs/actions`, "loadFullText retryPortalSearch showMorePostings", next);
+map(`${app}new/actions`, "addGapSkill savePostingForLater", go);
+map(`${app}new/actions`, "fetchPostingText handOffToClaude", next);
+map(`${app}profile/actions`, "applyProfileImport discardProfileImport", next);
+map(`${app}resume/actions`, "deleteTheme duplicateTheme importTheme saveResumeSections saveTheme setBaseResumeLanguage setBaseTheme setFitBaseResume setTailoringCaps", next);
+map(`${app}settings/actions`, "saveExcludedEmployers", go);
+map(`${app}settings/actions`, "addConnectorRedirect addDocumentLanguage browsePortals checkUpdates deleteEverything disconnectApps installFromCatalog installPortalConfig keepWithdrawnPortal listAiModels listScoringAiModels makePersonalToken previewPortal removeConnectorRedirect removePortal restoreGuidanceText revokeToken saveAiProvider saveAiThinking saveAiTimeout saveApiKey saveGuidanceText saveOpenRouterScoringModel savePortalField savePortalKey saveScorer saveScoringAiProvider saveScoringApiKey saveScoringKey setConnector setPortalOn testAiConnection testPortal testScoringAiConnection testScoringModel updatePortal updateSettings", next);
+map(`${app}settings/notifications-actions`, "copyWebhookSecret deleteNotificationChannel regenerateNotificationSecret resumeNotificationChannel saveNotificationChannel setNotificationEvent setNotificationOnlyNew testNotificationChannel", next);
+map(`${app}startups/actions`, "lookUpStartupAddresses refreshStartupsNow", next);
+map(`${app}startups/actions`, "removeStartupForGood saveStartupNotes setStartupStatus", go);
+map("lib/announcements/actions", "dismissAnnouncement", next);
+map("lib/update-actions", "dismissUpdate", next);
+map("lib/auth/actions", "signOut", next);
+map("lib/jobs/actions", "cancel retry", next);
+map("lib/google/actions", "applySuggestedStatus checkInbox disconnectGoogleAccount loadFreeSlots rereadEmail saveGoogleClient saveGoogleSettings startDraftingReply", next);
+map("app/(setup)/welcome/actions", "connectAi findLocalAi saveSetupGuide", next);
+map("app/login/actions", "signIn signInWithForm", next);
+map("app/oauth/authorize/actions", "answerConnector", next);
+for (const endpoint of [
+  "desktop/browser-sign-in", "desktop/sign-in", "downloads/[id]", "export", "google/callback",
+  "google/connect", "health", "jobs/[id]", "jobs/[id]/events", "oauth/metadata", "oauth/protected-resource", "session",
+]) map(`app/api/${endpoint}/route`, "GET", next);
+for (const endpoint of ["desktop/browser-link", "import", "oauth/register", "oauth/token", "profile/import"]) {
+  map(`app/api/${endpoint}/route`, "POST", next);
+}
+map("app/api/mcp/route", "GET POST DELETE", next);
+map("app/api/pdf/route", "GET POST", next);
+const clients = {desktop:"Desktop client", jobs:"Web job viewer", google:"Google authorization", internal:"Go signed RPC",
+  mobile:"Paired app / approval page", oauth:"OAuth client", mcp:"MCP client", pdf:"Web print/export",
+  health:"Service probe", session:"Web session client", profile:"Profile import", downloads:"Web download",
+  import:"Backup restore", export:"Backup export"};
+const report = [];
+const ordered = [...actions.values(), ...routes].sort((a,b) => {
+  const x = `${a.path}:${a.name}`, y = `${b.path}:${b.name}`;
+  return x < y ? -1 : x > y ? 1 : 0;
+});
+const counts = {Migrate:0, Retain:0, Decide:0};
+const openapi = read("backend/openapi.yaml");
+const registered = new Set([...read("backend/internal/api/server.go").matchAll(/"(GET|POST|DELETE|PATCH|PUT) (\/api\/mobile\/v1\/[^"]+)"/g)].map(m => `${m[1]} ${m[2]}`));
+const documented = new Set();
+let current;
+for (const line of openapi.split("\n")) {
+  if (/^  \//.test(line)) current = line.trim().slice(0, -1);
+  const method = /^    (get|post|delete|patch|put):/.exec(line);
+  if (method && current?.startsWith("/api/mobile/v1/")) documented.add(`${method[1].toUpperCase()} ${current}`);
+}
+if (!registered.size || !documented.size) throw Error("Missing mobile route definitions");
+for (const route of new Set([...registered, ...documented])) {
+  if (!registered.has(route) || !documented.has(route)) throw Error(`Go/OpenAPI mismatch: ${route}`);
+}
+let previousPath;
+for (const item of ordered) {
+  const {path, name, callers} = item;
+  if (path !== previousPath) {
+    previousPath = path;
+    report.push("", `## [\`${path}\`](<${path}>)`, "", "| Export | Caller | Target | Related Go path | Flutter | Test lead |", "|---|---|---|---|---|---|");
+  }
+  const key = `${path}:${name}`;
+  const [owner, endpoint, screen, test] = mappings.get(key) ?? [pending];
+  mappings.delete(key);
+  if (endpoint && !openapi.includes(`/${endpoint}:`)) throw Error(`Check path ${endpoint}`);
+  if (screen) read(`mobile/lib/features/${screen}.dart`);
+  const client = callers ? [...callers].sort().map(p => `\`${p.slice(4)}\``).join("<br>") : clients[path.split("/")[3]];
+  counts[owner]++;
+  report.push(`| ${name} | ${client || "Trace manually"} | ${owner} | ${endpoint ?? "—"} | ${screen ?? "—"} | ${test ?? "Gap"} |`);
+}
+if (mappings.size) throw Error(`Stale mappings: ${[...mappings.keys()]}`);
+const title = `${actions.size} server actions and ${routes.length} HTTP methods. Proposed targets: ${counts.Migrate} migrate, ${counts.Retain} retain, ${counts.Decide} decide. ${registered.size} mobile method/path pairs match between Go and OpenAPI.`;
+const output = `# Web operation inventory
+
+${title}
+
+Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
+
+Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. The entry owner may delegate writes. Review the transaction owner separately before switching callers.
+
+Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
+
+Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](backend/README.md#optional-mobile-services-in-080) for the other operations.
+
+**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
+
+Regenerate with \`node scripts/migration-inventory.mjs\`; use \`--check\` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
+${report.join("\n")}\n`;
+if (process.argv.includes("--check")) {
+  if (read("MIGRATION_INVENTORY.md") !== output) throw Error("Migration inventory is stale");
+} else writeFileSync("MIGRATION_INVENTORY.md", output);
+console.log(title);

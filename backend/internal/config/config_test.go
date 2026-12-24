@@ -1,0 +1,168 @@
+package config_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+)
+
+func TestParseDefaults(t *testing.T) {
+	t.Parallel()
+	environment := map[string]string{
+		"DATABASE_URL":     "file:/tmp/dossier-test.db",
+		"DOSSIER_SECRET":   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"DOSSIER_PASSWORD": "argon2id:m=19456,t=2,p=1:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+	}
+	configuration, err := config.Parse(func(key string) string { return environment[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configuration.Addr != "127.0.0.1:8081" {
+		t.Errorf("Addr = %q", configuration.Addr)
+	}
+	if configuration.Version != "0.8.0" {
+		t.Errorf("Version = %q", configuration.Version)
+	}
+	if configuration.PairingTTL != 5*time.Minute {
+		t.Errorf("PairingTTL = %s", configuration.PairingTTL)
+	}
+	if configuration.DeviceTokenTTL != 30*24*time.Hour {
+		t.Errorf("DeviceTokenTTL = %s", configuration.DeviceTokenTTL)
+	}
+	if configuration.RequireTLS || configuration.TrustProxy {
+		t.Error("secure transport defaults changed")
+	}
+	if configuration.GoRegenerationEnabled || configuration.GoDocumentWrites || configuration.NextInternalURL != "" {
+		t.Error("public regeneration must be disabled by default")
+	}
+}
+
+func TestParseRegenerationConfiguration(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		enabled     string
+		internalURL string
+		wantURL     string
+		wantEnabled bool
+		wantError   bool
+	}{
+		{name: "disabled without URL", wantEnabled: false},
+		{name: "enabled without URL remains unconfigured", enabled: "true", wantEnabled: true},
+		{
+			name:        "HTTPS remote root",
+			enabled:     "true",
+			internalURL: "https://next.example.com/",
+			wantURL:     "https://next.example.com/",
+			wantEnabled: true,
+		},
+		{
+			name:        "HTTP localhost",
+			internalURL: "http://localhost:3000",
+			wantURL:     "http://localhost:3000",
+		},
+		{
+			name:        "HTTP IPv4 loopback",
+			internalURL: "http://127.0.0.1:3000/",
+			wantURL:     "http://127.0.0.1:3000/",
+		},
+		{
+			name:        "HTTP IPv6 loopback",
+			internalURL: "http://[::1]:3000",
+			wantURL:     "http://[::1]:3000",
+		},
+		{
+			name:        "HTTP localhost case insensitive",
+			internalURL: "http://LOCALHOST:3000",
+			wantURL:     "http://LOCALHOST:3000",
+		},
+		{
+			name:        "scheme case is normalized",
+			internalURL: "HTTPS://NEXT.EXAMPLE.COM",
+			wantURL:     "https://NEXT.EXAMPLE.COM",
+		},
+		{name: "remote HTTP", internalURL: "http://next.example.com", wantError: true},
+		{name: "localhost lookalike", internalURL: "http://localhost.next.example.com", wantError: true},
+		{name: "IPv4 lookalike", internalURL: "http://127.0.0.1.next.example.com", wantError: true},
+		{name: "non-loopback IPv6", internalURL: "http://[::2]", wantError: true},
+		{name: "non HTTP scheme", internalURL: "ftp://localhost", wantError: true},
+		{name: "relative URL", internalURL: "/next", wantError: true},
+		{name: "missing host", internalURL: "https:///next", wantError: true},
+		{name: "userinfo", internalURL: "https://user:secret@next.example.com", wantError: true},
+		{name: "query", internalURL: "https://next.example.com/?x=1", wantError: true},
+		{name: "empty query", internalURL: "https://next.example.com?", wantError: true},
+		{name: "fragment", internalURL: "https://next.example.com/#fragment", wantError: true},
+		{name: "empty fragment", internalURL: "https://next.example.com#", wantError: true},
+		{name: "path", internalURL: "https://next.example.com/api", wantError: true},
+		{name: "double root path", internalURL: "https://next.example.com//", wantError: true},
+		{name: "encoded path", internalURL: "https://next.example.com/%2F", wantError: true},
+		{name: "invalid port", internalURL: "https://next.example.com:bad", wantError: true},
+		{name: "invalid enabled boolean", enabled: "perhaps", wantError: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			environment := map[string]string{
+				"DATABASE_URL":                    "file:/tmp/dossier-test.db",
+				"DOSSIER_SECRET":                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"DOSSIER_PASSWORD":                "hash",
+				"DOSSIER_GO_REGENERATION_ENABLED": test.enabled,
+				"DOSSIER_NEXT_INTERNAL_URL":       test.internalURL,
+			}
+			configuration, err := config.Parse(func(key string) string { return environment[key] })
+			if test.wantError {
+				if err == nil {
+					t.Fatal("Parse() accepted invalid regeneration configuration")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if configuration.GoRegenerationEnabled != test.wantEnabled {
+				t.Errorf("GoRegenerationEnabled = %v, want %v", configuration.GoRegenerationEnabled, test.wantEnabled)
+			}
+			if configuration.NextInternalURL != test.wantURL {
+				t.Errorf("NextInternalURL = %q, want %q", configuration.NextInternalURL, test.wantURL)
+			}
+		})
+	}
+}
+
+func TestParseRejectsInvalidEnvironment(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		environment map[string]string
+	}{
+		{name: "missing requirements", environment: map[string]string{}},
+		{
+			name: "invalid boolean",
+			environment: map[string]string{
+				"DATABASE_URL":           "file:/tmp/dossier-test.db",
+				"DOSSIER_SECRET":         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"DOSSIER_PASSWORD":       "hash",
+				"DOSSIER_GO_REQUIRE_TLS": "perhaps",
+			},
+		},
+		{
+			name: "short pairing lifetime",
+			environment: map[string]string{
+				"DATABASE_URL":           "file:/tmp/dossier-test.db",
+				"DOSSIER_SECRET":         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"DOSSIER_PASSWORD":       "hash",
+				"DOSSIER_GO_PAIRING_TTL": "1s",
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := config.Parse(func(key string) string { return test.environment[key] })
+			if err == nil {
+				t.Error("Parse() accepted invalid environment")
+			}
+		})
+	}
+}

@@ -1,0 +1,89 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const migrationName = "001_mobile_pairing_and_idempotency"
+
+//go:embed 002_mobile_regeneration_attempts.sql
+var attemptDDL string
+
+type migrationStatement struct {
+	query string
+	args  []any
+}
+
+// Migrate adds only the Go backend's additive tables. Existing Vitae tables
+// and Prisma's migration history are left untouched.
+func (s *Store) Migrate(ctx context.Context, now time.Time) error {
+	return s.inTransaction(ctx, func(transaction *sql.Tx) error {
+		if s.dialect == DialectPostgres {
+			if _, err := transaction.ExecContext(ctx, "SELECT pg_advisory_xact_lock(72131)"); err != nil {
+				return fmt.Errorf("lock migration: %w", err)
+			}
+		}
+		for _, statement := range s.migrationStatements(now) {
+			if _, err := transaction.ExecContext(ctx, s.rebind(statement.query), statement.args...); err != nil {
+				return fmt.Errorf("apply migration %s: %w", migrationName, err)
+			}
+		}
+		// Plain DDL only, shared with the isolated Next database fixtures.
+		for _, query := range strings.Split(attemptDDL, ";") {
+			if strings.TrimSpace(query) == "" {
+				continue
+			}
+			if _, err := transaction.ExecContext(ctx, query); err != nil {
+				return fmt.Errorf("apply mobile regeneration attempts: %w", err)
+			}
+		}
+		_, err := transaction.ExecContext(ctx, s.rebind(`INSERT INTO "DossierGoMigration" ("name", "appliedAt")
+			VALUES ('002_mobile_regeneration_attempts', ?) ON CONFLICT ("name") DO NOTHING`), timestampArg(s.dialect, now))
+		if err != nil {
+			return fmt.Errorf("record mobile regeneration attempts: %w", err)
+		}
+		return nil
+	})
+}
+
+func (s *Store) migrationStatements(now time.Time) []migrationStatement {
+	timestampType := "DATETIME"
+	if s.dialect == DialectPostgres {
+		timestampType = "TIMESTAMP(3)"
+	}
+	return []migrationStatement{
+		{query: `CREATE TABLE IF NOT EXISTS "DossierGoMigration" (
+			"name" TEXT PRIMARY KEY,
+			"appliedAt" ` + timestampType + ` NOT NULL
+		)`},
+		{query: `CREATE TABLE IF NOT EXISTS "MobilePairing" (
+			"id" TEXT PRIMARY KEY,
+			"codeHash" TEXT NOT NULL,
+			"secretHash" TEXT NOT NULL UNIQUE,
+			"deviceName" TEXT NOT NULL DEFAULT '',
+			"status" TEXT NOT NULL DEFAULT 'PENDING' CHECK ("status" IN ('PENDING', 'APPROVED', 'CONSUMED')),
+			"expiresAt" ` + timestampType + ` NOT NULL,
+			"createdAt" ` + timestampType + ` NOT NULL,
+			"approvedAt" ` + timestampType + `,
+			"consumedAt" ` + timestampType + `
+		)`},
+		{query: `CREATE INDEX IF NOT EXISTS "MobilePairing_status_expiresAt_idx" ON "MobilePairing"("status", "expiresAt")`},
+		{query: `CREATE TABLE IF NOT EXISTS "MobileRequest" (
+			"key" TEXT PRIMARY KEY,
+			"tokenId" TEXT NOT NULL,
+			"operation" TEXT NOT NULL,
+			"resourceId" TEXT NOT NULL,
+			"createdAt" ` + timestampType + ` NOT NULL
+		)`},
+		{query: `CREATE INDEX IF NOT EXISTS "MobileRequest_tokenId_idx" ON "MobileRequest"("tokenId")`},
+		{
+			query: `INSERT INTO "DossierGoMigration" ("name", "appliedAt") VALUES ('` + migrationName + `', ?) ON CONFLICT ("name") DO NOTHING`,
+			args:  []any{timestampArg(s.dialect, now)},
+		},
+	}
+}

@@ -1,0 +1,188 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+type mailHeader struct {
+	Subject   string    `json:"subject"`
+	Direction string    `json:"direction"`
+	SentAt    time.Time `json:"sentAt"`
+}
+
+type calendarInterview struct {
+	Start time.Time  `json:"start"`
+	End   *time.Time `json:"end"`
+	Place string     `json:"place"`
+}
+
+var mobileResourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+
+type pdfChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Server) applicationRead(operation string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		enabled := map[string]bool{"pdf": s.config.PDFRead, "styles": s.config.PDFRead, "gmail": s.config.GmailRead, "inbox": s.config.GmailRead, "calendar": s.config.CalendarRead}
+		if !enabled[operation] || s.config.NextInternalURL == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		app, profile, fields := documentScopeFields(r)
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		command := map[string]any{"applicationId": app, "profileId": profile, "operation": operation}
+		if operation == "inbox" {
+			delete(fields, "id")
+			delete(command, "applicationId")
+		}
+		expected := 1
+		if operation == "pdf" {
+			expected++
+			kind := documentRequestKind(r, fields)
+			if kind != "RESUME" && kind != "COVER_LETTER" {
+				fields["kind"] = "Choose a resume or cover letter."
+			}
+			revision, parseErr := domain.ParseDocumentRevision(query.Get("revision"))
+			if len(query["revision"]) != 1 || parseErr != nil || revision.Nanosecond()%1000000 != 0 {
+				fields["revision"] = "Send a valid document revision."
+			}
+			command["revision"], command["kind"] = revision, kind
+			for _, key := range []string{"themeId", "headFont", "bodyFont"} {
+				if values, ok := query[key]; ok {
+					expected++
+					if len(values) != 1 || !mobileResourceID.MatchString(values[0]) {
+						fields[key] = "Choose one PDF style option."
+						continue
+					}
+					command[key] = values[0]
+				}
+			}
+		}
+		if err != nil || len(query) != expected || len(query["profileId"]) != 1 {
+			fields["profileId"] = "Choose one profile."
+		}
+		if len(fields) > 0 {
+			s.writeValidationError(w, r, fields)
+			return
+		}
+		reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileReadPath, command)
+		if err != nil {
+			s.writeReadError(w, r, err)
+			return
+		}
+		if reply.status == 200 && !reply.replayed {
+			if operation == "pdf" {
+				if strings.HasPrefix(reply.filename, "attachment;") && bytes.HasPrefix(reply.body, []byte("%PDF-")) &&
+					bytes.HasSuffix(bytes.TrimSpace(reply.body), []byte("%%EOF")) {
+					w.Header().Set("Content-Type", "application/pdf")
+					w.Header().Set("Content-Disposition", reply.filename)
+					_, _ = w.Write(reply.body)
+					return
+				}
+			} else if data := decodeApplicationRead(operation, reply.body); data != nil {
+				s.writeJSON(w, r, 200, data)
+				return
+			}
+		}
+		s.writeReadError(w, r, errRegenerationUnavailable)
+	}
+}
+
+func (s *Server) writeReadError(w http.ResponseWriter, r *http.Request, err error) {
+	var rejected *regenerationInternalStatusError
+	if errors.As(err, &rejected) {
+		switch rejected.status {
+		case 400, 401, 404, 409:
+			s.writeInternalError(w, r, err, false)
+			return
+		case 403:
+			s.writeAPIError(w, r, apiError{status: 403, code: "access_denied", message: "Check your connected account permissions."})
+			return
+		case 413:
+			s.writeAPIError(w, r, apiError{status: 413, code: "pdf_too_large", message: "The PDF exceeds the mobile download limit."})
+			return
+		}
+	}
+	s.writeAPIError(w, r, apiError{status: 502, code: "backend_unavailable", message: "Could not load the requested item."})
+}
+
+func decodeApplicationRead(operation string, body []byte) any {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if operation == "styles" {
+		var data struct {
+			Themes []pdfChoice `json:"themes"`
+			Fonts  []pdfChoice `json:"fonts"`
+		}
+		if !json.Valid(body) || decoder.Decode(&data) != nil || data.Themes == nil || len(data.Fonts) == 0 {
+			return nil
+		}
+		for _, choices := range [][]pdfChoice{data.Themes, data.Fonts} {
+			seen := map[string]bool{}
+			for _, item := range choices {
+				if seen[item.ID] || !mobileResourceID.MatchString(item.ID) || strings.TrimSpace(item.Name) == "" {
+					return nil
+				}
+				seen[item.ID] = true
+			}
+		}
+		return data
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil || len(fields) != 1 {
+		return nil
+	}
+	if operation == "inbox" && fields["items"] != nil {
+		var data struct {
+			Items []struct {
+				ApplicationID string    `json:"applicationId"`
+				Subject       string    `json:"subject"`
+				SentAt        time.Time `json:"sentAt"`
+			} `json:"items"`
+		}
+		if decoder.Decode(&data) != nil || data.Items == nil || len(data.Items) > 20 {
+			return nil
+		}
+		for _, item := range data.Items {
+			if !validID(item.ApplicationID) || item.SentAt.IsZero() || len([]rune(item.Subject)) > 300 {
+				return nil
+			}
+		}
+		return data
+	}
+	if operation == "gmail" && fields["items"] != nil {
+		var data struct {
+			Items []mailHeader `json:"items"`
+		}
+		if decoder.Decode(&data) != nil || data.Items == nil || len(data.Items) > 20 {
+			return nil
+		}
+		for _, item := range data.Items {
+			if item.SentAt.IsZero() || (item.Direction != "INCOMING" && item.Direction != "OUTGOING") {
+				return nil
+			}
+		}
+		return data
+	}
+	if operation == "calendar" && fields["event"] != nil {
+		var data struct {
+			Event *calendarInterview `json:"event"`
+		}
+		if decoder.Decode(&data) == nil && (data.Event == nil || !data.Event.Start.IsZero()) {
+			return data
+		}
+	}
+	return nil
+}

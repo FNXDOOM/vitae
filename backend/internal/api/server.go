@@ -1,0 +1,211 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+// Store is the persistence boundary consumed by the HTTP API.
+type Store interface {
+	Ping(ctx context.Context) error
+	ListProfiles(ctx context.Context, now time.Time) ([]domain.Profile, error)
+	Dashboard(ctx context.Context, profile string, now time.Time) (domain.Dashboard, error)
+	ListApplications(ctx context.Context, filter domain.ApplicationFilter) (domain.ApplicationPage, error)
+	Positions(ctx context.Context, profile, after string, saved bool) ([]domain.Position, error)
+	SavePosition(ctx context.Context, token, profile, id string, revision, now time.Time) error
+	GetApplication(ctx context.Context, id, profileID string) (domain.Application, error)
+	AgentDrafts(context.Context, string, string) ([]domain.AgentDraft, error)
+	AgentCandidates(context.Context, string, string) ([]domain.AgentCandidate, error)
+	AgentDocuments(context.Context, string, string) (domain.AgentDocuments, error)
+	Activity(context.Context, string, string, time.Time) (domain.Activity, error)
+	SkillRoles(context.Context, string, string) ([]domain.SkillRole, error)
+	ProfileSkills(context.Context, string) (domain.ProfileSkills, error)
+	ProfileBasics(context.Context, string) (domain.ProfileBasics, error)
+	ProfileLanguages(context.Context, string) (domain.ProfileLanguages, error)
+	ChangeLanguage(context.Context, string, string, string, domain.LanguageEdit, time.Time) (bool, error)
+	ProfilePhoto(context.Context, string) (domain.ProfilePhoto, error)
+	ChangeProfilePhoto(context.Context, string, string, string, domain.PhotoEdit, time.Time) (bool, error)
+	ChangeProfileBasics(context.Context, string, string, string, domain.BasicsEdit, time.Time) (bool, error)
+	ProfileSkillOrder(context.Context, string) (domain.SkillOrder, error)
+	ChangeSkillOrder(context.Context, string, string, string, domain.SkillOrderEdit, time.Time) (bool, error)
+	ChangeProfileSkill(context.Context, string, string, string, domain.SkillEdit, time.Time) (bool, error)
+	InboxMessages(context.Context, string, string, bool) ([]domain.InboxMessage, error)
+	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)
+	EditDetails(context.Context, string, string, string, string, domain.DetailEdit, time.Time) (bool, error)
+	ChangeActivity(context.Context, string, string, string, string, domain.ActivityChange, time.Time) (bool, error)
+	CreateTrackedApplication(ctx context.Context, input domain.TrackedApplication, now time.Time) (domain.Application, bool, error)
+	ChangeApplicationStatus(ctx context.Context, input domain.StatusChangeInput) (domain.Application, error)
+	ListDocuments(ctx context.Context, applicationID, profileID string) ([]domain.Document, error)
+	GetDocument(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) (domain.Document, error)
+	ListDocumentVersions(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) ([]domain.DocumentVersion, error)
+	GetDocumentVersion(ctx context.Context, scope domain.DocumentVersionScope) (domain.DocumentVersion, error)
+	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
+	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
+	CreatePairing(ctx context.Context, pairing domain.Pairing) error
+	PairingByID(ctx context.Context, id string) (domain.Pairing, error)
+	ApprovePairing(ctx context.Context, id, codeHash string, now time.Time) (domain.Pairing, error)
+	ConsumePairing(ctx context.Context, id, secretHash string, token domain.PersonalToken, now time.Time) (domain.Pairing, error)
+	VerifyPersonalToken(ctx context.Context, tokenHash, fingerprint string, now time.Time) (domain.Identity, error)
+	RevokePersonalToken(ctx context.Context, id string) error
+}
+
+// Server is the versioned mobile and compatibility HTTP surface.
+type Server struct {
+	store          Store
+	auth           *auth.Authenticator
+	config         config.Config
+	logger         *slog.Logger
+	now            func() time.Time
+	limiter        *rateLimiter
+	internalClient *http.Client
+	handler        http.Handler
+}
+
+// New constructs the API without opening listeners or changing traffic.
+func New(
+	store Store,
+	authenticator *auth.Authenticator,
+	configuration config.Config,
+	logger *slog.Logger,
+) (*Server, error) {
+	if store == nil || authenticator == nil {
+		return nil, fmt.Errorf("store and authenticator are required")
+	}
+	if configuration.Version == "" {
+		return nil, fmt.Errorf("version is required")
+	}
+	nextInternalURL, err := config.NormalizeNextInternalURL(configuration.NextInternalURL)
+	if err != nil {
+		return nil, err
+	}
+	configuration.NextInternalURL = nextInternalURL
+	if logger == nil {
+		logger = slog.Default()
+	}
+	server := &Server{
+		store:          store,
+		auth:           authenticator,
+		config:         configuration,
+		logger:         logger,
+		now:            time.Now,
+		limiter:        newRateLimiter(),
+		internalClient: newRegenerationHTTPClient(),
+	}
+	server.handler = server.middleware(server.routes())
+	return server, nil
+}
+
+// ServeHTTP implements http.Handler.
+func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	s.handler.ServeHTTP(writer, request)
+}
+
+func (s *Server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("POST /api/mobile/v1/pairings", s.limitRoute(
+		"pairing-create",
+		10,
+		time.Minute,
+		s.handleCreatePairing,
+	))
+	mux.HandleFunc("GET /api/mobile/v1/pairings/{id}", s.limitRoute(
+		"pairing-status",
+		60,
+		time.Minute,
+		s.handlePairingStatus,
+	))
+	mux.HandleFunc("POST /api/mobile/v1/pairings/{id}/approve", s.requireBrowser(s.handleApprovePairing))
+	mux.HandleFunc("POST /api/mobile/v1/pairings/{id}/exchange", s.limitRoute(
+		"pairing-exchange",
+		30,
+		time.Minute,
+		s.handleExchangePairing,
+	))
+	mux.HandleFunc("GET /api/mobile/v1/session", s.requireDevice(s.handleGetSession, false))
+	mux.HandleFunc("DELETE /api/mobile/v1/session", s.requireDevice(s.handleDeleteSession, false))
+	mux.HandleFunc("GET /api/mobile/v1/profiles", s.requireDevice(s.handleListProfiles, false))
+	mux.HandleFunc("GET /api/mobile/v1/dashboard", s.requireDevice(s.handleDashboard, false))
+	mux.HandleFunc("GET /api/mobile/v1/agent-drafts", s.requireDevice(s.handleAgentDrafts, false))
+	mux.HandleFunc("GET /api/mobile/v1/profile/skills", s.requireDevice(s.skills, false))
+	mux.HandleFunc("GET /api/mobile/v1/profile/basics", s.requireDevice(s.basics, false))
+	mux.HandleFunc("GET /api/mobile/v1/profile/languages", s.requireDevice(s.languages, false))
+	mux.HandleFunc("POST /api/mobile/v1/profile/languages", s.requireDevice(s.languages, true))
+	mux.HandleFunc("GET /api/mobile/v1/profile/photo", s.requireDevice(s.photo, false))
+	mux.HandleFunc("POST /api/mobile/v1/profile/photo", s.requireDevice(s.photo, true))
+	mux.HandleFunc("POST /api/mobile/v1/profile/basics", s.requireDevice(s.basics, true))
+	mux.HandleFunc("POST /api/mobile/v1/profile/skills", s.requireDevice(s.skills, true))
+	mux.HandleFunc("GET /api/mobile/v1/profile/skills/order", s.requireDevice(s.skillOrder, false))
+	mux.HandleFunc("POST /api/mobile/v1/profile/skills/order", s.requireDevice(s.skillOrder, true))
+	mux.HandleFunc("GET /api/mobile/v1/agent-candidates", s.requireDevice(s.handleAgentCandidates, true))
+	mux.HandleFunc("POST /api/mobile/v1/agent-candidates/{id}/prepare", s.requireDevice(s.handleAgentCandidates, true))
+	mux.HandleFunc("GET /api/mobile/v1/agent-drafts/{id}/documents", s.requireDevice(s.handleAgentDocuments, false))
+	mux.HandleFunc("POST /api/mobile/v1/agent-drafts/{id}", s.requireDevice(s.handleAgentDrafts, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/activity", s.requireDevice(s.handleActivity, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/activity", s.requireDevice(s.handleActivity, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/details", s.requireDevice(s.handleEditDetails, true))
+	mux.HandleFunc("GET /api/mobile/v1/positions", s.requireDevice(s.handlePositions, false))
+	mux.HandleFunc("GET /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, true))
+	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, true))
+	mux.HandleFunc("GET /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
+	mux.HandleFunc("POST /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
+	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/save", s.requireDevice(s.handleSavePosition, true))
+	mux.HandleFunc("GET /api/mobile/v1/inbox", s.requireDevice(s.applicationRead("inbox"), false))
+	mux.HandleFunc("GET /api/mobile/v1/inbox/messages", s.requireDevice(s.handleInboxMessages, true))
+	mux.HandleFunc("POST /api/mobile/v1/inbox/messages", s.requireDevice(s.handleInboxMessages, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications", s.requireDevice(s.handleListApplications, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications", s.requireDevice(s.handleCreateApplication, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}", s.requireDevice(s.handleGetApplication, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents", s.requireDevice(s.handleListDocuments, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}", s.requireDevice(s.handleGetDocument, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/versions", s.requireDevice(s.handleListDocumentVersions, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/versions/{versionId}", s.requireDevice(s.handleGetDocumentVersion, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/changes", s.requireDevice(s.handleDocumentChange, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}", s.requireDevice(s.handleDocumentAI, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/pdf-styles", s.requireDevice(s.applicationRead("styles"), false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/pdf", s.requireDevice(s.applicationRead("pdf"), false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/gmail", s.requireDevice(s.applicationRead("gmail"), false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/gmail/draft", s.requireDevice(s.replyDraft, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/gmail/draft", s.requireDevice(s.replyDraft, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/gmail/reply", s.requireDevice(s.gmailReply, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/gmail/delivery", s.requireDevice(s.gmailDelivery, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/gmail/delivery/{receipt}", s.requireDevice(s.gmailDelivery, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/gmail/reply/{receipt}", s.requireDevice(s.gmailReply, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/calendar", s.requireDevice(s.applicationRead("calendar"), false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/calendar/schedule", s.requireDevice(s.scheduleInterview, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/calendar/change", s.requireDevice(s.changeInterview, true))
+	mux.HandleFunc(
+		"POST /api/mobile/v1/applications/{id}/documents/{kind}/regenerations",
+		s.regenerationRoute(s.handleStartRegeneration, true),
+	)
+	mux.HandleFunc(
+		"GET /api/mobile/v1/applications/{id}/documents/{kind}/regenerations/{jobId}",
+		s.regenerationRoute(s.handleRegenerationStatus, false),
+	)
+	mux.HandleFunc("PATCH /api/mobile/v1/applications/{id}/status", s.requireDevice(s.handleChangeStatus, true))
+	return mux
+}
+
+func (s *Server) handleHealth(writer http.ResponseWriter, request *http.Request) {
+	ctx, cancel := context.WithTimeout(request.Context(), 3*time.Second)
+	defer cancel()
+	database := "ok"
+	status := http.StatusOK
+	if err := s.store.Ping(ctx); err != nil {
+		database = "unreachable"
+		status = http.StatusServiceUnavailable
+	}
+	s.writeJSON(writer, request, status, map[string]string{
+		"status":  map[bool]string{true: "ok", false: "unavailable"}[status == http.StatusOK],
+		"version": s.config.Version,
+		"db":      database,
+	})
+}

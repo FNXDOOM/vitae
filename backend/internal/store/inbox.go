@@ -1,0 +1,135 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+const messageSelect = `SELECT m.id,COALESCE(m."applicationId",''),m."threadId",m."gmailId",m."fromAddress",m.subject,m.body,m."sentAt",m."handledAt",m."replyDraft"
+ FROM "EmailMessage" m WHERE m."dismissedAt" IS NULL AND m.direction='INCOMING'`
+
+func scanInbox(row rowScanner) (domain.InboxMessage, string, error) {
+	var m domain.InboxMessage
+	var thread, gmail, draft string
+	var sent, handled nullTimestamp
+	if err := row.Scan(&m.ID, &m.ApplicationID, &thread, &gmail, &m.From, &m.Subject, &m.Body, &sent, &handled, &draft); err != nil {
+		return m, "", err
+	}
+	m.Handled = handled.Valid
+	m.SentAt = sent.Time
+	raw, err := json.Marshal([]any{m, thread, gmail, handled.Pointer(), draft})
+	if err != nil {
+		return m, "", err
+	}
+	m.Revision = auth.HashToken(string(raw))
+	for field, limit := range map[*string]int{&m.Body: 20000, &m.From: 320, &m.Subject: 1000} {
+		if r := []rune(*field); len(r) > limit {
+			*field = string(r[:limit]) + "…"
+		}
+	}
+	return m, thread, nil
+}
+
+func (s *Store) InboxMessages(ctx context.Context, profile, after string, unlinked bool) ([]domain.InboxMessage, error) {
+	query := messageSelect + ` AND EXISTS(SELECT 1 FROM "Profile" WHERE id=?)`
+	args := []any{profile}
+	if unlinked {
+		query += ` AND m."applicationId" IS NULL`
+	} else {
+		query += ` AND EXISTS(SELECT 1 FROM "Application" a WHERE a.id=m."applicationId" AND a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false)`
+		args = append(args, profile)
+	}
+	if after != "" {
+		query += ` AND m.id<?`
+		args = append(args, after)
+	}
+	rows, err := s.db.QueryContext(ctx, s.rebind(query+` ORDER BY m.id DESC LIMIT 21`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []domain.InboxMessage{}
+	for rows.Next() {
+		m, _, err := scanInbox(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) ManageMessage(ctx context.Context, token, profile, key string, c domain.MailChange, now time.Time) (bool, error) {
+	var revision time.Time
+	if c.ApplicationRevision != nil {
+		revision = *c.ApplicationRevision
+	}
+	return s.applicationWrite(ctx, token, profile, c.ApplicationID, key, "inbox", c, revision, now, func(tx *sql.Tx, a domain.Application) error {
+		query := messageSelect + ` AND m.id=?`
+		if s.dialect == DialectPostgres {
+			query += ` FOR UPDATE`
+		}
+		m, thread, err := scanInbox(tx.QueryRowContext(ctx, s.rebind(query), c.ID))
+		if err == sql.ErrNoRows {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		if m.Revision != c.Revision || thread == "" {
+			return ErrConflict
+		}
+		switch c.Action {
+		case "DISMISS":
+			if m.ApplicationID != "" || c.ApplicationID != "" {
+				return ErrConflict
+			}
+			_, err = tx.ExecContext(ctx, s.rebind(`UPDATE "EmailMessage" SET "dismissedAt"=?,"fromName"='', "fromAddress"='', "toAddress"='', subject='', "messageId"='',body='',kind=NULL,summary='',questions=NULL,"suggestedStatus"=NULL,"confirmedAt"=NULL,"classifiedWith"=NULL,"replyDraft"='', "replyGaps"=NULL,"draftedWith"=NULL WHERE id=?`), timestampArg(s.dialect, now), c.ID)
+		case "HANDLE", "REOPEN":
+			if a.ID == "" || m.ApplicationID != a.ID || m.Handled == (c.Action == "HANDLE") {
+				return ErrConflict
+			}
+			var stamp any
+			if c.Action == "HANDLE" {
+				stamp = timestampArg(s.dialect, now)
+			}
+			_, err = tx.ExecContext(ctx, s.rebind(`UPDATE "EmailMessage" SET "handledAt"=? WHERE id=?`), stamp, c.ID)
+		case "LINK", "UNLINK":
+			if a.ID == "" || c.Action == "LINK" && m.ApplicationID != "" || c.Action == "UNLINK" && m.ApplicationID != a.ID {
+				return ErrConflict
+			}
+			// Refuse mixed threads instead of moving another application's mail.
+			var total, eligible int
+			err = tx.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*),COUNT(CASE WHEN COALESCE("applicationId",'')=? THEN 1 END) FROM "EmailMessage" WHERE "threadId"=? AND "dismissedAt" IS NULL`), m.ApplicationID, thread).Scan(&total, &eligible)
+			if err != nil {
+				return err
+			}
+			if total != eligible || total == 0 {
+				return ErrConflict
+			}
+			var target any
+			if c.Action == "LINK" {
+				target = a.ID
+			}
+			result, e := tx.ExecContext(ctx, s.rebind(`UPDATE "EmailMessage" SET "applicationId"=? WHERE "threadId"=? AND "dismissedAt" IS NULL AND COALESCE("applicationId",'')=?`), target, thread, m.ApplicationID)
+			if e != nil {
+				return e
+			}
+			n, e := result.RowsAffected()
+			if e != nil {
+				return e
+			}
+			if n != int64(total) {
+				return ErrConflict
+			}
+		default:
+			return ErrValidation
+		}
+		return err
+	})
+}

@@ -1,0 +1,357 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/randomid"
+)
+
+type identityContextKey struct{}
+
+func (s *Server) middleware(next http.Handler) http.Handler {
+	return s.observe(s.securityHeaders(s.requireTransport(next)))
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusRecorder) WriteHeader(status int) {
+	if w.wrote {
+		return
+	}
+	w.status = status
+	w.wrote = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusRecorder) Write(payload []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(payload)
+}
+
+func (s *Server) observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requestID, err := randomid.New("req_")
+		if err != nil {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusInternalServerError,
+				code:    "internal_error",
+				message: "Unexpected server error.",
+			})
+			return
+		}
+		writer.Header().Set("X-Request-ID", requestID)
+		recorder := &statusRecorder{ResponseWriter: writer, status: http.StatusOK}
+		started := time.Now()
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.logger.Error("panic recovered",
+					"error_type", fmt.Sprintf("%T", recovered),
+					"request_id", requestID,
+					"path", request.URL.Path,
+				)
+				if !recorder.wrote {
+					s.writeAPIError(recorder, request, apiError{
+						status:  http.StatusInternalServerError,
+						code:    "internal_error",
+						message: "Unexpected server error.",
+					})
+				}
+			}
+			s.logger.Info("http request",
+				"method", request.Method,
+				"path", request.URL.Path,
+				"status", recorder.status,
+				"duration_ms", float64(time.Since(started).Microseconds())/1000,
+				"request_id", requestID,
+			)
+		}()
+		next.ServeHTTP(recorder, request)
+	})
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		header := writer.Header()
+		header.Set("Cache-Control", "private, no-store")
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("X-Frame-Options", "DENY")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(writer, request)
+	})
+}
+
+// Keep disabled services invisible before TLS checks and token lookups.
+func (s *Server) disabledApplicationService(path string) bool {
+	if path == "/api/mobile/v1/profile/languages" {
+		return !s.config.ProfileLanguages
+	}
+	if path == "/api/mobile/v1/profile/photo" {
+		return !s.config.ProfilePhoto
+	}
+	if path == "/api/mobile/v1/profile/basics" {
+		return !s.config.ProfileBasics
+	}
+	if path == "/api/mobile/v1/profile/skills" || path == "/api/mobile/v1/profile/skills/order" {
+		return !s.config.ProfileSkills
+	}
+	if path == "/api/mobile/v1/agent-candidates" || strings.HasPrefix(path, "/api/mobile/v1/agent-candidates/") {
+		return !s.config.AgentReview || !s.config.AgentPrepare || s.config.NextInternalURL == ""
+	}
+	if path == "/api/mobile/v1/agent-drafts" || strings.HasPrefix(path, "/api/mobile/v1/agent-drafts/") {
+		if strings.HasSuffix(path, "/documents") {
+			return !s.config.AgentReview || !s.config.AgentDocuments
+		}
+		return !s.config.AgentReview || (path != "/api/mobile/v1/agent-drafts" && s.config.NextInternalURL == "")
+	}
+	if path == "/api/mobile/v1/inbox/messages" {
+		return !s.config.InboxManage || !s.config.GmailRead || s.config.NextInternalURL == ""
+	}
+	if path == "/api/mobile/v1/inbox" {
+		return !s.config.GmailRead || s.config.NextInternalURL == ""
+	}
+	if path == "/api/mobile/v1/positions/search" {
+		return !s.config.Positions || !s.config.PositionSearch || s.config.NextInternalURL == ""
+	}
+	if path == "/api/mobile/v1/positions" || strings.HasPrefix(path, "/api/mobile/v1/positions/") {
+		if strings.HasSuffix(path, "/score") {
+			return !s.config.Positions || !s.config.PositionScore || s.config.NextInternalURL == ""
+		}
+		return !s.config.Positions
+	}
+	const prefix = "/api/mobile/v1/applications/"
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	parts := strings.Split(strings.TrimSuffix(path[len(prefix):], "/"), "/")
+	if len(parts) == 3 && parts[1] == "calendar" && parts[2] == "change" {
+		return !s.config.CalendarRead || !s.config.CalendarChange || s.config.NextInternalURL == ""
+	}
+	if len(parts) == 3 && parts[1] == "calendar" && parts[2] == "schedule" {
+		return !s.config.CalendarRead || !s.config.CalendarCreate || s.config.NextInternalURL == ""
+	}
+	if len(parts) >= 3 && parts[1] == "gmail" && parts[2] == "delivery" {
+		return !s.config.GmailRead || !s.config.GmailDelivery || s.config.NextInternalURL == ""
+	}
+	if len(parts) >= 3 && parts[1] == "gmail" && parts[2] == "reply" {
+		return !s.config.GmailRead || !s.config.GmailDrafts || !s.config.GmailReply || s.config.NextInternalURL == ""
+	}
+	if len(parts) == 3 && parts[1] == "gmail" && parts[2] == "draft" {
+		return !s.config.GmailRead || !s.config.GmailDrafts || s.config.NextInternalURL == ""
+	}
+	if len(parts) == 2 {
+		switch parts[1] {
+		case "details":
+			return !s.config.ApplicationDetails
+		case "activity":
+			return !s.config.Activity
+		case "pdf-styles":
+			return !s.config.PDFRead || s.config.NextInternalURL == ""
+		case "gmail":
+			return !s.config.GmailRead || s.config.NextInternalURL == ""
+		case "calendar":
+			return !s.config.CalendarRead || s.config.NextInternalURL == ""
+		}
+	}
+	if len(parts) >= 4 && parts[1] == "documents" {
+		switch parts[3] {
+		case "ai":
+			return !s.documentAIReady()
+		case "pdf":
+			return !s.config.PDFRead || s.config.NextInternalURL == ""
+		}
+	}
+	return false
+}
+
+func (s *Server) requireTransport(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if s.disabledApplicationService(request.URL.Path) ||
+			(isRegenerationRequest(request) && !s.regenerationReady()) ||
+			(!s.documentWritesReady() && isDocumentChangeRequest(request)) {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if !strings.HasPrefix(request.URL.Path, "/api/mobile/") || !s.config.RequireTLS {
+			next.ServeHTTP(writer, request)
+			return
+		}
+		if requestScheme(request, s.config.TrustProxy) != "https" {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusBadRequest,
+				code:    "insecure_transport",
+				message: "Mobile connections require HTTPS.",
+			})
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
+}
+
+func (s *Server) requireDevice(next http.HandlerFunc, write bool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		scheme, token, found := strings.Cut(request.Header.Get("Authorization"), " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.Contains(token, " ") {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusUnauthorized,
+				code:    "unauthorized",
+				message: "Use a valid device bearer token.",
+			})
+			return
+		}
+		if !auth.ValidTokenPrefix(token) {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusUnauthorized,
+				code:    "unauthorized",
+				message: "Use a valid device bearer token.",
+			})
+			return
+		}
+		identity, err := s.store.VerifyPersonalToken(
+			request.Context(),
+			auth.HashToken(token),
+			s.auth.Fingerprint(),
+			s.now().UTC(),
+		)
+		if err != nil {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusUnauthorized,
+				code:    "unauthorized",
+				message: "This device session is invalid, expired or revoked.",
+			})
+			return
+		}
+		if write && identity.ReadOnly {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusForbidden,
+				code:    "read_only",
+				message: "This device token is read-only.",
+			})
+			return
+		}
+		ctx := context.WithValue(request.Context(), identityContextKey{}, identity)
+		next.ServeHTTP(writer, request.WithContext(ctx))
+	}
+}
+
+func identityFrom(request *http.Request) domain.Identity {
+	identity, _ := request.Context().Value(identityContextKey{}).(domain.Identity)
+	return identity
+}
+
+func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if !sameOrigin(request, s.config.TrustProxy) {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusForbidden,
+				code:    "cross_origin",
+				message: "This approval must come from the Vitae web app.",
+			})
+			return
+		}
+		cookie, err := request.Cookie(auth.SessionCookieName())
+		if err != nil {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusUnauthorized,
+				code:    "unauthorized",
+				message: "Sign in to Vitae before approving a device.",
+			})
+			return
+		}
+		if _, valid := s.auth.DecodeSession(cookie.Value, s.now().UTC()); !valid {
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusUnauthorized,
+				code:    "unauthorized",
+				message: "Sign in to Vitae before approving a device.",
+			})
+			return
+		}
+		next.ServeHTTP(writer, request)
+	}
+}
+
+func requestScheme(request *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if proto := request.Header.Get("X-Forwarded-Proto"); proto != "" {
+			return strings.TrimSpace(strings.Split(proto, ",")[0])
+		}
+	}
+	if request.TLS != nil {
+		return "https"
+	}
+	return "http"
+}
+
+func sameOrigin(request *http.Request, trustProxy bool) bool {
+	safeMethod := request.Method == http.MethodGet || request.Method == http.MethodHead || request.Method == http.MethodOptions
+	fetchSite := request.Header.Get("Sec-Fetch-Site")
+	if fetchSite == "cross-site" || fetchSite == "same-site" {
+		return false
+	}
+	originValues, present := request.Header[http.CanonicalHeaderKey("Origin")]
+	if !present {
+		return safeMethod
+	}
+	if len(originValues) != 1 {
+		return false
+	}
+	origin, err := url.Parse(originValues[0])
+	if err != nil || origin.Host == "" || origin.User != nil || origin.Path != "" ||
+		origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" ||
+		(origin.Scheme != "https" && origin.Scheme != "http") || origin.Scheme != requestScheme(request, trustProxy) {
+		return false
+	}
+	requestHost := request.Host
+	if trustProxy && request.Header.Get("X-Forwarded-Host") != "" {
+		requestHost = strings.TrimSpace(strings.Split(request.Header.Get("X-Forwarded-Host"), ",")[0])
+	}
+	return strings.EqualFold(origin.Host, requestHost)
+}
+
+func (s *Server) limitRoute(
+	bucket string,
+	limit int,
+	window time.Duration,
+	next http.HandlerFunc,
+) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if !s.limiter.allow(bucket, clientIP(s.config.TrustProxy, request), limit, window) {
+			writer.Header().Set("Retry-After", "60")
+			s.writeAPIError(writer, request, apiError{
+				status:  http.StatusTooManyRequests,
+				code:    "rate_limited",
+				message: "Too many attempts. Wait before trying again.",
+			})
+			return
+		}
+		next.ServeHTTP(writer, request)
+	}
+}
+
+func clientIP(trustProxy bool, request *http.Request) string {
+	if trustProxy {
+		forwarded := strings.TrimSpace(strings.Split(request.Header.Get("X-Forwarded-For"), ",")[0])
+		if forwarded != "" {
+			return forwarded
+		}
+	}
+	host, _, err := net.SplitHostPort(request.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return request.RemoteAddr
+}

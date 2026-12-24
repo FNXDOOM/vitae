@@ -1,0 +1,189 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MockProvider } from "@/lib/ai/providers/mock";
+import { demoResumeUnits } from "@/lib/demo-profile";
+import { createTestClient, resetDatabase } from "@/test/db";
+import { installAttempts } from "@/test/mobile-attempts";
+
+import { allocateAttempt, claimMobile, stopMobile } from "./mobile-attempt";
+import { regenerateUnitJob } from "./regenerate-unit";
+
+const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
+vi.mock("@/lib/prisma", async () => {
+  const { createTestClient } = await import("@/test/db");
+  db.client = createTestClient();
+  return { prisma: db.client };
+});
+const provider = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@/lib/ai", () => ({ getAiProvider: async () => provider.current }));
+// The guidance the user changed (E39), which a test sets; none, as a rule.
+const changed = vi.hoisted(() => ({ guidance: undefined as Record<string, string> | undefined }));
+vi.mock("@/lib/ai/task-options", () => ({ loadTaskOptions: async () => ({ creativity: "BALANCED", strict: true, language: null, guidance: changed.guidance }) }));
+vi.mock("@/lib/profile-data", async () => {
+  const { demoProfile } = await import("@/lib/demo-profile");
+  return { loadProfile: async () => demoProfile(), loadFactTexts: async () => [] };
+});
+vi.mock("./runner", () => ({ defineJob: <T,>(definition: T) => definition }));
+
+const prisma = () => db.client!;
+const units = demoResumeUnits();
+const summary = units[0];
+const where = { applicationId_kind: { applicationId: "app-1", kind: "RESUME" as const } };
+const context = { id: "test-job", step: async () => {}, signal: new AbortController().signal };
+const input = { applicationId: "app-1", document: "RESUME" as const, unitId: "summary", from: summary.text };
+
+beforeEach(async () => {
+  changed.guidance = undefined;
+  await resetDatabase(prisma());
+  await prisma().application.create({
+    data: {
+      id: "app-1",
+      company: "Ledgerly",
+      role: "Senior Product Designer",
+      language: "Dutch",
+      postingText: "Ledgerly is hiring a Senior Product Designer.",
+      documents: { create: [{ kind: "RESUME", units }] },
+    },
+  });
+});
+afterAll(() => prisma().$disconnect());
+
+const savedSummary = async () => {
+  const document = await prisma().document.findUniqueOrThrow({ where });
+  return (document.units as typeof units)[0];
+};
+
+describe("regenerateUnitJob (E8-4)", () => {
+  it("withholds the provider on a failed marker and fences a response arriving after cancellation", async () => {
+    await installAttempts(prisma());
+    const scoped = { ...input, mobileScope: { tokenId: "device", profileId: "first", documentRevision: new Date().toISOString() } };
+    const job = await prisma().job.create({ data: { applicationId: input.applicationId, type: regenerateUnitJob.type, input: scoped } });
+    await prisma().$transaction((tx) => allocateAttempt(tx, input, job.id));
+    const attempt = (await claimMobile(job))!;
+    const observer = createTestClient();
+    let observed = false;
+    try {
+      const mock = new MockProvider({ reply: async () => {
+        const rows = await observer.$queryRaw<unknown[]>`
+          SELECT "jobId" FROM "MobileRegenerationAttempt" WHERE "jobId"=${job.id}
+            AND "providerStarted"=TRUE AND "phase"='PROVIDER_STARTED'`;
+        observed = rows.length === 1;
+        await stopMobile(job, "RUNNING", attempt);
+        return { text: "Late response" };
+      } });
+      provider.current = mock;
+      const run = (attemptRevision: number) => regenerateUnitJob.run(scoped, {
+        ...context, id: job.id, attempt: { jobId: job.id, attemptRevision },
+      });
+      await expect(run(2)).rejects.toThrow(/fence/);
+      expect(mock.calls).toHaveLength(0);
+      await expect(run(1)).rejects.toThrow(/fence/);
+      expect(observed).toBe(true);
+      expect(mock.calls).toHaveLength(1);
+      expect(await savedSummary()).toEqual(summary);
+      expect(await prisma().documentVersion.count()).toBe(0);
+    } finally {
+      await observer.$disconnect();
+      await prisma().$executeRawUnsafe(`DROP TABLE IF EXISTS "MobileRegenerationAttempt"`);
+    }
+  });
+
+  it("rewrites the unit and keeps the previous version for Undo", async () => {
+    const mock = new MockProvider({ reply: () => ({ text: "Designer of calm, clear payment tools." }) });
+    provider.current = mock;
+    const result = await regenerateUnitJob.run(input, context);
+
+    const rewritten = { ...summary, text: "Designer of calm, clear payment tools." };
+    expect(result).toEqual({ outcome: "rewritten", previous: summary, unit: rewritten });
+    expect(await savedSummary()).toEqual(rewritten);
+    // A version of the document as rewritten (E8-10).
+    expect(await prisma().documentVersion.findMany({ select: { cause: true, detail: true, writtenWith: true } })).toEqual([{ cause: "REGENERATED", detail: summary.label, writtenWith: "regenerate-unit@7" }]);
+    // In the application's language, with the whole resume as context.
+    const prompt = JSON.stringify(mock.calls[0]);
+    expect(prompt).toMatch(/Dutch/);
+    expect(prompt).toContain(units[1].text.split("\n")[0]);
+  });
+
+  it("says on the version when the user's own guidance wrote it (E39-4)", async () => {
+    changed.guidance = { "regenerate-unit": "Half as long as it was." };
+    const mock = new MockProvider({ reply: () => ({ text: "Designer of calm payment tools." }) });
+    provider.current = mock;
+    await regenerateUnitJob.run(input, context);
+    expect(mock.calls[0].system).toContain("How to write it:\nHalf as long as it was.");
+    expect(await prisma().documentVersion.findMany({ select: { cause: true, writtenWith: true } })).toEqual([{ cause: "REGENERATED", writtenWith: "regenerate-unit@7+own" }]);
+  });
+
+  it("marks what the profile and posting don't back", async () => {
+    provider.current = new MockProvider({ reply: () => ({ text: "Cut support tickets by 40% at Stripe." }) });
+    const result = await regenerateUnitJob.run(input, context);
+    expect(result).toMatchObject({ outcome: "rewritten", unit: { unverified: expect.arrayContaining(["40%", "Stripe"]) } });
+  });
+
+  it("rewrites a part the resume added by hand from its own text, and marks nothing the user wrote (E36-12)", async () => {
+    // A role only this resume has: it's in the application's copy of the profile, and its part holds what the user typed.
+    const { demoProfile } = await import("@/lib/demo-profile");
+    const profile = demoProfile();
+    const own = { ...profile.experience[0], id: "own-1", role: "Mentor", company: "Harbourline Guild", bullets: "Mentored 14 designers", skillIds: [] };
+    const part = { id: "experience:own-1", label: "Harbourline Guild role", text: "Mentored 14 designers through their first year at Harbourline Guild" };
+    await prisma().application.update({ where: { id: "app-1" }, data: { frozen: { profile: { ...profile, photo: undefined, experience: [...profile.experience, own] }, edited: [], added: ["experience:own-1"] } } });
+    await prisma().document.update({ where, data: { units: [...units, part] } });
+
+    const mock = new MockProvider({ reply: () => ({ text: "Coached 14 designers at Harbourline Guild in their first year" }) });
+    provider.current = mock;
+    const result = await regenerateUnitJob.run({ ...input, unitId: part.id, from: part.text }, context);
+    expect(result).toMatchObject({ outcome: "rewritten", unit: { id: part.id, text: "Coached 14 designers at Harbourline Guild in their first year" } });
+    expect(result.outcome === "rewritten" && result.unit.unverified).toBeFalsy();
+    // The model had the role as this resume has it, and its text to write from.
+    const prompt = JSON.stringify(mock.calls[0]);
+    expect(prompt).toContain("Harbourline Guild");
+    expect(prompt).toContain("Mentored 14 designers through their first year");
+  });
+
+  it("leaves a unit that changed before the rewrite started", async () => {
+    const mock = new MockProvider({ reply: () => ({ text: "Never used" }) });
+    provider.current = mock;
+    expect(await regenerateUnitJob.run({ ...input, from: "An older text" }, context)).toEqual({ outcome: "changed" });
+    expect(mock.calls).toHaveLength(0);
+    expect(await savedSummary()).toEqual(summary);
+  });
+
+  it("leaves a unit edited while the AI was writing", async () => {
+    provider.current = new MockProvider({
+      reply: async () => {
+        const document = await prisma().document.findUniqueOrThrow({ where });
+        const edited = (document.units as typeof units).map((unit) => (unit.id === "summary" ? { ...unit, text: "Mine" } : unit));
+        await prisma().document.update({ where, data: { units: edited } });
+        return { text: "The AI's" };
+      },
+    });
+    expect(await regenerateUnitJob.run(input, context)).toEqual({ outcome: "changed" });
+    expect((await savedSummary()).text).toBe("Mine");
+  });
+
+  it("works from an application whose posting details are from an older version", async () => {
+    await prisma().application.update({ where: { id: "app-1" }, data: { extracted: { requirements: ["Figma"] } } });
+    provider.current = new MockProvider({ reply: () => ({ text: "Designer of calm tools." }) });
+    expect(await regenerateUnitJob.run(input, context)).toMatchObject({ outcome: "rewritten" });
+  });
+});
+
+describe("the letter's frame (E8-11)", () => {
+  it("writes the greeting again in the letter's language, without the sender's contact details", async () => {
+    const letter = [
+      { id: "sender", label: "Sender", text: "Jane Doe\nsecret-mail@example.com" },
+      { id: "greeting", label: "Greeting", text: "Dear Ledgerly team," },
+      { id: "paragraph:1", label: "Opening", text: "Ik solliciteer graag." },
+    ];
+    await prisma().document.create({ data: { applicationId: "app-1", kind: "COVER_LETTER", units: letter } });
+    const mock = new MockProvider({ reply: () => ({ text: "Beste Ledgerly-team," }) });
+    provider.current = mock;
+    const result = await regenerateUnitJob.run({ applicationId: "app-1", document: "COVER_LETTER", unitId: "greeting", from: "Dear Ledgerly team," }, context);
+    // Not a claim about the candidate, so no fact-guard hints.
+    expect(result).toMatchObject({ outcome: "rewritten", unit: { id: "greeting", text: "Beste Ledgerly-team," } });
+    expect(result).not.toHaveProperty("unit.unverified");
+    const prompt = JSON.stringify(mock.calls[0]);
+    expect(prompt).not.toContain("secret-mail@example.com");
+    expect(prompt).toMatch(/It's the letter's greeting/);
+    expect(prompt).toMatch(/Dutch/);
+  });
+});

@@ -1,0 +1,1612 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'reply_editor.dart';
+import 'application_delivery.dart';
+
+import '../data/demo_data.dart';
+import '../data/live_api.dart';
+import '../data/live_dashboard.dart';
+import '../data/position.dart';
+import 'live_positions.dart';
+import 'portal_search.dart';
+import 'live_activity.dart';
+import 'live_details_editor.dart';
+import 'saved_mail.dart';
+import 'agent_review.dart';
+import 'profile_skills.dart';
+import 'profile_basics.dart';
+import 'profile_photo.dart';
+import 'profile_languages.dart';
+import '../data/regeneration_attempt_store.dart';
+import '../design/tokens.dart';
+import '../design/widgets.dart';
+import 'file_cabinet_screen.dart';
+import 'live_documents_view.dart';
+import 'schedule_interview.dart';
+import 'daybook_screen.dart';
+import 'week_ahead_screen.dart';
+
+enum _Section { track, docs, week, today, inbox, find }
+
+class LiveScreen extends StatefulWidget {
+  const LiveScreen({super.key, this.apiFactory, this.openProofRoom = false});
+
+  final bool openProofRoom;
+  final LiveApi Function(String server)? apiFactory;
+
+  @override
+  State<LiveScreen> createState() => _LiveScreenState();
+}
+
+class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
+  final _server = TextEditingController();
+  final _regenerationStore = RegenerationAttemptStore();
+  final _detailsScope = ValueNotifier<_LiveDetailsScope?>(null);
+  int _detailsGeneration = 0;
+  LiveApi? _api;
+  Pairing? _pairing;
+  Device? _device;
+  Timer? _timer;
+  bool _busy = false, _ready = false, _active = true;
+  String? _error, _profile;
+  Map<String, String> _profiles = {};
+  Json _capabilities = {};
+  List<ApplicationItem> _items = [];
+  late _Section _section = widget.openProofRoom
+      ? _Section.docs
+      : _Section.track;
+  bool get _proofRoom => _section == _Section.docs;
+  LiveDashboard? _dashboard;
+  List<InboxHeader>? _inbox;
+  PositionPage? _positions;
+  bool _saved = false;
+  String? _after;
+  final _positionKeys = <(String, String, String), String>{};
+  List<_Section> get _sections => [
+    _Section.track,
+    _Section.docs,
+    _Section.week,
+    if (_capabilities['dashboard.read'] == true) _Section.today,
+    if (_capabilities['inbox.read'] == true &&
+        _capabilities['gmail.read'] == true)
+      _Section.inbox,
+    if (_capabilities['positions.read'] == true) _Section.find,
+  ];
+  String _period = 'all';
+
+  void _navigate(_Section section) {
+    if (_busy || section == _section) return;
+    setState(() {
+      _section = section;
+      _dashboard = null;
+      _inbox = null;
+      _positions = null;
+      _after = null;
+    });
+    if (section == _Section.today ||
+        section == _Section.inbox ||
+        section == _Section.find) {
+      unawaited(_run(_sync));
+    }
+  }
+
+  (String, String, String)? _lastDraft;
+  String? _retryKey;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _run(_restore);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _detailsGeneration += 1;
+    _detailsScope.dispose();
+    _timer?.cancel();
+    _api?.close();
+    _server.dispose();
+    super.dispose();
+  }
+
+  LiveApi _createApi(String server) =>
+      widget.apiFactory?.call(server) ?? LiveApi(server);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _active = state == AppLifecycleState.resumed;
+    _timer?.cancel();
+    if (_active && !_busy && _ready && (_pairing != null || _device != null)) {
+      _retry();
+    }
+  }
+
+  Future<void> _restore() async {
+    final saved = await Device.load();
+    if (!mounted) return;
+    _ready = true;
+    if (saved == null) return;
+    _device = saved;
+    _server.text = saved.origin.origin;
+    _api = _createApi(_server.text);
+    await _sync();
+  }
+
+  void _retry() {
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _timer = Timer(const Duration(seconds: 5), _retry);
+      return;
+    }
+    if (!_ready) {
+      _run(_restore);
+    } else if (_pairing != null) {
+      _run(_poll);
+    } else if (_device != null) {
+      _run(_sync);
+    } else {
+      _run(_start);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy || !mounted) return;
+    _timer?.cancel();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on LiveError catch (e) {
+      _error = e.message;
+      if (e.status == 410 || (e.status == 403 && _pairing != null)) {
+        _pairing = null;
+      }
+      if (e.status == 401 && _device != null) {
+        _clear();
+        try {
+          await Device.forget();
+        } catch (_) {
+          _ready = false;
+        }
+      }
+      if (e.status == 409 && _device != null) {
+        try {
+          await _sync();
+          _error =
+              'Another edit was saved first. Review the updated application.';
+        } catch (_) {}
+      }
+    } catch (_) {
+      _error = !_ready
+          ? 'Cannot access secure storage. Unlock this device and retry.'
+          : 'Could not sync. Check your connection and try again.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+        if (_active && _error == null) {
+          if (_pairing != null) {
+            _timer = Timer(_pairing!.interval, _retry);
+          } else if (_device != null) {
+            _timer = Timer(const Duration(minutes: 1), _retry);
+          }
+        }
+      }
+    }
+  }
+
+  bool get _documentsEnabled => _capabilities['documents.read'] == true;
+  // The fixed session contract includes device writability in this flag.
+  // documents.read is an independent read gate, never a writability signal.
+  bool get _regenerationEnabled =>
+      _capabilities['documents.regenerateUnit'] == true;
+
+  void _clear() {
+    _device = null;
+    _pairing = null;
+    _profile = null;
+    _profiles = {};
+    _items = [];
+    _positionKeys.clear();
+    _positions = null;
+    _after = null;
+    _saved = false;
+    _dashboard = null;
+    _inbox = null;
+    if (!_proofRoom) _section = _Section.track;
+    _capabilities = {};
+    _lastDraft = null;
+    _retryKey = null;
+    _api?.close();
+    _api = null;
+    _refreshDetailsScope();
+  }
+
+  Future<void> _start() async {
+    _api?.close();
+    _api = _createApi(_server.text);
+    _pairing = await _api!.start();
+  }
+
+  Future<void> _poll() async {
+    final api = _api!;
+    final pairing = _pairing!;
+    if (!DateTime.now().isBefore(pairing.expires)) {
+      throw const LiveError('Code expired. Request another code.', 410);
+    }
+    final device = await api.poll(pairing);
+    if (device == null) return;
+    _pairing = null;
+    try {
+      await device.save();
+    } catch (_) {
+      try {
+        await api.revoke(device);
+      } catch (_) {}
+      throw const LiveError(
+        'Could not save this connection securely. Check tokens in web Settings before pairing again.',
+      );
+    }
+    if (!mounted) return;
+    _device = device;
+    await _sync();
+  }
+
+  Future<void> _sync({String? selected}) async {
+    final api = _api!, device = _device!;
+    final session = await api.session(device);
+    final profiles = await api.profiles(device);
+    if (profiles.isEmpty) {
+      throw const LiveError('Create a profile in Vitae, then refresh.');
+    }
+    final requested = selected ?? _profile;
+    final profile = profiles.containsKey(requested)
+        ? requested!
+        : profiles.keys.first;
+    final items = await api.applications(device, profile);
+    final capabilities = session['capabilities'] as Json;
+    final after = _profile == profile ? _after : null;
+    final positions =
+        _section == _Section.find && capabilities['positions.read'] == true
+        ? await api.positions(device, profile, saved: _saved, after: after)
+        : null;
+    final dashboard =
+        _section == _Section.today && capabilities['dashboard.read'] == true
+        ? await api.dashboard(device, profile)
+        : null;
+    List<InboxHeader>? inbox;
+    if ((_section == _Section.inbox || dashboard != null) &&
+        capabilities['inbox.read'] == true &&
+        capabilities['gmail.read'] == true) {
+      try {
+        inbox = await api.inbox(device, profile);
+      } on LiveError catch (e) {
+        if (e.status == 401 || _section == _Section.inbox) rethrow;
+        _error = 'Could not check waiting replies. Refresh to try again.';
+      }
+    }
+    if (!mounted) return;
+    _after = after;
+    _positions = positions;
+    _inbox = inbox;
+    if (dashboard != null && inbox != null) {
+      final open = {
+        for (final item in items)
+          if (const {
+            DossierStage.sent,
+            DossierStage.screening,
+            DossierStage.interview,
+            DossierStage.offer,
+          }.contains(item.stage))
+            item.id,
+      };
+      final waiting = inbox
+          .map((row) => row.applicationId)
+          .where(open.contains)
+          .toSet();
+      dashboard.priorities.removeWhere((entry) => waiting.contains(entry.id));
+      dashboard.priorities.insertAll(0, [
+        for (final id in waiting)
+          (id: id, reason: 'Review a waiting reply', due: null),
+      ]);
+    }
+    _dashboard = dashboard;
+    _profiles = profiles;
+    _profile = profile;
+    _capabilities = capabilities;
+    if (!_sections.contains(_section)) _section = _Section.track;
+    _items = items;
+    _refreshDetailsScope();
+  }
+
+  Future<void> _disconnect() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Disconnect this phone?'),
+        content: const Text(
+          'Revoke this device’s token and remove its saved connection. Your applications stay on the server.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted || _device == null) return;
+    await _run(() async {
+      await _api!.revoke(_device!);
+      await Device.forget();
+      _clear();
+    });
+  }
+
+  void _replace(ApplicationItem item) {
+    _items = [item, ..._items.where((row) => row.id != item.id)];
+  }
+
+  Future<void> _reviewDrafts() async {
+    if (_busy || _capabilities['agentDrafts.read'] != true) return;
+    final profile = _profile!;
+    final device = _device!;
+    final api = _api!;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AgentReview(
+        api: api,
+        device: device,
+        profile: profile,
+        profileName: _profiles[profile]!,
+        writable: _capabilities['agentDrafts.decide'] == true,
+        inspect: _capabilities['agentDrafts.documents'] == true,
+        prepare: _capabilities['agentDrafts.prepare'] == true,
+      ),
+    );
+    if (mounted && identical(device, _device) && profile == _profile) {
+      await _run(_sync);
+    }
+  }
+
+  Future<void> _newDraft() async {
+    final profile = _profile!;
+    final draft = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const _DraftDialog(),
+    );
+    if (!mounted || draft == null || profile != _profile || _device == null) {
+      return;
+    }
+    final payload = (profile, draft.$1, draft.$2);
+    if (_lastDraft != payload) {
+      _lastDraft = payload;
+      _retryKey = draftKey();
+    }
+    await _run(() async {
+      _replace(
+        await _api!.create(_device!, profile, draft.$1, draft.$2, _retryKey!),
+      );
+      _lastDraft = null;
+      _retryKey = null;
+      if (_section == _Section.today) await _sync();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Draft saved to Vitae')));
+      }
+    });
+  }
+
+  _LiveDetailsScope? _scopeFor(ApplicationItem item) {
+    final api = _api;
+    final device = _device;
+    final profile = _profile;
+    if (api == null || device == null || profile == null) return null;
+    return _LiveDetailsScope(
+      api: api,
+      device: device,
+      profile: profile,
+      application: item,
+      documentsEnabled: _documentsEnabled,
+      activity: _capabilities['activity.read'] == true,
+      changeActivity: _capabilities['activity.change'] == true,
+      editDetails:
+          _capabilities['applications.edit'] == true && item.revision != null,
+      generate: _capabilities['documents.generate'] == true,
+      pdf: _capabilities['pdf.export'] == true,
+      styles: _capabilities['pdf.styles'] == true,
+      gmail: _capabilities['gmail.read'] == true,
+      drafts: _capabilities['gmail.drafts'] == true,
+      reply: _capabilities['gmail.reply'] == true,
+      delivery: _capabilities['gmail.delivery'] == true,
+      calendar: _capabilities['calendar.read'] == true,
+      schedule: _capabilities['calendar.create'] == true,
+      changeInterview: _capabilities['calendar.change'] == true,
+      refine: _capabilities['documents.refine'] == true,
+      writeRevision: _capabilities['documents.change'] == true
+          ? item.revision
+          : null,
+      regenerationEnabled: _regenerationEnabled,
+    );
+  }
+
+  void _refreshDetailsScope() {
+    if (!mounted) return;
+    final open = _detailsScope.value;
+    if (open == null) return;
+    ApplicationItem? application;
+    for (final item in _items) {
+      if (item.id == open.application.id) {
+        application = item;
+        break;
+      }
+    }
+    if (application == null || open.profile != _profile) {
+      _detailsScope.value = null;
+      return;
+    }
+    final next = _scopeFor(application);
+    if (next == null) {
+      _detailsScope.value = null;
+      return;
+    }
+    if (identical(open.api, next.api) &&
+        identical(open.device, next.device) &&
+        open.profile == next.profile &&
+        open.application.id == next.application.id &&
+        open.documentsEnabled == next.documentsEnabled &&
+        open.activity == next.activity &&
+        open.changeActivity == next.changeActivity &&
+        open.editDetails == next.editDetails &&
+        ((!next.activity && !next.editDetails) ||
+            open.application.revision == next.application.revision) &&
+        open.writeRevision == next.writeRevision &&
+        open.generate == next.generate &&
+        open.pdf == next.pdf &&
+        open.styles == next.styles &&
+        open.gmail == next.gmail &&
+        open.drafts == next.drafts &&
+        open.reply == next.reply &&
+        open.delivery == next.delivery &&
+        ((!next.reply && !next.pdf && !next.delivery) ||
+            open.application.revision == next.application.revision) &&
+        open.calendar == next.calendar &&
+        open.schedule == next.schedule &&
+        open.changeInterview == next.changeInterview &&
+        ((!next.schedule && !next.changeInterview) ||
+            open.application.revision == next.application.revision) &&
+        open.refine == next.refine &&
+        open.regenerationEnabled == next.regenerationEnabled) {
+      return;
+    }
+    _detailsScope.value = next;
+  }
+
+  void _details(ApplicationItem item) {
+    final proof = _proofRoom;
+    final scope = _scopeFor(item);
+    if (scope == null) return;
+    final generation = ++_detailsGeneration;
+    _detailsScope.value = scope;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: !proof,
+        builder: (ctx) => ValueListenableBuilder<_LiveDetailsScope?>(
+          valueListenable: _detailsScope,
+          builder: (ctx, current, _) {
+            if (current == null || generation != _detailsGeneration) {
+              return _detailsChangedDialog(ctx);
+            }
+            if (!proof) return _detailsDialog(ctx, current, generation);
+            final selected = current.application;
+            return Scaffold(
+              appBar: AppBar(
+                leading: IconButton(
+                  tooltip: 'Close documents',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.maybePop(ctx),
+                ),
+                title: const Text('Proof Room'),
+              ),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selected.company,
+                      style: Theme.of(ctx).textTheme.headlineSmall,
+                    ),
+                    Text(selected.role),
+                    const SizedBox(height: 18),
+                    _documents(current, generation, proof: true),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ).whenComplete(() {
+        if (!mounted || generation != _detailsGeneration) return;
+        _detailsGeneration += 1;
+        _detailsScope.value = null;
+        if (_section == _Section.inbox || _section == _Section.today) {
+          unawaited(_run(_sync));
+        }
+      }),
+    );
+  }
+
+  Widget _detailsChangedDialog(BuildContext context) => AlertDialog(
+    title: const Text('Live view changed'),
+    content: const Text(
+      'The application or connection changed. Close this view and reopen it from the updated application list.',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+    ],
+  );
+
+  Widget _documents(
+    _LiveDetailsScope scope,
+    int generation, {
+    bool proof = false,
+  }) {
+    final item = scope.application;
+    return LiveDocumentsView(
+      key: ValueKey((
+        scope.api,
+        scope.device,
+        scope.profile,
+        item.id,
+        scope.documentsEnabled,
+        scope.regenerationEnabled,
+      )),
+      api: scope.api,
+      device: scope.device,
+      profile: scope.profile,
+      applicationId: item.id,
+      enabled: scope.documentsEnabled,
+      writeRevision: scope.writeRevision,
+      generateRevision: scope.generate ? item.revision : null,
+      pdf: scope.pdf,
+      styles: proof && scope.styles,
+      gmail: !proof && scope.gmail,
+      calendar: !proof && scope.calendar,
+      refineRevision: scope.refine ? item.revision : null,
+      onRestore: () => unawaited(_run(_sync)),
+      regenerationEnabled: scope.regenerationEnabled,
+      regenerationStore: _regenerationStore,
+      isScopeCurrent: () =>
+          mounted &&
+          generation == _detailsGeneration &&
+          identical(_detailsScope.value, scope),
+    );
+  }
+
+  Widget _detailsDialog(
+    BuildContext context,
+    _LiveDetailsScope scope,
+    int generation,
+  ) {
+    final item = scope.application;
+    final api = scope.api;
+    final device = scope.device;
+    final profile = scope.profile;
+    Future<void> openWeb({String? tab}) async {
+      if (!mounted ||
+          generation != _detailsGeneration ||
+          !identical(_detailsScope.value, scope)) {
+        return;
+      }
+      // Use the browser's own session. No device credentials or mail content
+      // are included in the URL, and no write is triggered by this link.
+      final uri = device.origin.replace(
+        pathSegments: ['applications', item.id],
+        queryParameters: tab == null ? null : {'tab': tab},
+      );
+      try {
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {
+        // The browser may be unavailable on this platform.
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open Vitae in the browser.'),
+          ),
+        );
+      }
+    }
+
+    return AlertDialog(
+      title: Text(item.company.isEmpty ? item.role : item.company),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(
+              [
+                if (item.company.isNotEmpty) item.role,
+                item.stage.label,
+                item.location,
+                item.mode,
+                item.salary,
+                item.postingUrl,
+                if (item.deadline != null)
+                  'Due ${formatLongDate(item.deadline!)}',
+                if (item.interviewAt != null)
+                  'Interview ${formatLongDate(item.interviewAt!)} · ${formatClock(item.interviewAt!)}',
+                if (item.sentAt == null)
+                  'Mark it as sent from the stage menu, or send it from the web app.',
+              ].where((text) => text.isNotEmpty).join('\n'),
+            ),
+            if (scope.editDetails)
+              TextButton.icon(
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit details'),
+                onPressed: () async {
+                  final refresh = await showDialog<bool>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (ctx) =>
+                        ValueListenableBuilder<_LiveDetailsScope?>(
+                          valueListenable: _detailsScope,
+                          builder: (ctx, current, _) {
+                            if (generation != _detailsGeneration ||
+                                current == null ||
+                                !identical(current.device, device) ||
+                                current.profile != profile ||
+                                current.application.id != item.id) {
+                              return _detailsChangedDialog(ctx);
+                            }
+                            return LiveDetailsEditor(
+                              item: item,
+                              current:
+                                  current.editDetails &&
+                                  current.application.revision == item.revision,
+                              save: (changes, key) => api.editDetails(
+                                device,
+                                profile,
+                                item,
+                                changes,
+                                key,
+                              ),
+                            );
+                          },
+                        ),
+                  );
+                  if (refresh != true ||
+                      !mounted ||
+                      !context.mounted ||
+                      generation != _detailsGeneration) {
+                    return;
+                  }
+                  Navigator.pop(context);
+                  if (_section != _Section.today &&
+                      _section != _Section.inbox) {
+                    await _run(_sync);
+                  }
+                },
+              ),
+            if (scope.activity)
+              TextButton.icon(
+                icon: const Icon(Icons.history),
+                label: Text(
+                  item.stage == DossierStage.offer
+                      ? 'Offer, notes and history'
+                      : 'Notes, interviews and history',
+                ),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (ctx) => ValueListenableBuilder<_LiveDetailsScope?>(
+                    valueListenable: _detailsScope,
+                    builder: (ctx, current, _) =>
+                        generation != _detailsGeneration ||
+                            !identical(scope, current)
+                        ? _detailsChangedDialog(ctx)
+                        : LiveActivity(
+                            api: api,
+                            device: device,
+                            profile: profile,
+                            app: item.id,
+                            canChange: scope.changeActivity,
+                          ),
+                  ),
+                ),
+              ),
+            if (scope.delivery && scope.gmail)
+              ApplicationDelivery(
+                key: ObjectKey(scope),
+                api: api,
+                device: device,
+                profile: profile,
+                application: item.id,
+                initial: item.stage == DossierStage.draft,
+                current: () =>
+                    mounted &&
+                    generation == _detailsGeneration &&
+                    identical(_detailsScope.value, scope),
+                refresh: () async {
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  if (_section != _Section.today &&
+                      _section != _Section.inbox) {
+                    await _run(_sync);
+                  }
+                },
+              ),
+            if (scope.gmail || scope.calendar)
+              Wrap(
+                children: [
+                  if (scope.drafts)
+                    ReplyEditorButton(
+                      canSend: scope.reply,
+                      api: api,
+                      device: device,
+                      profile: profile,
+                      application: item.id,
+                      current: () =>
+                          mounted &&
+                          generation == _detailsGeneration &&
+                          identical(_detailsScope.value, scope),
+                    ),
+                  if (scope.drafts)
+                    TextButton.icon(
+                      onPressed: () => openWeb(tab: 'conversation'),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Review replies on the web'),
+                    ),
+                  if (scope.gmail)
+                    TextButton.icon(
+                      onPressed: () => openWeb(tab: 'email'),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Review email on the web'),
+                    ),
+                  if (scope.calendar &&
+                      item.revision != null &&
+                      (item.interviewAt == null
+                          ? scope.schedule
+                          : scope.changeInterview &&
+                                item.interviewAt!.isAfter(DateTime.now())))
+                    ScheduleInterviewButton(
+                      key: ValueKey('${item.id}:${item.revision}'),
+                      previous: item.interviewAt,
+                      api: api,
+                      device: device,
+                      profile: profile,
+                      application: item.id,
+                      revision: item.revision!,
+                      current: () =>
+                          mounted &&
+                          generation == _detailsGeneration &&
+                          identical(_detailsScope.value, scope),
+                      refresh: () => unawaited(_run(_sync)),
+                    ),
+                  if (scope.calendar)
+                    TextButton.icon(
+                      onPressed: () => openWeb(),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Manage interviews on the web'),
+                    ),
+                ],
+              ),
+            const SizedBox(height: 18),
+            _documents(scope, generation),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.maybePop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+
+  bool _currentPosition(Position job) =>
+      _section == _Section.find &&
+      _positions?.items.contains(job) == true &&
+      _capabilities['positions.change'] == true;
+
+  Future<void> _startPosition(Position job) async {
+    if (_busy || !_currentPosition(job)) return;
+    final profile = _profile!;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create a tracked draft?'),
+        scrollable: true,
+        content: Text(
+          '${job.title} · ${job.company}\n${_profiles[profile]}\n\nDossier will link the posting to this profile. Nothing will be sent.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create draft'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true ||
+        !mounted ||
+        profile != _profile ||
+        !_currentPosition(job)) {
+      return;
+    }
+    await _run(() async {
+      final key = (profile, job.id, job.revision);
+      final created = await _api!.create(
+        _device!,
+        profile,
+        job.company,
+        job.title,
+        _positionKeys.putIfAbsent(key, draftKey),
+        position: job,
+      );
+      if (!mounted) return;
+      _positionKeys.remove(key);
+      _replace(created);
+      _section = _Section.track;
+      _positions = null;
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Draft created from posting.')),
+      );
+    });
+  }
+
+  Widget _find() {
+    final page = _positions;
+    if (page == null) return const SizedBox.shrink();
+    return LivePositions(
+      key: ValueKey((_profile, _after, _saved)),
+      page: page,
+      items: _items,
+      busy: _busy,
+      saved: _saved,
+      open: _details,
+      canChange: _capabilities['positions.change'] == true,
+      score: _capabilities['positions.score'] != true
+          ? null
+          : (job, start) async {
+              final device = _device!, profile = _profile!, api = _api!;
+              if (start) {
+                final approved = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Score this position?'),
+                    content: Text(
+                      'Send ${job.title} at ${job.company} and the profile “${_profiles[profile]}” to the scoring service selected in Vitae settings? This may use paid credits.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Score now'),
+                      ),
+                    ],
+                  ),
+                );
+                if (approved != true) return;
+              }
+              if (!mounted ||
+                  !identical(_device, device) ||
+                  profile != _profile ||
+                  !_currentPosition(job)) {
+                return;
+              }
+              await _run(() async {
+                String message;
+                try {
+                  message = await api.positionScore(
+                    device,
+                    profile,
+                    job,
+                    key: start ? draftKey() : null,
+                  );
+                } catch (e) {
+                  message = e is LiveError && e.status == 404
+                      ? 'No score request available for this device.'
+                      : e is LiveError && e.status == 409
+                      ? 'Check scoring settings, profile levels and any pending score.'
+                      : 'Score unconfirmed. Check status before requesting another score.';
+                }
+                if (!mounted ||
+                    !identical(_device, device) ||
+                    profile != _profile) {
+                  return;
+                }
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(message)));
+                if (message.endsWith('% match')) await _sync();
+              });
+            },
+      searchPortals: _capabilities['positions.search'] != true
+          ? null
+          : () async {
+              final device = _device!, profile = _profile!, api = _api!;
+              final refresh = await showDialog<bool>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => PortalSearch(
+                  request: (key, query) =>
+                      api.portalSearch(device, profile, key, query),
+                ),
+              );
+              if (mounted &&
+                  refresh == true &&
+                  identical(device, _device) &&
+                  profile == _profile) {
+                _saved = false;
+                _after = null;
+                await _run(_sync);
+              }
+            },
+      start: _startPosition,
+      load: (saved, after) => _run(() async {
+        final next = await _api!.positions(
+          _device!,
+          _profile!,
+          saved: saved,
+          after: after,
+        );
+        if (!mounted) return;
+        _saved = saved;
+        _after = after;
+        _positions = next;
+      }),
+      save: (job) {
+        if (!_currentPosition(job)) return;
+        _run(() async {
+          await _api!.savePosition(_device!, _profile!, job);
+          if (!mounted) return;
+          _positions = (
+            items: page.items.where((row) => row.id != job.id).toList(),
+            next: page.next,
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Saved to your shared library.')),
+          );
+        });
+      },
+    );
+  }
+
+  Widget _replyDesk() {
+    final byId = {for (final item in _items) item.id: item};
+    final messages = <String, InboxHeader>{};
+    for (final row in _inbox ?? const <InboxHeader>[]) {
+      if (byId.containsKey(row.applicationId)) {
+        messages.putIfAbsent(row.applicationId, () => row);
+      }
+    }
+    return ListView(
+      key: ValueKey(_profile),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+      children: [
+        const SectionHeading(
+          'Reply Desk',
+          subtitle: 'Latest unanswered mail by application · up to 20 messages',
+        ),
+        if (_capabilities['inbox.manage'] == true)
+          TextButton.icon(
+            icon: const Icon(Icons.inbox_outlined),
+            label: const Text('Manage saved mail'),
+            onPressed: _busy
+                ? null
+                : () async {
+                    final device = _device!, profile = _profile!, api = _api!;
+                    await showDialog<void>(
+                      context: context,
+                      builder: (_) => SavedMail(
+                        api: api,
+                        device: device,
+                        profile: profile,
+                        applications: _items,
+                      ),
+                    );
+                    if (mounted &&
+                        identical(device, _device) &&
+                        profile == _profile) {
+                      await _run(_sync);
+                    }
+                  },
+          ),
+        const SizedBox(height: 16),
+        if (_inbox != null && messages.isEmpty)
+          EmptyState(
+            title: 'No linked replies waiting',
+            message: _capabilities['inbox.manage'] == true
+                ? 'Check unlinked messages in Manage saved mail.'
+                : 'Unlinked mail is available in the web inbox.',
+            icon: Icons.mail_outline,
+          ),
+        for (final row in messages.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: PaperCard(
+              onTap: () => _details(byId[row.applicationId]!),
+              semanticLabel:
+                  'Open ${byId[row.applicationId]!.company} correspondence: ${row.subject}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${formatShortDate(row.sentAt)} · ${formatClock(row.sentAt)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    byId[row.applicationId]!.company,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(byId[row.applicationId]!.role),
+                  const SizedBox(height: 12),
+                  Text(
+                    row.subject.isEmpty ? '(No subject)' : row.subject,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _proofApplications() {
+    if (!_documentsEnabled || _items.isEmpty) {
+      return SingleChildScrollView(
+        child: EmptyState(
+          title: _documentsEnabled
+              ? 'No applications yet'
+              : 'Documents unavailable',
+          message: _documentsEnabled
+              ? 'Create an application or choose another profile.'
+              : 'This server does not offer document reads. Use the web app to view documents.',
+          icon: Icons.description_outlined,
+        ),
+      );
+    }
+    return ListView.builder(
+      key: ValueKey(_profile),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+      itemCount: _items.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: SectionHeading(
+              'Proof Room',
+              subtitle: 'Choose an application to review its documents.',
+            ),
+          );
+        }
+        final item = _items[index - 1];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: PaperCard(
+            semanticLabel: 'Review documents for ${item.company}, ${item.role}',
+            onTap: _busy ? null : () => _details(item),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.company.isNotEmpty)
+                        Text(
+                          item.company,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      Text(item.role),
+                      const SizedBox(height: 8),
+                      StageBadge(item.stage),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _connect(BuildContext context) {
+    final pairing = _pairing;
+    return ListView(
+      padding: const EdgeInsets.all(22),
+      children: [
+        Text(
+          pairing == null ? 'Connect to Vitae' : 'Approve this phone',
+          style: Theme.of(context).textTheme.displaySmall,
+        ),
+        const SizedBox(height: 18),
+        if (pairing == null) ...[
+          const Text(
+            'Enter the address you use to sign in. Demo applications stay on this phone.',
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _server,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Vitae server URL',
+              hintText: 'https://dossier.example.com',
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _busy ? null : () => _run(_start),
+            child: const Text('Get pairing code'),
+          ),
+        ] else ...[
+          Text(
+            'Sign in at ${_api!.origin.host} and enter this code. Return here to finish pairing.',
+          ),
+          const SizedBox(height: 20),
+          PaperCard(
+            child: Column(
+              children: [
+                Text(
+                  pairing.code,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.displayMedium?.copyWith(letterSpacing: 5),
+                ),
+                Text('Expires at ${formatClock(pairing.expires.toLocal())}'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: () async {
+              try {
+                if (await launchUrl(
+                  pairing.approval(_api!.origin),
+                  mode: LaunchMode.externalApplication,
+                )) {
+                  return;
+                }
+              } catch (_) {}
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Open the link below in your browser.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Open Vitae in browser'),
+          ),
+          const SizedBox(height: 12),
+          SelectableText(pairing.approval(_api!.origin).toString()),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () {
+                    _timer?.cancel();
+                    _clear();
+                    setState(() => _error = null);
+                  },
+            child: const Text('Cancel pairing'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _profileMenu(String profile) {
+    final api = _api!;
+    final device = _device!;
+    final name = _profiles[profile]!;
+    final screens = <String, Widget>{
+      if (_capabilities['profile.basics.read'] == true)
+        'Profile basics': ProfileBasicsScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          name: name,
+          writable: _capabilities['profile.basics.change'] == true,
+        ),
+      if (_capabilities['profile.photo.read'] == true)
+        'Resume photo': ProfilePhotoScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profile.photo.change'] == true,
+        ),
+      if (_capabilities['profile.skills.read'] == true)
+        'Skills': ProfileSkillsScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          name: name,
+          canOrder: _capabilities['profile.skills.order'] == true,
+          canRenameGroup: _capabilities['profile.skills.renameGroup'] == true,
+          writable: _capabilities['profile.skills.change'] == true,
+        ),
+      if (_capabilities['profile.languages.read'] == true)
+        'Languages': ProfileLanguagesScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profile.languages.change'] == true,
+        ),
+    };
+    if (screens.isEmpty) return const SizedBox.shrink();
+    void open(String label) {
+      if (!mounted || _busy || _profile != profile || _device != device) return;
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => screens[label]!),
+      );
+    }
+
+    if (screens.length == 1 && screens.containsKey('Skills')) {
+      return TextButton(
+        onPressed: _busy ? null : () => open('Skills'),
+        child: const Text('Skills'),
+      );
+    }
+    return PopupMenuButton<String>(
+      tooltip: 'Profile sections',
+      enabled: !_busy,
+      icon: const Icon(Icons.person_outline),
+      onSelected: open,
+      itemBuilder: (_) => [
+        for (final label in screens.keys)
+          PopupMenuItem(value: label, child: Text(label)),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = _device != null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          connected ? 'Live · ${_device!.origin.host}' : 'Live applications',
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: connected
+            ? [
+                IconButton(
+                  tooltip: 'Download server source (AGPL-3.0)',
+                  icon: const Icon(Icons.code),
+                  onPressed: () async {
+                    final url = _device!.origin.resolve('/vitae-source.zip');
+                    try {
+                      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+                    } catch (_) {
+                      // Offer a copyable URL if the OS has no browser.
+                    }
+                    if (context.mounted) {
+                      await showDialog<void>(
+                        context: context,
+                        builder: (_) => AlertDialog(
+                          title: const Text('Download server source'),
+                          content: SelectableText(url.toString()),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                IconButton(
+                  onPressed: _busy ? null : _retry,
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Sync now',
+                ),
+                IconButton(
+                  onPressed: _busy ? null : _disconnect,
+                  icon: const Icon(Icons.link_off),
+                  tooltip: 'Disconnect',
+                ),
+              ]
+            : null,
+      ),
+      bottomNavigationBar: !connected || _profile == null
+          ? null
+          : NavigationBar(
+              selectedIndex: _sections.indexOf(_section),
+              onDestinationSelected: (index) => _navigate(_sections[index]),
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.folder_outlined),
+                  label: 'Track',
+                  tooltip: 'Open applications',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.description_outlined),
+                  label: 'Docs',
+                  tooltip: 'Open Proof Room',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.calendar_today_outlined),
+                  label: 'Week',
+                  tooltip: 'Week ahead',
+                ),
+                if (_capabilities['dashboard.read'] == true)
+                  const NavigationDestination(
+                    icon: Icon(Icons.wb_sunny_outlined),
+                    label: 'Today',
+                  ),
+                if (_sections.contains(_Section.inbox))
+                  const NavigationDestination(
+                    icon: Icon(Icons.mail_outline),
+                    label: 'Inbox',
+                  ),
+                if (_sections.contains(_Section.find))
+                  const NavigationDestination(
+                    icon: Icon(Icons.search),
+                    label: 'Find',
+                  ),
+              ],
+            ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 2,
+              child: _busy ? const LinearProgressIndicator() : null,
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _retry,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            if (_ready && !connected) Expanded(child: _connect(context)),
+            if (connected && _profile != null) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButton<String>(
+                        isExpanded: true,
+                        value: _profile,
+                        items: [
+                          for (final entry in _profiles.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text(
+                                entry.value,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: _busy
+                            ? null
+                            : (value) {
+                                if (value == null || value == _profile) return;
+                                _run(() => _sync(selected: value));
+                              },
+                      ),
+                    ),
+                    _profileMenu(_profile!),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: switch (_section) {
+                  _Section.find => _find(),
+                  _Section.inbox => _replyDesk(),
+                  _Section.today =>
+                    _dashboard == null
+                        ? const SizedBox.shrink()
+                        : DaybookScreen.live(
+                            key: ValueKey(_profile),
+                            live: (
+                              items: _items,
+                              dashboard: _dashboard!,
+                              period: _period,
+                              changePeriod: (value) =>
+                                  setState(() => _period = value),
+                              open: _details,
+                            ),
+                            onNewApplication:
+                                !_busy &&
+                                    _capabilities['applications.create'] == true
+                                ? _newDraft
+                                : null,
+                            onOpenTrack: () => _navigate(_Section.track),
+                            onOpenCalendar: () => _navigate(_Section.week),
+                            onOpenDocs: () => _navigate(_Section.docs),
+                          ),
+                  _Section.week => WeekAheadScreen.live(
+                    key: ValueKey(_profile),
+                    items: _items,
+                    onOpen: _details,
+                  ),
+                  _Section.docs => _proofApplications(),
+                  _Section.track => FileCabinetScreen.live(
+                    key: ValueKey(_profile),
+                    liveItems: _items,
+                    onReview: _capabilities['agentDrafts.read'] == true
+                        ? _reviewDrafts
+                        : null,
+                    profileName: _profiles[_profile]!,
+                    onOpen: _details,
+                    onNewApplication:
+                        !_busy && _capabilities['applications.create'] == true
+                        ? _newDraft
+                        : null,
+                    onMove:
+                        !_busy && _capabilities['applications.status'] == true
+                        ? (item, stage) {
+                            final firstSend =
+                                item.sentAt == null &&
+                                stage != DossierStage.draft &&
+                                stage != DossierStage.declined;
+                            if (firstSend &&
+                                _capabilities['applications.firstSend'] !=
+                                    true) {
+                              setState(() {
+                                _error =
+                                    'This server cannot mark an application as sent. Update Vitae or use the web app.';
+                              });
+                              return;
+                            }
+                            if (_items.contains(item)) {
+                              _run(() async {
+                                _replace(
+                                  await _api!.move(
+                                    _device!,
+                                    _profile!,
+                                    item,
+                                    stage,
+                                  ),
+                                );
+                              });
+                            }
+                          }
+                        : null,
+                  ),
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+@immutable
+class _LiveDetailsScope {
+  const _LiveDetailsScope({
+    required this.api,
+    required this.device,
+    required this.profile,
+    required this.application,
+    required this.documentsEnabled,
+    required this.activity,
+    required this.changeActivity,
+    required this.editDetails,
+    required this.regenerationEnabled,
+    required this.writeRevision,
+    required this.generate,
+    required this.pdf,
+    required this.styles,
+    required this.gmail,
+    required this.drafts,
+    required this.reply,
+    required this.delivery,
+    required this.calendar,
+    required this.schedule,
+    required this.changeInterview,
+    required this.refine,
+  });
+
+  final LiveApi api;
+  final Device device;
+  final String profile;
+  final ApplicationItem application;
+  final bool documentsEnabled;
+  final bool activity, changeActivity;
+  final bool editDetails;
+  final bool regenerationEnabled;
+  final String? writeRevision;
+  final bool generate;
+  final bool pdf;
+  final bool styles;
+  final bool gmail;
+  final bool drafts;
+  final bool reply;
+  final bool delivery;
+  final bool calendar;
+  final bool schedule;
+  final bool changeInterview;
+  final bool refine;
+}
+
+class _DraftDialog extends StatefulWidget {
+  const _DraftDialog();
+  @override
+  State<_DraftDialog> createState() => _DraftDialogState();
+}
+
+class _DraftDialogState extends State<_DraftDialog> {
+  String company = '', role = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('New live draft'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            maxLength: 200,
+            onChanged: (v) => setState(() => company = v.trim()),
+            decoration: const InputDecoration(labelText: 'Company'),
+          ),
+          TextField(
+            maxLength: 200,
+            onChanged: (v) => setState(() => role = v.trim()),
+            decoration: const InputDecoration(labelText: 'Role'),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: company.isEmpty && role.isEmpty
+            ? null
+            : () => Navigator.pop(context, (company, role)),
+        child: const Text('Save draft'),
+      ),
+    ],
+  );
+}

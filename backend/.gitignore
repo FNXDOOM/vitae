@@ -1,0 +1,10 @@
+# Local Go build and test outputs
+/dossier-backend
+/dossier-backend.exe
+/*.test
+/*.out
+
+# Local environment overrides (the example remains commitable)
+/.env
+/.env.*
+!.env.example

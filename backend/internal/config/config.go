@@ -1,0 +1,229 @@
+// Package config loads the Go backend's environment without logging secrets.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config contains the process settings needed by the first migration slice.
+type Config struct {
+	Addr                  string
+	DatabaseURL           string
+	Secret                string
+	PasswordHash          string
+	Version               string
+	RequireTLS            bool
+	TrustProxy            bool
+	GoRegenerationEnabled bool
+	GoDocumentWrites      bool
+	GoDocumentAI          bool
+	PDFRead               bool
+	Positions             bool
+	PositionSearch        bool
+	PositionScore         bool
+	Activity              bool
+	MatchSkills           bool
+	ApplicationDetails    bool
+	AgentReview           bool
+	AgentDocuments        bool
+	AgentPrepare          bool
+	ProfileSkills         bool
+	ProfileBasics         bool
+	ProfilePhoto          bool
+	ProfileLanguages      bool
+	GmailRead             bool
+	InboxManage           bool
+	GmailDrafts           bool
+	GmailReply            bool
+	GmailDelivery         bool
+	CalendarRead          bool
+	CalendarCreate        bool
+	CalendarChange        bool
+	NextInternalURL       string
+	PairingTTL            time.Duration
+	DeviceTokenTTL        time.Duration
+}
+
+// FromEnv reads configuration from the process environment.
+func FromEnv() (Config, error) {
+	return Parse(os.Getenv)
+}
+
+// Parse reads configuration through getenv, which keeps tests hermetic.
+func Parse(getenv func(string) string) (Config, error) {
+	configuration := Config{
+		Addr:            valueOr(getenv("DOSSIER_GO_ADDR"), "127.0.0.1:8081"),
+		DatabaseURL:     getenv("DATABASE_URL"),
+		Secret:          getenv("DOSSIER_SECRET"),
+		PasswordHash:    getenv("DOSSIER_PASSWORD"),
+		Version:         valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
+		NextInternalURL: getenv("DOSSIER_NEXT_INTERNAL_URL"),
+		PairingTTL:      5 * time.Minute,
+		DeviceTokenTTL:  30 * 24 * time.Hour,
+	}
+	var problems []string
+	if configuration.DatabaseURL == "" {
+		problems = append(problems, "missing DATABASE_URL")
+	}
+	if configuration.Secret == "" {
+		problems = append(problems, "missing DOSSIER_SECRET")
+	}
+	if configuration.PasswordHash == "" {
+		problems = append(problems, "missing DOSSIER_PASSWORD")
+	}
+
+	var err error
+	if configuration.RequireTLS, err = boolValue(getenv("DOSSIER_GO_REQUIRE_TLS")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.TrustProxy, err = boolValue(getenv("DOSSIER_GO_TRUST_PROXY")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.GoRegenerationEnabled, err = boolValue(getenv("DOSSIER_GO_REGENERATION_ENABLED")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.GoDocumentWrites, err = boolValue(getenv("DOSSIER_GO_DOCUMENT_WRITES")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.GoDocumentAI, err = boolValue(getenv("DOSSIER_GO_DOCUMENT_AI")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
+	for name, target := range map[string]*bool{
+		"DOSSIER_GO_PDF_READ":            &configuration.PDFRead,
+		"DOSSIER_GO_POSITIONS":           &configuration.Positions,
+		"DOSSIER_GO_POSITION_SEARCH":     &configuration.PositionSearch,
+		"DOSSIER_GO_POSITION_SCORE":      &configuration.PositionScore,
+		"DOSSIER_GO_ACTIVITY":            &configuration.Activity,
+		"DOSSIER_GO_MATCH_SKILLS":        &configuration.MatchSkills,
+		"DOSSIER_GO_APPLICATION_DETAILS": &configuration.ApplicationDetails,
+		"DOSSIER_GO_AGENT_REVIEW":        &configuration.AgentReview,
+		"DOSSIER_GO_AGENT_DOCUMENTS":     &configuration.AgentDocuments,
+		"DOSSIER_GO_AGENT_PREPARE":       &configuration.AgentPrepare,
+		"DOSSIER_GO_PROFILE_SKILLS":      &configuration.ProfileSkills,
+		"DOSSIER_GO_PROFILE_BASICS":      &configuration.ProfileBasics,
+		"DOSSIER_GO_PROFILE_PHOTO":       &configuration.ProfilePhoto,
+		"DOSSIER_GO_PROFILE_LANGUAGES":   &configuration.ProfileLanguages,
+		"DOSSIER_GO_GMAIL_READ":          &configuration.GmailRead,
+		"DOSSIER_GO_INBOX_MANAGE":        &configuration.InboxManage,
+		"DOSSIER_GO_GMAIL_DRAFTS":        &configuration.GmailDrafts,
+		"DOSSIER_GO_GMAIL_REPLY":         &configuration.GmailReply,
+		"DOSSIER_GO_GMAIL_DELIVERY":      &configuration.GmailDelivery,
+		"DOSSIER_GO_CALENDAR_READ":       &configuration.CalendarRead,
+		"DOSSIER_GO_CALENDAR_CREATE":     &configuration.CalendarCreate,
+		"DOSSIER_GO_CALENDAR_CHANGE":     &configuration.CalendarChange,
+	} {
+		if *target, err = boolValue(getenv(name)); err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	if urlErr != nil {
+		problems = append(problems, urlErr.Error())
+	} else {
+		configuration.NextInternalURL = normalizedInternalURL
+	}
+	if configuration.PairingTTL, err = durationValue(getenv("DOSSIER_GO_PAIRING_TTL"), configuration.PairingTTL); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.DeviceTokenTTL, err = durationValue(getenv("DOSSIER_GO_DEVICE_TTL"), configuration.DeviceTokenTTL); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if configuration.PairingTTL < 30*time.Second || configuration.PairingTTL > 15*time.Minute {
+		problems = append(problems, "DOSSIER_GO_PAIRING_TTL must be between 30s and 15m")
+	}
+	if configuration.DeviceTokenTTL < time.Hour || configuration.DeviceTokenTTL > 365*24*time.Hour {
+		problems = append(problems, "DOSSIER_GO_DEVICE_TTL must be between 1h and 8760h")
+	}
+	if len(problems) > 0 {
+		return Config{}, fmt.Errorf("invalid environment: %s", strings.Join(problems, "; "))
+	}
+	return configuration, nil
+}
+
+var errInvalidNextInternalURL = errors.New(
+	"DOSSIER_NEXT_INTERNAL_URL must be an absolute HTTP(S) origin without userinfo, query, fragment, or a non-root path",
+)
+
+// NormalizeNextInternalURL validates the only upstream origin the public
+// regeneration adapter may call. Plain HTTP is restricted to explicit loopback
+// hosts so enabling the adapter cannot silently send device credentials over an
+// unencrypted remote connection.
+func NormalizeNextInternalURL(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", errInvalidNextInternalURL
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	hostname := parsed.Hostname()
+	if !parsed.IsAbs() || parsed.Opaque != "" {
+		return "", errInvalidNextInternalURL
+	}
+	if parsed.Host == "" || hostname == "" {
+		return "", errInvalidNextInternalURL
+	}
+	if parsed.User != nil {
+		return "", errInvalidNextInternalURL
+	}
+	if parsed.RawQuery != "" || parsed.ForceQuery {
+		return "", errInvalidNextInternalURL
+	}
+	hasFragment := parsed.Fragment != "" || parsed.RawFragment != ""
+	if hasFragment || strings.Contains(raw, "#") {
+		return "", errInvalidNextInternalURL
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return "", errInvalidNextInternalURL
+	}
+	supportedScheme := scheme == "http" || scheme == "https"
+	if !supportedScheme {
+		return "", errInvalidNextInternalURL
+	}
+	loopback := strings.EqualFold(hostname, "localhost")
+	switch hostname {
+	case "127.0.0.1", "::1":
+		loopback = true
+	}
+	if scheme == "http" && !loopback {
+		return "", errInvalidNextInternalURL
+	}
+	parsed.Scheme = scheme
+	return parsed.String(), nil
+}
+
+func valueOr(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+func boolValue(value string) (bool, error) {
+	if value == "" {
+		return false, nil
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("invalid boolean %q", value)
+	}
+	return parsed, nil
+}
+
+func durationValue(value string, fallback time.Duration) (time.Duration, error) {
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid duration %q", value)
+	}
+	return parsed, nil
+}

@@ -1,0 +1,587 @@
+# Web operation inventory
+
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 60 mobile method/path pairs match between Go and OpenAPI.
+
+Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
+
+Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. The entry owner may delegate writes. Review the transaction owner separately before switching callers.
+
+Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
+
+Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](backend/README.md#optional-mobile-services-in-080) for the other operations.
+
+**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
+
+Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
+
+## [`src/app/(app)/actions.ts`](<src/app/(app)/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| chooseUsagePing | `app/(app)/settings/about-section.tsx`<br>`app/(app)/usage-ping-dialog.tsx` | Retain | — | — | Gap |
+| hideDailyNote | `app/(app)/daily-note.tsx` | Migrate | — | — | Gap |
+| rememberDashboardPeriod | `app/(app)/period-filter.tsx` | Migrate | — | — | Gap |
+| rememberQuietDays | `app/(app)/quiet-days.tsx` | Migrate | — | — | Gap |
+| writeDailyNoteAction | `app/(app)/daily-note.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(app)/agent/actions.ts`](<src/app/(app)/agent/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| approveAgentDraft | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
+| deleteRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| dismissAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
+| moveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| prepareAgentDraft | `app/(app)/agent/agent-screen.tsx`<br>`app/(app)/jobs/agent-draft.tsx` | Retain | agent-candidates/{id}/prepare | agent_review | draft.db.test.ts |
+| restoreAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
+| runAgentNow | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
+| saveAgentSettings | `app/(app)/settings/agent-section.tsx` | Migrate | — | — | Gap |
+| saveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| setRecurringSearchEnabled | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+
+## [`src/app/(app)/applications/[id]/actions.ts`](<src/app/(app)/applications/[id]/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| addApplicationSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addInterviewRound | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
+| addLetterParagraph | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addMatchSkill | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivitySkill |
+| addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
+| deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | — | — | Gap |
+| discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
+| goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| leaveOutUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| listVersions | Trace manually | Migrate | documents/{kind}/versions | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
+| loadVersion | Trace manually | Migrate | documents/{kind}/versions/{versionId} | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
+| markKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
+| markMessageSent | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| moveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| putBackTrimmed | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| restoreNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | — | — | Gap |
+| restoreUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| restoreVersion | Trace manually | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
+| rewriteLetter | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
+| saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| saveOffer | `app/(app)/applications/[id]/offer-panel.tsx` | Migrate | activity | live_offer | TestActivityOffer |
+| saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
+| sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setInterviewDate | `app/(app)/applications/[id]/interview-date.tsx`<br>`app/(app)/applications/board.tsx` | Retain | — | — | Gap |
+| setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startCheckingRequirements | `app/(app)/applications/[id]/fit-summary.tsx` | Retain | — | — | Gap |
+| startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestRegenerationFullStackHTTPSAndStartup |
+| startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
+| startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| stopWritingApplication | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | — | — | Gap |
+| undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
+| updateNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
+
+## [`src/app/(app)/applications/[id]/part-actions.ts`](<src/app/(app)/applications/[id]/part-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| addEntryFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addPartToProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(app)/applications/actions.ts`](<src/app/(app)/applications/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| rememberListView | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
+| reorderBoard | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
+
+## [`src/app/(app)/jobs/actions.ts`](<src/app/(app)/jobs/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| acceptArbeitsagenturNote | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
+| addPositionByHand | `app/(app)/jobs/add-position.tsx` | Migrate | — | — | Gap |
+| dismissFoundPosting | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| loadFullText | `app/(app)/jobs/posting-results.tsx` | Retain | — | — | Gap |
+| loadLibraryPage | `app/(app)/jobs/posting-results.tsx` | Migrate | positions | live_positions | TestPositionsJourney |
+| markAllPostingsSeen | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
+| markPostingsSeen | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| moveBackPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| removeAllArchived | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| removeArchivedPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| removeJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
+| restorePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| retryPortalSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
+| runJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | positions/search | portal_search | TestApplicationReadFullStackHTTPS |
+| saveDismissReason | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| savePostingForLater | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
+| showMorePostings | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
+| splitSameJob | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| startApplicationFrom | `app/(app)/jobs/use-start-application.ts` | Migrate | applications | live_positions | TestPositionsJourney |
+| startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | score-posting.db.test.ts |
+| unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
+
+## [`src/app/(app)/jump/actions.ts`](<src/app/(app)/jump/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| jumpSearch | `app/(app)/jump/jump-to.tsx` | Migrate | — | — | Gap |
+
+## [`src/app/(app)/new/actions.ts`](<src/app/(app)/new/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| addGapSkill | `app/(app)/new/new-application.tsx` | Migrate | — | — | Gap |
+| fetchPostingText | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| handOffToClaude | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| savePostingForLater | `app/(app)/new/new-application.tsx` | Migrate | — | — | Gap |
+| startReadingPosting | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| startScoringPosting | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| startWritingApplication | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| trackApplication | `app/(app)/new/track-it.tsx` | Migrate | applications | live_screen | TestMobileApplicationJourney |
+
+## [`src/app/(app)/profile/actions.ts`](<src/app/(app)/profile/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| addAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
+| addLanguage | `app/(app)/profile/skills-section.tsx` | Migrate | profile/languages | profile_languages | TestProfileLanguages |
+| addSkill | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkills |
+| applyProfileImport | `app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
+| attachNewProjectSkill | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| attachNewSkill | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| createCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | — | — | Gap |
+| createCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| createCustomSection | `app/(app)/profile/add-section-form.tsx` | Migrate | — | — | Gap |
+| createEducation | `app/(app)/profile/education-section.tsx` | Migrate | — | — | Gap |
+| createExperience | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| createProject | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| createPublication | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |
+| createReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| deleteCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| discardProfileImport | `app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
+| hideAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
+| notHereAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
+| removeCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | — | — | Gap |
+| removeCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| removeEducation | `app/(app)/profile/education-section.tsx` | Migrate | — | — | Gap |
+| removeExperience | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| removeLanguage | `app/(app)/profile/skills-section.tsx` | Migrate | profile/languages | profile_languages | TestProfileLanguages |
+| removePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
+| removeProject | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| removePublication | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |
+| removeReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| removeSkill | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkills |
+| renameSkillGroup | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkillGroupRename |
+| reorderCertifications | `app/(app)/profile/certifications-section.tsx` | Migrate | — | — | Gap |
+| reorderCustomItems | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| reorderEntries | `app/(app)/profile/education-section.tsx`<br>`app/(app)/profile/experience-section.tsx`<br>`app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| reorderPublications | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |
+| reorderSkills | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills/order | skill_order | TestProfileSkillOrder |
+| restoreCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | — | — | Gap |
+| restoreCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| restoreCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| restoreEducation | `app/(app)/profile/education-section.tsx` | Migrate | — | — | Gap |
+| restoreExperience | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| restoreProject | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| restorePublication | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |
+| restoreReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| saveBasics | `app/(app)/profile/basics-section.tsx`<br>`app/(app)/profile/summary-section.tsx` | Migrate | profile/basics | profile_basics | TestProfileBasics |
+| saveCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | — | — | Gap |
+| saveCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| saveCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| saveEducation | `app/(app)/profile/education-section.tsx` | Migrate | — | — | Gap |
+| saveExperience | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| savePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
+| saveProject | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| savePublication | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |
+| saveReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| setExperienceSkill | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| setLanguageLevel | `app/(app)/profile/skills-section.tsx` | Migrate | profile/languages | profile_languages | TestProfileLanguages |
+| setPhotoOnResumes | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
+| setProjectSkill | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+| setRoleVolunteering | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| setSkillGroup | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkills |
+| setSkillOrder | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills/order | skill_order | TestProfileSkillOrder |
+| sortEntriesByDate | `app/(app)/profile/education-section.tsx`<br>`app/(app)/profile/experience-section.tsx`<br>`app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
+
+## [`src/app/(app)/profile/profiles-actions.ts`](<src/app/(app)/profile/profiles-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| deleteProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
+| guessProfileLevels | `app/(app)/profile/levels-field.tsx` | Retain | — | — | Gap |
+| newProfile | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
+| renameProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
+| sawProfileWorkplace | `app/(app)/profile/workplace-field.tsx` | Migrate | — | — | Gap |
+| setProfileLevels | `app/(app)/profile/levels-field.tsx` | Migrate | — | — | Gap |
+| setProfileWorkplace | `app/(app)/profile/workplace-field.tsx` | Migrate | — | — | Gap |
+
+## [`src/app/(app)/resume/actions.ts`](<src/app/(app)/resume/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| deleteTheme | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| duplicateTheme | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| importTheme | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| saveResumeSections | `app/(app)/profile/profile-editor.tsx`<br>`app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| saveTheme | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| setBaseResumeLanguage | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| setBaseTheme | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| setFitBaseResume | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+| setTailoringCaps | `app/(app)/resume/resume-workspace.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(app)/settings/actions.ts`](<src/app/(app)/settings/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| addConnectorRedirect | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
+| addDocumentLanguage | `app/(app)/settings/documents-section.tsx` | Retain | — | — | Gap |
+| browsePortals | `app/(app)/settings/browse-portals.tsx` | Retain | — | — | Gap |
+| checkUpdates | `app/(app)/settings/about-section.tsx` | Retain | — | — | Gap |
+| deleteEverything | `app/(app)/settings/data-section.tsx` | Retain | — | — | Gap |
+| disconnectApps | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
+| installFromCatalog | `app/(app)/settings/browse-portals.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
+| installPortalConfig | `app/(app)/settings/add-portal.tsx` | Retain | — | — | Gap |
+| keepWithdrawnPortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
+| listAiModels | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| listScoringAiModels | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| makePersonalToken | `app/(app)/settings/personal-tokens.tsx` | Retain | — | — | Gap |
+| previewPortal | `app/(app)/settings/add-portal.tsx` | Retain | — | — | Gap |
+| removeConnectorRedirect | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
+| removePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
+| restoreGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
+| revokeToken | `app/(app)/settings/personal-tokens.tsx` | Retain | — | — | Gap |
+| saveAiProvider | `app/(app)/settings/ai-provider-section.tsx`<br>`app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
+| saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveApiKey | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveExcludedEmployers | `app/(app)/settings/job-search-section.tsx` | Migrate | — | — | Gap |
+| saveGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
+| saveOpenRouterScoringModel | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
+| savePortalField | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
+| savePortalKey | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
+| saveScorer | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
+| saveScoringAiProvider | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveScoringApiKey | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveScoringKey | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
+| setConnector | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
+| setPortalOn | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
+| startZippingPdfs | `app/(app)/settings/data-section.tsx` | Retain | — | — | Gap |
+| testAiConnection | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| testPortal | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
+| testScoringAiConnection | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| testScoringModel | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
+| updatePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
+| updateSettings | `app/(app)/settings/about-section.tsx`<br>`app/(app)/settings/ai-behaviour.tsx`<br>`app/(app)/settings/data-section.tsx`<br>`app/(app)/settings/documents-section.tsx`<br>`app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(app)/settings/notifications-actions.ts`](<src/app/(app)/settings/notifications-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| copyWebhookSecret | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| deleteNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| regenerateNotificationSecret | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| resumeNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| saveNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(app)/startups/actions.ts`](<src/app/(app)/startups/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| lookUpStartupAddresses | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
+| refreshStartupsNow | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
+| removeStartupForGood | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
+| saveStartupNotes | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
+| setStartupStatus | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
+| startScoringStartup | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
+
+## [`src/app/(setup)/welcome/actions.ts`](<src/app/(setup)/welcome/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| connectAi | `app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
+| findLocalAi | `app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
+| saveSetupGuide | `app/(setup)/welcome/setup-frame.tsx` | Retain | — | — | Gap |
+
+## [`src/app/api/desktop/browser-link/route.ts`](<src/app/api/desktop/browser-link/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Desktop client | Retain | — | — | Gap |
+
+## [`src/app/api/desktop/browser-sign-in/route.ts`](<src/app/api/desktop/browser-sign-in/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Desktop client | Retain | — | — | Gap |
+
+## [`src/app/api/desktop/sign-in/route.ts`](<src/app/api/desktop/sign-in/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Desktop client | Retain | — | — | Gap |
+
+## [`src/app/api/downloads/[id]/route.ts`](<src/app/api/downloads/[id]/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web download | Retain | — | — | Gap |
+
+## [`src/app/api/export/route.ts`](<src/app/api/export/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Backup export | Retain | — | — | Gap |
+
+## [`src/app/api/google/callback/route.ts`](<src/app/api/google/callback/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Google authorization | Retain | — | — | Gap |
+
+## [`src/app/api/google/connect/route.ts`](<src/app/api/google/connect/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Google authorization | Retain | — | — | Gap |
+
+## [`src/app/api/health/route.ts`](<src/app/api/health/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Service probe | Retain | — | — | Gap |
+
+## [`src/app/api/import/route.ts`](<src/app/api/import/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Backup restore | Retain | — | — | Gap |
+
+## [`src/app/api/internal/mobile/v1/agent-review/route.ts`](<src/app/api/internal/mobile/v1/agent-review/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | agent-drafts/{id} | agent_review | TestApplicationReadFullStackHTTPS |
+
+## [`src/app/api/internal/mobile/v1/application-read/route.ts`](<src/app/api/internal/mobile/v1/application-read/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | documents/{kind}/pdf | pdf_proof | TestApplicationReadFullStackHTTPS |
+
+## [`src/app/api/internal/mobile/v1/document-ai/route.ts`](<src/app/api/internal/mobile/v1/document-ai/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
+
+## [`src/app/api/internal/mobile/v1/document-change/route.ts`](<src/app/api/internal/mobile/v1/document-change/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
+
+## [`src/app/api/internal/mobile/v1/interview/route.ts`](<src/app/api/internal/mobile/v1/interview/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | calendar/change | schedule_interview | TestInterviewReviewAndConfirmation |
+
+## [`src/app/api/internal/mobile/v1/position-search/route.ts`](<src/app/api/internal/mobile/v1/position-search/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | positions/search | portal_search | TestApplicationReadFullStackHTTPS |
+
+## [`src/app/api/internal/mobile/v1/reply-draft/route.ts`](<src/app/api/internal/mobile/v1/reply-draft/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | gmail/draft | reply_editor | google.db.test.ts |
+
+## [`src/app/api/internal/mobile/v1/reply/route.ts`](<src/app/api/internal/mobile/v1/reply/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | gmail/reply | reply_editor | TestGmailReply |
+
+## [`src/app/api/internal/mobile/v1/unit-regeneration/route.ts`](<src/app/api/internal/mobile/v1/unit-regeneration/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Go signed RPC | Retain | documents/{kind}/regenerations | live_documents_view | TestRegenerationFullStackHTTPSAndStartup |
+
+## [`src/app/api/jobs/[id]/events/route.ts`](<src/app/api/jobs/[id]/events/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web job viewer | Retain | — | — | Gap |
+
+## [`src/app/api/jobs/[id]/route.ts`](<src/app/api/jobs/[id]/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web job viewer | Retain | — | — | Gap |
+
+## [`src/app/api/mcp/route.ts`](<src/app/api/mcp/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| DELETE | MCP client | Retain | — | — | Gap |
+| GET | MCP client | Retain | — | — | Gap |
+| POST | MCP client | Retain | — | — | Gap |
+
+## [`src/app/api/mobile/v1/[...path]/route.ts`](<src/app/api/mobile/v1/[...path]/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| DELETE | Paired app / approval page | Retain | session | live_screen | TestApplicationReadFullStackHTTPS |
+| GET | Paired app / approval page | Retain | applications | live_screen | TestApplicationReadFullStackHTTPS |
+| PATCH | Paired app / approval page | Retain | applications/{id}/status | live_screen | TestApplicationReadFullStackHTTPS |
+| POST | Paired app / approval page | Retain | applications | live_screen | TestApplicationReadFullStackHTTPS |
+
+## [`src/app/api/oauth/metadata/route.ts`](<src/app/api/oauth/metadata/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | OAuth client | Retain | — | — | Gap |
+
+## [`src/app/api/oauth/protected-resource/route.ts`](<src/app/api/oauth/protected-resource/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | OAuth client | Retain | — | — | Gap |
+
+## [`src/app/api/oauth/register/route.ts`](<src/app/api/oauth/register/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | OAuth client | Retain | — | — | Gap |
+
+## [`src/app/api/oauth/token/route.ts`](<src/app/api/oauth/token/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | OAuth client | Retain | — | — | Gap |
+
+## [`src/app/api/pdf/[id]/route.ts`](<src/app/api/pdf/[id]/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web print/export | Retain | documents/{kind}/pdf | pdf_proof | TestApplicationReadFullStackHTTPS |
+
+## [`src/app/api/pdf/route.ts`](<src/app/api/pdf/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web print/export | Retain | — | — | Gap |
+| POST | Web print/export | Retain | — | — | Gap |
+
+## [`src/app/api/profile/import/route.ts`](<src/app/api/profile/import/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| POST | Profile import | Retain | — | — | Gap |
+
+## [`src/app/api/session/route.ts`](<src/app/api/session/route.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| GET | Web session client | Retain | — | — | Gap |
+
+## [`src/app/login/actions.ts`](<src/app/login/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| signIn | `app/login/login-form.tsx` | Retain | — | — | Gap |
+| signInWithForm | `app/login/login-form.tsx` | Retain | — | — | Gap |
+
+## [`src/app/oauth/authorize/actions.ts`](<src/app/oauth/authorize/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| answerConnector | `app/oauth/authorize/consent.tsx` | Retain | — | — | Gap |
+
+## [`src/lib/announcements/actions.ts`](<src/lib/announcements/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| dismissAnnouncement | `app/(app)/announcement-notice.tsx` | Retain | — | — | Gap |
+
+## [`src/lib/application-actions.ts`](<src/lib/application-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| deleteApplication | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
+| setArchived | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
+
+## [`src/lib/auth/actions.ts`](<src/lib/auth/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| signOut | `app/(app)/sidebar.tsx` | Retain | — | — | Gap |
+
+## [`src/lib/fact-actions.ts`](<src/lib/fact-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| createFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
+| removeFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
+| restoreFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
+| saveFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
+
+## [`src/lib/google/actions.ts`](<src/lib/google/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| applySuggestedStatus | `components/email/conversation.tsx` | Retain | — | — | Gap |
+| checkInbox | `app/(app)/inbox/inbox-screen.tsx`<br>`app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
+| confirmInterview | `components/email/conversation.tsx` | Retain | calendar/schedule | schedule_interview | TestInterviewReviewAndConfirmation |
+| disconnectGoogleAccount | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
+| dismissEmail | `app/(app)/inbox/inbox-screen.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
+| linkEmail | `app/(app)/inbox/inbox-screen.tsx`<br>`components/email/conversation.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
+| loadFreeSlots | `components/email/conversation.tsx` | Retain | — | — | Gap |
+| markHandled | `components/email/conversation.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
+| rereadEmail | `components/email/conversation.tsx` | Retain | — | — | Gap |
+| reviewMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
+| saveGoogleClient | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
+| saveGoogleSettings | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
+| saveReplyDraft | `components/email/conversation.tsx` | Retain | gmail/draft | reply_editor | google.db.test.ts |
+| sendMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
+| sendReplyEmail | `components/email/conversation.tsx` | Retain | gmail/reply | reply_editor | TestGmailReply |
+| sendWithGmail | `app/(app)/applications/[id]/send-with-gmail.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
+| startDraftingReply | `components/email/conversation.tsx` | Retain | — | — | Gap |
+
+## [`src/lib/jobs/actions.ts`](<src/lib/jobs/actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| cancel | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
+| retry | `app/(app)/applications/[id]/application-view.tsx`<br>`app/(app)/new/new-application.tsx`<br>`app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
+
+## [`src/lib/status-actions.ts`](<src/lib/status-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| setStatus | `components/change-status.ts` | Migrate | applications/{id}/status | live_screen | TestMobileApplicationJourney |
+| undoStatus | `components/change-status.ts` | Migrate | — | — | Gap |
+
+## [`src/lib/update-actions.ts`](<src/lib/update-actions.ts>)
+
+| Export | Caller | Target | Related Go path | Flutter | Test lead |
+|---|---|---|---|---|---|
+| dismissUpdate | `app/(app)/update-notice.tsx` | Retain | — | — | Gap |

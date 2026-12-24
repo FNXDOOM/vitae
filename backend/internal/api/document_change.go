@@ -1,0 +1,112 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+func (s *Server) documentWritesReady() bool {
+	return s.config.GoDocumentWrites && s.config.NextInternalURL != ""
+}
+
+func isDocumentChangeRequest(request *http.Request) bool {
+	if !strings.HasSuffix(request.URL.Path, "/changes") {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(request.URL.Path, "/"), "/")
+	return len(parts) == 8 && strings.Join(parts[:4], "/") == "api/mobile/v1/applications" && parts[5] == "documents"
+}
+
+type publicDocumentChange struct {
+	DocumentID                  string          `json:"documentId"`
+	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
+	ExpectedDocumentRevision    string          `json:"expectedDocumentRevision"`
+	ExpectedLatestVersionID     json.RawMessage `json:"expectedLatestVersionId"`
+	Change                      json.RawMessage `json:"change"`
+}
+
+func parseDocumentChange(raw json.RawMessage) (documentChange, bool) {
+	var change documentChange
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &change) != nil {
+		return change, false
+	}
+	switch change.Operation {
+	case "edit":
+		return change, len(fields) == 4 && fields["operation"] != nil && fields["unitId"] != nil &&
+			fields["expected"] != nil && fields["text"] != nil && change.Expected != nil && change.Text != nil &&
+			validRegenerationUnitID(change.UnitID) && validUnitString(*change.Text, 10000)
+	case "restore":
+		return change, len(fields) == 2 && fields["operation"] != nil && fields["versionId"] != nil && validID(change.VersionID)
+	}
+	return change, false
+}
+
+func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
+	if !s.documentWritesReady() {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	var input publicDocumentChange
+	if problem := s.decodeJSON(w, r, &input, 64*1024); problem != nil {
+		s.writeAPIError(w, r, *problem)
+		return
+	}
+	app, profile, fields := documentScopeFields(r)
+	kind := documentRequestKind(r, fields)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 || query.Get("profileId") != profile {
+		fields["profileId"] = "Choose one profile."
+	}
+	if !validID(input.DocumentID) {
+		fields["documentId"] = "Choose a document."
+	}
+	var latest *string
+	if json.Unmarshal(input.ExpectedLatestVersionID, &latest) != nil || (latest != nil && !validID(*latest)) {
+		fields["expectedLatestVersionId"] = "Send the newest version ID or null for empty history."
+	}
+	appRevision, err := domain.ParseDocumentRevision(input.ExpectedApplicationRevision)
+	if err != nil || appRevision.Nanosecond()%1000000 != 0 {
+		fields["expectedApplicationRevision"] = "Choose a valid application revision."
+	}
+	docRevision, err := domain.ParseDocumentRevision(input.ExpectedDocumentRevision)
+	if err != nil || docRevision.Nanosecond()%1000000 != 0 {
+		fields["expectedDocumentRevision"] = "Choose a valid document revision."
+	}
+	keys := r.Header.Values("Idempotency-Key")
+	if len(keys) != 1 || !validIdempotencyKey(keys[0]) {
+		fields["idempotencyKey"] = "Choose one valid idempotency key."
+	}
+	change, ok := parseDocumentChange(input.Change)
+	if !ok {
+		fields["change"] = "Send one unit edit or version restore."
+	}
+	if len(fields) != 0 {
+		s.writeValidationError(w, r, fields)
+		return
+	}
+	// Next checks current visibility and the receipt before freshness under
+	// lock. A preflight revision check here would reject valid lost replies.
+	command := documentChangeRequest{
+		ApplicationID: app, ProfileID: profile, Kind: kind, DocumentID: input.DocumentID,
+		ExpectedApplicationRevision: appRevision, ExpectedDocumentRevision: docRevision,
+		ExpectedLatestVersionID: latest, IdempotencyKey: keys[0], Change: change,
+	}
+	if encoded, err := json.Marshal(command); err != nil || len(encoded) > 64*1024 {
+		s.writeAPIError(w, r, apiError{status: 413, code: "payload_too_large", message: "The document change is too large."})
+		return
+	}
+	replayed, err := s.callDocumentChange(r.Context(), r.Header.Get("Authorization"), command)
+	if err != nil {
+		s.writeInternalError(w, r, err, false)
+		return
+	}
+	if replayed {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	s.writeJSON(w, r, http.StatusOK, map[string]bool{"applied": true})
+}

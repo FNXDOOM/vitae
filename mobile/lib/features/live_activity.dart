@@ -1,0 +1,392 @@
+import 'package:flutter/material.dart';
+import '../data/live_api.dart';
+import 'live_offer.dart';
+import 'live_match.dart';
+
+class LiveActivity extends StatefulWidget {
+  const LiveActivity({
+    super.key,
+    required this.api,
+    required this.device,
+    required this.profile,
+    required this.app,
+    required this.canChange,
+  });
+  final LiveApi api;
+  final Device device;
+  final String profile, app;
+  final bool canChange;
+  @override
+  State<LiveActivity> createState() => _LiveActivityState();
+}
+
+class _LiveActivityState extends State<LiveActivity> {
+  ActivityData? data;
+  bool busy = true, editing = false, conflict = false;
+  String? error, key;
+  ActivityEntry? selected;
+  bool editingOffer = false;
+  bool viewingMatch = false;
+  String text = '';
+  String place = '', people = '', minutes = '';
+  int get duration =>
+      minutes.trim().isEmpty ? 0 : int.tryParse(minutes.trim()) ?? -1;
+  bool get validDuration =>
+      minutes.trim().isEmpty || (duration >= 1 && duration <= 1440);
+  bool get canSave {
+    final details = selected?.details;
+    if (busy || conflict || !widget.canChange) return false;
+    if (details == null) {
+      return text.trim().isNotEmpty &&
+          text.trim() != selected?.text &&
+          text.trim().length <= 5000;
+    }
+    return validDuration &&
+        place.length <= 300 &&
+        people.length <= 2000 &&
+        text.trim().length <= 10000 &&
+        (selected?.kind == 'NEXT_ROUND' ||
+            text.trim() != selected?.text ||
+            details.place != place ||
+            details.people != people ||
+            (details.minutes ?? 0) != duration);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final result = await widget.api.activity(
+        widget.device,
+        widget.profile,
+        widget.app,
+      );
+      if (mounted) {
+        setState(() {
+          data = result;
+          busy = false;
+          error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = 'Could not load activity. Close and reopen this view.';
+        });
+      }
+    }
+  }
+
+  void edit(ActivityEntry? entry) {
+    setState(() {
+      editing = true;
+      selected = entry;
+      text = entry?.text ?? '';
+      place = entry?.details?.place ?? '';
+      people = entry?.details?.people ?? '';
+      minutes = entry?.details?.minutes?.toString() ?? '';
+      key = null;
+      error = null;
+      conflict = false;
+    });
+  }
+
+  Future<void> save() async {
+    if (!canSave) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.api.saveActivity(
+        widget.device,
+        widget.profile,
+        widget.app,
+        data!.revision,
+        selected,
+        text.trim(),
+        key ??= draftKey(),
+        selected?.details == null
+            ? null
+            : {'place': place, 'people': people, 'minutes': duration},
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        conflict =
+            e is LiveError && [400, 401, 403, 404, 409].contains(e.status);
+        error = conflict
+            ? 'This edit was rejected. Copy your text and reopen the application.'
+            : 'Save unconfirmed. Retry the same text or reopen to check.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      editing = false;
+      data = null;
+      key = null;
+      text = '';
+      selected = null;
+    });
+    await load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activity = data;
+    if (viewingMatch && activity != null) {
+      return LiveMatch(
+        items: activity.match,
+        roles: activity.skillRoles,
+        moreRoles: (after) async {
+          final next = await widget.api.activity(
+            widget.device,
+            widget.profile,
+            widget.app,
+            roleAfter: after,
+          );
+          if (next.revision != activity.revision) {
+            throw const LiveError('Application changed.');
+          }
+          return next.skillRoles;
+        },
+        addSkill: widget.canChange
+            ? (index, role, evidence, key) => widget.api.addMatchSkill(
+                widget.device,
+                widget.profile,
+                widget.app,
+                activity,
+                index,
+                role,
+                evidence,
+                key,
+              )
+            : null,
+        change: widget.canChange
+            ? (item, key) => widget.api.changeGap(
+                widget.device,
+                widget.profile,
+                widget.app,
+                activity.revision,
+                item,
+                key,
+              )
+            : null,
+        refresh: load,
+        close: (refresh) {
+          setState(() {
+            viewingMatch = false;
+            if (refresh) {
+              error = null;
+              data = null;
+              busy = true;
+            }
+          });
+          if (refresh) load();
+        },
+        loadError: error,
+      );
+    }
+    if (editingOffer && activity != null) {
+      return OfferEditor(
+        data: activity,
+        save: (terms, key) => widget.api.saveOffer(
+          widget.device,
+          widget.profile,
+          widget.app,
+          activity,
+          terms,
+          key,
+        ),
+        close: (refresh) {
+          setState(() {
+            editingOffer = false;
+            if (refresh) {
+              busy = true;
+              data = null;
+            }
+          });
+          if (refresh) load();
+        },
+      );
+    }
+    final round = selected?.details != null;
+    final creatingRound = selected?.kind == 'NEXT_ROUND';
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Close activity',
+          icon: const Icon(Icons.close),
+          onPressed: busy ? null : () => Navigator.pop(context),
+        ),
+        title: Text(
+          editing
+              ? (creatingRound
+                    ? selected!.title
+                    : round
+                    ? 'Interview details'
+                    : 'Private note')
+              : 'Application activity',
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          key: ValueKey(editing),
+          padding: const EdgeInsets.all(20),
+          children: [
+            // Keep field indices stable when progress turns into an error.
+            Column(
+              children: [
+                if (busy) const LinearProgressIndicator(),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+            if (editing) ...[
+              if (round) ...[
+                Text(
+                  creatingRound
+                      ? 'This round will have no date yet. All fields are optional. No calendar event or invitation will be created.'
+                      : 'Changes stay in Vitae. Your calendar event and invitations won’t change.',
+                ),
+                TextFormField(
+                  initialValue: place,
+                  readOnly: key != null,
+                  maxLength: 300,
+                  decoration: const InputDecoration(labelText: 'Place'),
+                  onChanged: (v) => setState(() => place = v),
+                ),
+                TextFormField(
+                  initialValue: people,
+                  readOnly: key != null,
+                  maxLength: 2000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'People, one per line',
+                  ),
+                  onChanged: (v) => setState(() => people = v),
+                ),
+                TextFormField(
+                  initialValue: minutes,
+                  readOnly: key != null,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Duration in minutes',
+                    errorText: validDuration
+                        ? null
+                        : 'Enter 1–1440 or leave blank.',
+                  ),
+                  onChanged: (v) => setState(() => minutes = v),
+                ),
+              ],
+              TextFormField(
+                initialValue: text,
+                readOnly: key != null,
+                autofocus: !round,
+                minLines: 4,
+                maxLines: 12,
+                maxLength: round ? 10000 : 5000,
+                decoration: InputDecoration(
+                  labelText: round ? 'Round notes' : 'Note text',
+                ),
+                onChanged: (value) => setState(() => text = value),
+              ),
+              FilledButton(
+                onPressed: canSave ? save : null,
+                child: Text(
+                  key != null
+                      ? 'Retry save'
+                      : creatingRound
+                      ? 'Create round'
+                      : round
+                      ? 'Save round'
+                      : 'Save note',
+                ),
+              ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () {
+                        setState(() {
+                          editing = false;
+                          error = null;
+                          text = '';
+                          selected = null;
+                        });
+                        if (key != null) {
+                          setState(() {
+                            busy = true;
+                            data = null;
+                          });
+                          load();
+                        }
+                      },
+                child: const Text('Discard and return'),
+              ),
+            ] else if (activity != null) ...[
+              if (activity.offer case final offer?)
+                OfferSummary(
+                  offer: offer,
+                  onEdit: widget.canChange
+                      ? () => setState(() => editingOffer = true)
+                      : null,
+                ),
+              if (activity.match.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.checklist),
+                  onPressed: () => setState(() => viewingMatch = true),
+                  label: Text(coverageLabel(activity.match)),
+                ),
+              const Text('Up to 50 recent entries per section.'),
+              if (widget.canChange)
+                TextButton.icon(
+                  onPressed: () => edit(null),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add private note'),
+                ),
+              if (widget.canChange && activity.nextRound != null)
+                TextButton.icon(
+                  onPressed: () => edit(activity.nextRound),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add the next round'),
+                ),
+              if (activity.entries.isEmpty) const Text('No activity yet.'),
+              for (final entry in activity.entries) ...[
+                const Divider(height: 28),
+                Text(
+                  entry.title,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                if (entry.text.isNotEmpty) SelectableText(entry.text),
+                if (widget.canChange && entry.id != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => edit(entry),
+                      child: Text(
+                        entry.kind == 'ROUND'
+                            ? 'Edit interview details'
+                            : 'Edit note',
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

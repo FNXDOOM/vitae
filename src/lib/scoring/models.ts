@@ -1,0 +1,131 @@
+import "server-only";
+
+import { AiProvider } from "@/generated/prisma/enums";
+import { AiError, createProvider, getAiProvider } from "@/lib/ai";
+import { OpenAICompatibleProvider } from "@/lib/ai/providers/openai-compatible";
+import { isAiConfigured, loadAiConfigFor } from "@/lib/ai/config";
+import { loadSettings } from "@/lib/settings-data";
+import { loadTaskOptions } from "@/lib/ai/task-options";
+import { scorePosting } from "@/lib/ai/tasks";
+import { recordUsage } from "@/lib/usage-data";
+
+import { scorerKey, type ScoringConfig } from "./config";
+import type { FactorAnswers } from "./factors";
+import { askDecisions, scoreWithDecisions } from "./decisions";
+import { scoreWithJev } from "./jev";
+import { postingLines } from "./posting-lines";
+import type { ScoringPosting, ScoringProfile } from "./questions";
+import type { Scorer } from "./scorers";
+import { askJev } from "./typesafe";
+
+// The server side of each scoring model on the list (E25-2): how it scores,
+// why it can't, and its connection test. Its name, key and Usage row are in
+// src/lib/scoring/scorers.ts.
+
+/** Answers the engine's questions about one posting and one profile; `scoredWith` names the version and model that answered. */
+type AnswerPosting = (posting: ScoringPosting, profile: ScoringProfile, signal: AbortSignal) => Promise<{ answers: FactorAnswers; scoredWith: string }>;
+
+export type ScoringModel = {
+  /** Why it can't score right now, in words, or null. */
+  problem: (config: ScoringConfig) => Promise<string | null>;
+  /** Set up once for any number of postings; fails as an AiError when it isn't set up. */
+  load: (config: ScoringConfig, mobile?: boolean) => Promise<AnswerPosting>;
+  /** One short question, for Test connection; fails as an AiError. */
+  test: (config: ScoringConfig, timeoutMs: number) => Promise<{ model: string }>;
+};
+
+const AI_PROVIDER_MISSING = "Choose an AI provider in Settings → AI provider first.";
+
+/** OpenRouter's API; the AI provider's rules for it (servers.ts) ask its model companies not to keep or train on what they're sent. */
+const OPENROUTER_URL = "https://openrouter.ai/api/v1";
+const OPENROUTER_TIMEOUT_MS = 120_000;
+
+/** A provider for scoring with an OpenRouter model, its tokens counted on its own Usage row (E25-4). */
+function openRouterScorer(key: string, model: string, timeoutMs = OPENROUTER_TIMEOUT_MS, mobile = false) {
+  return new OpenAICompatibleProvider("OPENAI", OPENROUTER_URL, key, model, timeoutMs, (entry) =>
+    recordUsage({ ...entry, task: entry.task === "score-posting" ? "score-posting-openrouter" : entry.task, provider: "OPENROUTER" }),
+    "auto", mobile ? 0 : 1,
+  );
+}
+
+/** Fails with the key's problem, or gives the key. */
+function requireKey(config: ScoringConfig, scorer: Scorer): string {
+  const found = scorerKey(config, scorer);
+  if (found.problem !== null) throw AiError.config(found.problem);
+  return found.key;
+}
+
+export const SCORING_MODELS: Record<Scorer, ScoringModel> = {
+  AI: {
+    problem: async () => {
+      // The separate scoring provider (public issue 170) needs no main provider.
+      if (!(await loadSettings()).scoringProvider) return (await isAiConfigured()) ? null : AI_PROVIDER_MISSING;
+      const config = await loadAiConfigFor("scoring");
+      if (config.apiKeyProblem) return config.apiKeyProblem;
+      if (!config.model) return "Choose a model for scoring in Settings → AI provider first.";
+      const needsKey = config.provider === AiProvider.ANTHROPIC || config.provider === AiProvider.MISTRAL;
+      return needsKey && !config.apiKey ? "Enter the scoring provider's API key in Settings → AI provider first." : null;
+    },
+    async load(_config, mobile = false) {
+      // With a provider of its own (E37-6), scoring needs no main one; without, it's the main provider, as everything else uses it.
+      const own = Boolean((await loadSettings()).scoringProvider);
+      if (!own && !(await isAiConfigured())) throw AiError.config(AI_PROVIDER_MISSING);
+      const mode = mobile ? "mobile-regeneration" : "standard";
+      const [provider, options] = await Promise.all([
+        own ? loadAiConfigFor("scoring").then(config => createProvider(config, mode)) : getAiProvider(mode), loadTaskOptions(),
+      ]);
+      return async (posting, profile, signal) => {
+        const { data, promptVersion } = await scorePosting(provider, { posting, lines: postingLines(posting.description), profile }, { ...options, signal });
+        return { answers: data, scoredWith: promptVersion };
+      };
+    },
+    async test(_config, timeoutMs) {
+      const config = await loadAiConfigFor("scoring");
+      const { model } = await createProvider({ ...config, timeoutMs: Math.min(config.timeoutMs, timeoutMs) }).test();
+      return { model };
+    },
+  },
+  JEV: {
+    problem: async (config) => scorerKey(config, "JEV").problem,
+    async load(config, mobile = false) {
+      const key = requireKey(config, "JEV");
+      return (posting, profile, signal) => scoreWithJev(posting, profile, { key, signal, onUsage: recordUsage, ...(mobile && { retryDelaysMs: [] }) });
+    },
+    async test(config, timeoutMs) {
+      const { model } = await askJev(
+        { state: "Vitae is checking that it can reach Jev.", questions: { check: { type: "noul", instructions: "Is this text about checking a connection?" } } },
+        { key: requireKey(config, "JEV"), timeoutMs, retryDelaysMs: [] },
+      );
+      return { model };
+    },
+  },
+  DECISIONS: {
+    problem: async (config) => scorerKey(config, "DECISIONS").problem,
+    async load(config, mobile = false) {
+      const key = requireKey(config, "DECISIONS");
+      return (posting, profile, signal) => scoreWithDecisions(posting, profile, { key, signal, onUsage: recordUsage, ...(mobile && { retryDelaysMs: [] }) });
+    },
+    async test(config, timeoutMs) {
+      const { model } = await askDecisions(
+        { state: "Vitae is checking that it can reach OpenAI Decisions.", questions: { check: { type: "noul", instructions: "Is this text about checking a connection?" } } },
+        { key: requireKey(config, "DECISIONS"), timeoutMs, retryDelaysMs: [] },
+      );
+      return { model };
+    },
+  },
+  OPENROUTER: {
+    problem: async (config) => scorerKey(config, "OPENROUTER").problem,
+    async load(config, mobile = false) {
+      const provider = openRouterScorer(requireKey(config, "OPENROUTER"), config.openrouterModel, OPENROUTER_TIMEOUT_MS, mobile);
+      const options = await loadTaskOptions();
+      return async (posting, profile, signal) => {
+        const { data, promptVersion } = await scorePosting(provider, { posting, lines: postingLines(posting.description), profile }, { ...options, signal });
+        return { answers: data, scoredWith: `${promptVersion} (${config.openrouterModel})` };
+      };
+    },
+    async test(config, timeoutMs) {
+      const { model } = await openRouterScorer(requireKey(config, "OPENROUTER"), config.openrouterModel, timeoutMs).test();
+      return { model };
+    },
+  },
+};

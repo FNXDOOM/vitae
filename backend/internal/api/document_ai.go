@@ -1,0 +1,118 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+func (s *Server) documentAIReady() bool {
+	return s.config.GoDocumentAI && s.config.NextInternalURL != ""
+}
+
+type documentAIInput struct {
+	Operation                   string          `json:"operation"`
+	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
+	Original                    json.RawMessage `json:"original"`
+	Request                     *string         `json:"request"`
+}
+
+type documentAIStatus struct {
+	JobID  string `json:"jobId"`
+	Status string `json:"status"`
+}
+
+func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
+	if !s.documentAIReady() {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	app, profile, fields := documentScopeFields(r)
+	kind := documentRequestKind(r, fields)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 {
+		fields["profileId"] = "Choose one profile."
+	}
+	if kind != "RESUME" && kind != "COVER_LETTER" {
+		fields["kind"] = "Choose a resume or cover letter."
+	}
+	command := map[string]any{"applicationId": app, "profileId": profile, "kind": kind}
+	job := r.PathValue("jobId")
+	if r.Method == http.MethodPost {
+		var input documentAIInput
+		if problem := s.decodeJSON(w, r, &input, 64*1024); problem != nil {
+			s.writeAPIError(w, r, *problem)
+			return
+		}
+		keys := r.Header.Values("Idempotency-Key")
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) {
+			fields["idempotencyKey"] = "Send one valid idempotency key."
+		}
+		revision, err := domain.ParseDocumentRevision(input.ExpectedApplicationRevision)
+		if err != nil || revision.Nanosecond()%1000000 != 0 {
+			fields["expectedApplicationRevision"] = "Choose a valid application revision."
+		}
+		command["expectedApplicationRevision"] = revision
+		command["idempotencyKey"] = r.Header.Get("Idempotency-Key")
+		command["operation"] = input.Operation
+		command["original"] = input.Original
+		switch input.Operation {
+		case "generate":
+			if string(input.Original) != "null" || input.Request != nil {
+				fields["original"] = "Generation requires a missing document."
+			}
+		case "refine":
+			var original map[string]string
+			if json.Unmarshal(input.Original, &original) != nil || len(original) != 2 || !validID(original["id"]) {
+				fields["original"] = "Choose a saved document."
+			}
+			docRev, err := domain.ParseDocumentRevision(original["revision"])
+			if err != nil || docRev.Nanosecond()%1000000 != 0 {
+				fields["original"] = "Choose a valid document revision."
+			}
+			if input.Request == nil || strings.TrimSpace(*input.Request) == "" || !validUnitString(*input.Request, 2000) {
+				fields["request"] = "Describe the change in at most 2000 characters."
+			}
+			command["request"] = input.Request
+		default:
+			fields["operation"] = "Choose generation or refinement."
+		}
+	} else {
+		if !validID(job) {
+			fields["jobId"] = "Choose a job."
+		}
+		command["operation"], command["jobId"] = "status", job
+	}
+	if len(fields) > 0 {
+		s.writeValidationError(w, r, fields)
+		return
+	}
+	reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileAIPath, command)
+	if err != nil {
+		s.writeInternalError(w, r, err, true)
+		return
+	}
+	var out documentAIStatus
+	var shape map[string]json.RawMessage
+	if json.Unmarshal(reply.body, &shape) != nil || len(shape) != 2 || shape["jobId"] == nil || shape["status"] == nil ||
+		json.Unmarshal(reply.body, &out) != nil || !validID(out.JobID) ||
+		(job != "" && (job != out.JobID || reply.replayed || reply.status != 200)) ||
+		(job == "" && !((reply.status == 202 && !reply.replayed) || (reply.status == 200 && reply.replayed))) {
+		s.writeInternalError(w, r, errRegenerationUnavailable, true)
+		return
+	}
+	switch out.Status {
+	case "QUEUED", "RUNNING", "DONE", "FAILED", "UNKNOWN":
+	default:
+		s.writeInternalError(w, r, errRegenerationUnavailable, true)
+		return
+	}
+	if reply.replayed {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	s.writeJSON(w, r, reply.status, out)
+}
