@@ -48,6 +48,7 @@ Widget app(
   bool writable = true,
   bool manage = false,
   bool skills = false,
+  bool order = false,
 }) => MaterialApp(
   home: ProfileExperienceScreen(
     api: api,
@@ -56,6 +57,8 @@ Widget app(
     writable: writable,
     canManage: manage,
     canLinkSkills: skills,
+    readOrder: order,
+    canOrder: order && writable,
   ),
 );
 
@@ -87,6 +90,82 @@ Future<void> choose(WidgetTester tester, String menu, String option) async {
 }
 
 void main() {
+  testWidgets(
+    'ordering roles includes volunteers and protects unsaved edits without management',
+    (tester) async {
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.url.path.endsWith('/experience')) {
+            return reply(
+              experiencePage([
+                experienceRow('a'),
+                experienceRow('b', role: 'Mentor', volunteering: true),
+              ]),
+            );
+          }
+          expect(r.url.path, '/api/mobile/v1/profile/entry-order');
+          expect(r.url.queryParameters, {
+            'profileId': 'p1',
+            'section': 'experience',
+          });
+          if (r.method == 'POST') {
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }
+          return reply({
+            'profileId': 'p1',
+            'section': 'experience',
+            'revision': 'c' * 64,
+            'order': writes.isEmpty ? 'date' : 'manual',
+            'items': [
+              for (final id in writes.isEmpty ? ['b', 'a'] : ['a', 'b'])
+                {'id': id, 'revision': firstRevision},
+            ],
+          });
+        }),
+      );
+      await tester.pumpWidget(app(api, order: true));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Manage role'), findsNothing);
+      expect(find.byKey(const ValueKey('experience-card-b')), findsOneWidget);
+      await tester.tap(find.text('Change order'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mentor · Studio · 2021 · Volunteer'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('entry-order-move-down-b')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save order'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retry change'));
+      await tester.pumpAndSettle();
+      expect(writes, hasLength(2));
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      expect(writes.last.body, writes.first.body);
+      expect(jsonDecode(writes.first.body), {
+        'order': 'manual',
+        'ids': ['a', 'b'],
+        'revision': 'c' * 64,
+      });
+      expect(find.text('Manual order'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('experience-a-role')),
+        'Unfinished',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Change order'))
+            .onPressed,
+        isNull,
+      );
+      expect(find.text('Save edits before managing roles.'), findsOneWidget);
+    },
+  );
   testWidgets(
     'only a writable, enabled editor with no pending edits can manage roles',
     (tester) async {

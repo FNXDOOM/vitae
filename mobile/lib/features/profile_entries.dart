@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import 'entry_order_dialog.dart';
 import 'experience_skills.dart';
 import 'profile_entry_form.dart';
 import 'reference_form.dart';
@@ -17,12 +18,14 @@ class ProfileEntriesScreen extends StatefulWidget {
     required this.section,
     required this.writable,
     this.canLinkSkills = false,
+    this.readOrder = false,
+    this.canOrder = false,
   });
   final LiveApi api;
   final Device device;
   final String profile;
   final EntrySection section;
-  final bool writable, canLinkSkills;
+  final bool writable, canLinkSkills, readOrder, canOrder;
 
   @override
   State<ProfileEntriesScreen> createState() => _ProfileEntriesState();
@@ -30,6 +33,7 @@ class ProfileEntriesScreen extends StatefulWidget {
 
 class _ProfileEntriesState extends State<ProfileEntriesScreen> {
   ProfileEntries? data;
+  EntryOrder? order;
   _EntryRequest? pending, removed;
   Json? unsaved;
   String? error;
@@ -37,6 +41,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
 
   bool get ready => !busy && data != null && error == null;
   bool get project => widget.section == EntrySection.projects;
+  bool get dated => project || widget.section == EntrySection.education;
   bool get canLink => project && widget.writable && widget.canLinkSkills;
   String get label => widget.section.label;
 
@@ -64,6 +69,17 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
         section: widget.section,
       );
       if (!mounted) return;
+      final savedOrder = widget.readOrder && dated
+          ? await widget.api.applyEntryOrder<Json>(
+              widget.device,
+              widget.profile,
+              widget.section.name,
+              page.items,
+              id: (row) => row['id'] as String,
+              revision: (row) => row['revision'] as String,
+            )
+          : null;
+      if (!mounted) return;
       Json? first;
       if (created != null) {
         final index = page.items.indexWhere((row) => row['id'] == created);
@@ -71,7 +87,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
           throw const FormatException('Created entry unavailable.');
         }
         first = page.items[index];
-        if (project || widget.section == EntrySection.education) {
+        if (dated && savedOrder == null) {
           page.items.removeAt(index);
           page.items.insert(0, first);
         }
@@ -87,6 +103,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
         }
         if (removed != null && present(removed!)) removed = null;
         data = page;
+        order = savedOrder;
         pending = null;
         busy = false;
       });
@@ -132,6 +149,30 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
     }
   }
 
+  Future<void> _orderEntries() async {
+    final current = order;
+    if (!ready || current == null || !widget.canOrder || !widget.writable) {
+      return;
+    }
+    final ids = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => EntryOrderDialog(
+        manual: current.manual,
+        labels: {
+          for (final row in data!.items)
+            row['id'] as String: [
+              _title(row),
+              if (!project && row['school'] != '') row['school'],
+              if (row['startYear'] != null) row['startYear'],
+            ].join(' · '),
+        },
+      ),
+    );
+    if (mounted && ready && ids != null && identical(current, order)) {
+      await _send(current.change(ids));
+    }
+  }
+
   Future<void> _send(Json body, {String? key}) async {
     if (!widget.writable ||
         busy ||
@@ -139,6 +180,8 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       return;
     }
     final action = body['action'];
+    final ordering = body.containsKey('order');
+    if (ordering && (order == null || !widget.canOrder)) return;
     if ((action == 'LINK' || action == 'ATTACH') && !canLink) return;
     final request = (body: body, key: key ?? draftKey());
     setState(() {
@@ -147,13 +190,23 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
     });
     String? id;
     try {
-      id = await widget.api.changeProfileEntry(
-        widget.device,
-        widget.profile,
-        body,
-        request.key,
-        section: widget.section,
-      );
+      if (ordering) {
+        await widget.api.changeEntryOrder(
+          widget.device,
+          widget.profile,
+          widget.section.name,
+          body,
+          request.key,
+        );
+      } else {
+        id = await widget.api.changeProfileEntry(
+          widget.device,
+          widget.profile,
+          body,
+          request.key,
+          section: widget.section,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -313,6 +366,27 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
               if (busy) const LinearProgressIndicator(),
+              if (order case final current?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: EntryOrderControls(
+                    manual: current.manual,
+                    canChange:
+                        widget.writable &&
+                        widget.canOrder &&
+                        (items!.isNotEmpty || current.manual),
+                    onChange: ready ? _orderEntries : null,
+                  ),
+                )
+              else if (dated &&
+                  widget.readOrder &&
+                  items != null &&
+                  items.length > 1000)
+                const ListTile(
+                  title: Text(
+                    'Use the web editor to order more than 1,000 entries.',
+                  ),
+                ),
               if (error != null)
                 ListTile(
                   title: Text(error!),

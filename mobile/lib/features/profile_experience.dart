@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import 'entry_order_dialog.dart';
 import 'experience_skills.dart';
 
 typedef _RoleRequest = ({Json body, String key});
@@ -13,6 +14,8 @@ class ProfileExperienceScreen extends StatefulWidget {
     required this.profile,
     required this.writable,
     this.canManage = false,
+    this.readOrder = false,
+    this.canOrder = false,
     this.canLinkSkills = false,
   });
 
@@ -20,7 +23,7 @@ class ProfileExperienceScreen extends StatefulWidget {
   final Device device;
   final String profile;
   final bool writable;
-  final bool canManage, canLinkSkills;
+  final bool canManage, canLinkSkills, readOrder, canOrder;
 
   @override
   State<ProfileExperienceScreen> createState() => _ProfileExperienceState();
@@ -109,18 +112,15 @@ class _ExperienceDraft {
 
 class _ProfileExperienceState extends State<ProfileExperienceScreen> {
   List<_ExperienceDraft>? drafts;
+  EntryOrder? order;
   String? error;
   bool busy = false;
   bool stale = false;
   _RoleRequest? pending, removed;
   bool get manage => widget.writable && widget.canManage;
-  bool get ready =>
-      manage &&
-      drafts != null &&
-      !busy &&
-      !stale &&
-      !hasLocalWork &&
-      pending == null;
+  bool get ready => manage && clean;
+  bool get clean =>
+      drafts != null && !busy && !stale && !hasLocalWork && pending == null;
 
   List<_ExperienceDraft> get entries => drafts ?? const <_ExperienceDraft>[];
 
@@ -157,7 +157,8 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     }
   }
 
-  Future<List<ProfileExperience>> _fetchAll() async {
+  Future<({List<ProfileExperience> items, EntryOrder? order})>
+  _fetchAll() async {
     final result = <ProfileExperience>[];
     final ids = <String>{};
     final cursors = <String>{};
@@ -175,12 +176,23 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
         result.add(item);
       }
       final next = page.next;
-      if (next == null) return result;
+      if (next == null) break;
       if (!cursors.add(next)) {
         throw const FormatException('Experience pagination repeated a cursor.');
       }
       after = next;
     }
+    final savedOrder = widget.readOrder
+        ? await widget.api.applyEntryOrder<ProfileExperience>(
+            widget.device,
+            widget.profile,
+            'experience',
+            result,
+            id: (row) => row.id,
+            revision: (row) => row.revision,
+          )
+        : null;
+    return (items: result, order: savedOrder);
   }
 
   Future<void> load({String? showFirst}) async {
@@ -190,14 +202,21 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
       error = null;
     });
     try {
-      final items = await _fetchAll();
+      final page = await _fetchAll();
+      final items = page.items;
       if (!mounted) return;
       if (showFirst != null) {
         final index = items.indexWhere((item) => item.id == showFirst);
         if (index < 0) {
           throw const FormatException('Created role is unavailable.');
         }
-        items.insert(0, items.removeAt(index));
+        if (page.order == null) {
+          items.insert(0, items.removeAt(index));
+        } else if (index > 0) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('New role added at position ${index + 1}.')),
+          );
+        }
       }
       final nextDrafts = _newDrafts(items);
       setState(() {
@@ -214,6 +233,7 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
         if (removed != null && present(removed!)) removed = null;
         _disposeDrafts(entries);
         drafts = nextDrafts;
+        order = page.order;
         stale = false;
         pending = null;
         error = null;
@@ -256,8 +276,37 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     await load();
   }
 
+  Future<void> _orderEntries() async {
+    final current = order;
+    if (!clean || current == null || !widget.canOrder || !widget.writable) {
+      return;
+    }
+    final ids = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => EntryOrderDialog(
+        manual: current.manual,
+        labels: {
+          for (final draft in entries)
+            draft.entry.id: [
+              draft.entry.role.isEmpty ? 'Untitled role' : draft.entry.role,
+              if (draft.entry.company.isNotEmpty) draft.entry.company,
+              if (draft.entry.startYear != null) draft.entry.startYear,
+              if (draft.entry.volunteering) 'Volunteer',
+            ].join(' · '),
+        },
+      ),
+    );
+    if (mounted && clean && ids != null && identical(current, order)) {
+      await _sendRole((body: current.change(ids), key: draftKey()));
+    }
+  }
+
   Future<void> _sendRole(_RoleRequest request) async {
-    if (!manage ||
+    final ordering = request.body.containsKey('order');
+    final permitted = ordering
+        ? widget.writable && widget.canOrder && order != null
+        : manage;
+    if (!permitted ||
         busy ||
         hasLocalWork ||
         (pending != null && pending != request)) {
@@ -273,12 +322,22 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     });
     String? created;
     try {
-      created = await widget.api.manageExperience(
-        widget.device,
-        widget.profile,
-        request.body,
-        request.key,
-      );
+      if (ordering) {
+        await widget.api.changeEntryOrder(
+          widget.device,
+          widget.profile,
+          'experience',
+          request.body,
+          request.key,
+        );
+      } else {
+        created = await widget.api.manageExperience(
+          widget.device,
+          widget.profile,
+          request.body,
+          request.key,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -459,7 +518,8 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
 
   Future<void> _refreshAfterSave(String savedId) async {
     try {
-      final freshItems = await _fetchAll();
+      final page = await _fetchAll();
+      final freshItems = page.items;
       if (!freshItems.any((item) => item.id == savedId)) {
         throw const FormatException('Saved experience entry was not returned.');
       }
@@ -492,6 +552,7 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
       setState(() {
         _disposeReplaced(oldDrafts, nextDrafts);
         drafts = nextDrafts;
+        order = page.order;
         busy = false;
         stale = conflict;
         error = conflict
@@ -789,9 +850,22 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
                       key: ValueKey(entries.firstOrNull?.entry.id),
                       padding: const EdgeInsets.all(16),
                       children: [
+                        if (order case final current?)
+                          EntryOrderControls(
+                            manual: current.manual,
+                            canChange:
+                                widget.writable &&
+                                widget.canOrder &&
+                                (entries.isNotEmpty || current.manual),
+                            onChange: clean ? _orderEntries : null,
+                          )
+                        else if (widget.readOrder && entries.length > 1000)
+                          const Text(
+                            'Use the web editor to order more than 1,000 entries.',
+                          ),
                         if (widget.writable && entries.isNotEmpty)
                           Text(
-                            manage && hasLocalWork
+                            (manage || widget.canOrder) && hasLocalWork
                                 ? 'Save edits before managing roles.'
                                 : 'Save each entry separately.',
                           ),

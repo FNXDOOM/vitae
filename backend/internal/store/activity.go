@@ -181,6 +181,16 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		// insert would otherwise escape the whole-list revision check.
 		var lock string
 		switch namespace {
+		case "entryOrder":
+			edit, ok := c.(domain.EntryOrderEdit)
+			if !ok {
+				return ErrValidation
+			}
+			section, err := orderedSection(edit.Section)
+			if err != nil {
+				return err
+			}
+			lock = `LOCK TABLE ` + section.table + ` IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "skills":
 			lock = `LOCK TABLE "Skill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "basics", "photo":
@@ -213,7 +223,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		if err := s.requireProfileWriter(ctx, tx, token, profile, now); err != nil {
+		if err := s.requireProfileAccess(ctx, tx, token, profile, now, namespace == "entryOrder"); err != nil {
 			return err
 		}
 		var a domain.Application
@@ -225,7 +235,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			namespace == "certifications" || namespace == "certificationsRestore" ||
 			namespace == "publications" || namespace == "publicationsRestore" ||
 			namespace == "customSections" || namespace == "customSectionsRestore" ||
-			namespace == "references" || namespace == "referencesRestore"
+			namespace == "references" || namespace == "referencesRestore" || namespace == "entryOrder"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

@@ -50,6 +50,7 @@ Future<void> open(
   EntrySection? section,
   bool writable = true,
   bool link = false,
+  bool order = false,
 }) async {
   await tester.binding.setSurfaceSize(const Size(360, 780));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -64,6 +65,8 @@ Future<void> open(
             (project ? EntrySection.projects : EntrySection.education),
         writable: writable,
         canLinkSkills: link,
+        readOrder: order,
+        canOrder: order && writable,
       ),
     ),
   );
@@ -96,6 +99,209 @@ Json resumeEntry(EntrySection section, String id) => {
 };
 
 void main() {
+  test(
+    'invalid order responses never partially rearrange the paged entries',
+    () async {
+      final rows = [entry(true, id: 'a'), entry(true, id: 'b')];
+      final clock = {'id': 'b', 'revision': rows.first['revision']};
+      final data = {
+        'profileId': 'p1',
+        'section': 'projects',
+        'revision': 'a' * 64,
+        'order': 'manual',
+        'items': [
+          clock,
+          {...clock, 'id': 'a'},
+        ],
+      };
+      final device = Device(Uri.parse(server), 'token');
+      for (final invalid in <Json>[
+        {
+          'items': [clock, clock],
+        },
+        {
+          'items': [clock],
+        },
+        {
+          'items': [
+            clock,
+            {...clock, 'id': 'foreign'},
+          ],
+        },
+        {'order': 'other'},
+        {'profileId': 'p2'},
+        {'section': 'experience'},
+        {'revision': 'invalid'},
+      ]) {
+        final api = LiveApi(
+          server,
+          client: MockClient((_) async => reply({...data, ...invalid})),
+        );
+        await expectLater(
+          api.applyEntryOrder<Json>(
+            device,
+            'p1',
+            'projects',
+            rows,
+            id: (row) => row['id'],
+            revision: (row) => row['revision'],
+          ),
+          throwsA(anyOf(isA<FormatException>(), isA<LiveError>())),
+        );
+        expect(rows.map((row) => row['id']), ['a', 'b']);
+      }
+    },
+  );
+  for (final project in [true, false]) {
+    final section = project ? 'projects' : 'education';
+    testWidgets(
+      '$section orders across pages and retries a lost response once',
+      (tester) async {
+        final requests = <http.Request>[];
+        final first = entry(project, id: 'a');
+        final second = entry(project, id: 'b');
+        await open(
+          tester,
+          (r) async {
+            if (r.url.path.endsWith('/$section')) {
+              return r.url.queryParameters['after'] == 'a'
+                  ? page([second])
+                  : page([first], next: 'a');
+            }
+            expect(r.url.path, '/api/mobile/v1/profile/entry-order');
+            expect(r.url.queryParameters, {
+              'profileId': 'p1',
+              'section': section,
+            });
+            if (r.method == 'POST') {
+              requests.add(r);
+              return http.Response('', requests.length == 1 ? 502 : 204);
+            }
+            final manual = requests.length == 2;
+            return reply({
+              'profileId': 'p1',
+              'section': section,
+              'order': manual ? 'manual' : 'date',
+              'revision': (manual ? 'b' : 'a') * 64,
+              'items': [
+                for (final id in manual ? ['a', 'b'] : ['b', 'a'])
+                  {'id': id, 'revision': first['revision']},
+              ],
+            });
+          },
+          project: project,
+          order: true,
+        );
+        double top(String id) => tester.getTopLeft(find.byKey(ValueKey(id))).dy;
+        expect(top('b'), lessThan(top('a')));
+        await tap(tester, find.text('Change order'));
+        await tap(
+          tester,
+          find.byKey(const ValueKey('entry-order-move-down-b')),
+        );
+        await tap(tester, find.text('Save order'));
+        await tap(tester, find.text('Retry change'));
+        expect(requests, hasLength(2));
+        expect(requests.first.body, requests.last.body);
+        expect(requests.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          requests.first.headers['Idempotency-Key'],
+          requests.last.headers['Idempotency-Key'],
+        );
+        expect(jsonDecode(requests.last.body), {
+          'order': 'manual',
+          'revision': 'a' * 64,
+          'ids': ['a', 'b'],
+        });
+        expect(top('a'), lessThan(top('b')));
+        await tap(tester, find.text('Change order'));
+        await tap(tester, find.text('Sort by date'));
+        expect(jsonDecode(requests.last.body), {
+          'order': 'date',
+          'revision': 'b' * 64,
+        });
+        expect(top('b'), lessThan(top('a')));
+      },
+    );
+  }
+  testWidgets(
+    'read-only order fails closed on changed revisions until reload',
+    (tester) async {
+      var reads = 0;
+      final item = entry(true);
+      await open(
+        tester,
+        (r) async {
+          expect(r.method, 'GET');
+          if (!r.url.path.endsWith('entry-order')) return page([item]);
+          reads++;
+          return reply({
+            'profileId': 'p1',
+            'section': 'projects',
+            'revision': 'a' * 64,
+            'order': 'manual',
+            'items': [
+              {
+                'id': 'one',
+                'revision': reads == 1
+                    ? '2026-12-20T12:00:00Z'
+                    : item['revision'],
+              },
+            ],
+          });
+        },
+        order: true,
+        writable: false,
+      );
+      expect(find.text('Edition'), findsNothing);
+      await tap(tester, find.text('Reload entries'));
+      expect(find.text('Edition'), findsOneWidget);
+      expect(find.text('Manual order'), findsOneWidget);
+      expect(find.text('Change order'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an ordering conflict requires a fresh list before another write',
+    (tester) async {
+      final item = entry(true);
+      var writes = 0;
+      await open(tester, (r) async {
+        if (!r.url.path.endsWith('entry-order')) return page([item]);
+        if (r.method == 'POST') {
+          writes++;
+          return http.Response('', 409);
+        }
+        return reply({
+          'profileId': 'p1',
+          'section': 'projects',
+          'revision': 'a' * 64,
+          'order': 'date',
+          'items': [
+            {'id': 'one', 'revision': item['revision']},
+          ],
+        });
+      }, order: true);
+      await tap(tester, find.text('Change order'));
+      await tap(tester, find.text('Save order'));
+      expect(find.text('Retry change'), findsNothing);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Change order'))
+            .onPressed,
+        isNull,
+      );
+      await tap(tester, find.text('Reload entries'));
+      expect(writes, 1);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Change order'))
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
   const reference = <String, dynamic>{
     'id': 'ref-1',
     'revision': '2026-12-19T12:00:00Z',

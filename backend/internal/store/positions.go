@@ -50,6 +50,10 @@ func (s *Store) Positions(ctx context.Context, profile, after string, saved bool
 }
 
 func (s *Store) requireProfileWriter(ctx context.Context, tx *sql.Tx, token, profile string, now time.Time) error {
+	return s.requireProfileAccess(ctx, tx, token, profile, now, false)
+}
+
+func (s *Store) requireProfileAccess(ctx context.Context, tx *sql.Tx, token, profile string, now time.Time, updateProfile bool) error {
 	query := `SELECT t."expiresAt" FROM "PersonalToken" t WHERE t.id=? AND t."readOnly"=false`
 	if s.dialect == DialectPostgres {
 		query += ` FOR SHARE`
@@ -68,7 +72,13 @@ func (s *Store) requireProfileWriter(ctx context.Context, tx *sql.Tx, token, pro
 	var id string
 	profileQuery := `SELECT id FROM "Profile" WHERE id=?`
 	if s.dialect == DialectPostgres {
-		profileQuery += ` FOR SHARE`
+		// Settings writers must not both take shared locks and then
+		// deadlock upgrading them when ordering different sections.
+		if updateProfile {
+			profileQuery += ` FOR UPDATE`
+		} else {
+			profileQuery += ` FOR SHARE`
+		}
 	}
 	if err := tx.QueryRowContext(ctx, s.rebind(profileQuery), profile).Scan(&id); err != nil {
 		return notFoundOrWrap("profile", err)

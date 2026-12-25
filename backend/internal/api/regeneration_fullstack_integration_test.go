@@ -160,6 +160,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_PROFILE_REFERENCES",
+			"DOSSIER_GO_PROFILE_ENTRY_ORDER",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -393,6 +394,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		testResumeEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testCustomSectionsHTTPS(t, client, publicProxy.URL, requests, scope)
 		testReferencesHTTPS(t, client, publicProxy.URL, requests, scope)
+		testEntryOrderHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1127,6 +1129,46 @@ func testCustomSectionsHTTPS(t *testing.T, client *http.Client, origin string, r
 	restored := read(2)
 	if !reflect.DeepEqual(section.CustomHeading, restored.CustomHeading) || !reflect.DeepEqual(section.Items, restored.Items) {
 		t.Fatal("incomplete custom section Undo")
+	}
+}
+
+func testEntryOrderHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	for _, section := range []string{"experience", "projects", "education"} {
+		path := "/api/mobile/v1/profile/entry-order" + scope + "&section=" + section
+		read := func() domain.EntryOrder {
+			t.Helper()
+			r := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+			fullstackCheckHeaders(t, r)
+			var state domain.EntryOrder
+			if r.status != 200 || json.Unmarshal(r.body, &state) != nil || state.ProfileID != requests.ready.ProfileID || string(state.Section) != section || len(state.Items) == 0 || !draftRevision.MatchString(state.Revision) {
+				t.Fatalf("%s order: HTTP %d", section, r.status)
+			}
+			return state
+		}
+		before := read()
+		ids := make([]string, len(before.Items))
+		for i, row := range before.Items {
+			ids[len(ids)-i-1] = row.ID
+		}
+		key := "https-order-" + section
+		manual := map[string]any{"order": "manual", "revision": before.Revision, "ids": ids}
+		replayFullstackWrite(t, client, origin, requests, path, manual, key)
+		saved := read()
+		if saved.Order != "manual" || len(saved.Items) != len(ids) || saved.Revision == before.Revision {
+			t.Fatal("manual order not saved")
+		}
+		for i, item := range saved.Items {
+			if item.ID != ids[i] {
+				t.Fatal("wrong manual order")
+			}
+		}
+		replayFullstackWrite(t, client, origin, requests, path, map[string]string{"order": "date", "revision": saved.Revision}, key+"-date")
+		r := fullstackRequest(t, client, origin, requests, "POST", path, manual, key)
+		dated := read()
+		if r.status != 204 || r.header.Get("Idempotency-Replayed") != "true" || dated.Order != "date" || dated.Revision == saved.Revision {
+			t.Fatal("delayed retry changed order")
+		}
 	}
 }
 

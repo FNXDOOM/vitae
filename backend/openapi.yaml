@@ -613,6 +613,83 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/entry-order:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      - name: section
+        in: query
+        required: true
+        schema: { type: string, enum: [experience, projects, education] }
+    get:
+      operationId: getProfileEntryOrder
+      summary: Get the complete saved order and row revisions for one enabled section
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Match every ID and timestamp to the paged entries before using this order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, section, order, revision, items]
+                properties:
+                  profileId: { type: string }
+                  section: { type: string, enum: [experience, projects, education] }
+                  order: { type: string, enum: [manual, date] }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  items:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, revision]
+                      properties:
+                        id: { type: string }
+                        revision: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invalid settings or more than 1000 entries. }
+    post:
+      operationId: changeProfileEntryOrder
+      summary: Save a complete manual order or switch to newest start date first
+      description: Manual mode updates every rank and timestamp. Date mode preserves ranks for ties. Reload the section after success.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [order, revision, ids]
+                  properties:
+                    order: { type: string, enum: [manual] }
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    ids:
+                      type: array
+                      uniqueItems: true
+                      maxItems: 1000
+                      items: { type: string, minLength: 1, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [order, revision]
+                  properties:
+                    order: { type: string, enum: [date] }
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale revision, invalid membership or conflicting key." }
+        '413': { description: Request exceeds 128 KiB. }
   /api/mobile/v1/profile/references:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }

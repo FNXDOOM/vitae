@@ -1301,6 +1301,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           device: device,
           profile: profile,
           writable: _capabilities['profile.experience.change'] == true,
+          readOrder: _capabilities['profile.entryOrder.read'] == true,
+          canOrder: _capabilities['profile.entryOrder.change'] == true,
           canManage: _capabilities['profile.experience.manage'] == true,
           canLinkSkills:
               _capabilities['profile.experience.linkSkills'] == true &&
@@ -1314,6 +1316,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             profile: profile,
             section: section,
             writable: _capabilities['profile.${section.name}.change'] == true,
+            readOrder: _capabilities['profile.entryOrder.read'] == true,
+            canOrder: _capabilities['profile.entryOrder.change'] == true,
             canLinkSkills:
                 section == EntrySection.projects &&
                 _capabilities['profile.projects.linkSkills'] == true &&

@@ -272,18 +272,27 @@ func (s *Store) reorderResumeEntries(ctx context.Context, tx *sql.Tx, list resum
 		}
 		byID[entry.id] = entry.revision.Time
 	}
-	revisions := make([]time.Time, len(entries))
-	for i, id := range c.IDs {
+	return s.saveEntryRanks(ctx, tx, list.table, w.Profile, c.IDs, byID, w.Now)
+}
+
+// Check the complete permutation before touching ranks. Table names come
+// only from store-defined section descriptors.
+func (s *Store) saveEntryRanks(ctx context.Context, tx *sql.Tx, table, profile string, ids []string, byID map[string]time.Time, now time.Time) error {
+	if len(ids) != len(byID) {
+		return ErrConflict
+	}
+	revisions := make([]time.Time, len(ids))
+	for i, id := range ids {
 		previous, ok := byID[id]
 		if !ok {
 			return ErrConflict
 		}
-		revisions[i] = nextEntryRevision(w.Now, previous)
+		revisions[i] = nextEntryRevision(now, previous)
 		delete(byID, id)
 	}
-	update := s.rebind(`UPDATE ` + list.table + ` SET sort=?,"updatedAt"=?` + entryScope)
-	for i, id := range c.IDs {
-		if _, err := tx.ExecContext(ctx, update, i, timestampArg(s.dialect, revisions[i]), w.Profile, id); err != nil {
+	update := s.rebind(`UPDATE ` + table + ` SET sort=?,"updatedAt"=?` + entryScope)
+	for i, id := range ids {
+		if err := checkProfileInsert(tx.ExecContext(ctx, update, i, timestampArg(s.dialect, revisions[i]), profile, id)); err != nil {
 			return err
 		}
 	}
