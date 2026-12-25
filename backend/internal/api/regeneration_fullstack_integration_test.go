@@ -155,7 +155,8 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			return "true"
 		case "DOSSIER_GO_APPLICATION_DETAILS", "DOSSIER_GO_INBOX_MANAGE", "DOSSIER_GO_MATCH_SKILLS", "DOSSIER_GO_POSITION_SEARCH", "DOSSIER_GO_POSITION_SCORE", "DOSSIER_GO_GMAIL_DELIVERY", "DOSSIER_GO_AGENT_DOCUMENTS", "DOSSIER_GO_AGENT_PREPARE", "DOSSIER_GO_PROFILE_SKILLS":
 			return "true"
-		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
+		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE",
+			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
 			}
@@ -322,6 +323,27 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			}
 		}
 		const offerStamp = "2026-01-01T00:00:00.000Z"
+		var withNote domain.Activity
+		if json.Unmarshal(get("/activity"+scope, 200).body, &withNote) != nil || len(withNote.Notes) == 0 || withNote.Notes[0].Text != "Fixture note" {
+			t.Fatal("missing note after save")
+		}
+		note := withNote.Notes[0]
+		for _, kind := range []string{"DELETE_NOTE", "RESTORE_NOTE"} {
+			body := map[string]any{"kind": kind, "revision": withNote.Revision, "id": note.ID, "itemRevision": note.Revision, "created": note.Created, "text": note.Text}
+			replayFullstackWrite(t, client, publicProxy.URL, requests, base+"/activity"+scope, body, "https-note-delete-undo")
+			var result domain.Activity
+			if json.Unmarshal(get("/activity"+scope, 200).body, &result) != nil {
+				t.Fatal("invalid note response")
+			}
+			if kind == "DELETE_NOTE" {
+				if len(result.Notes) != len(withNote.Notes)-1 {
+					t.Fatal("missing HTTPS deletion")
+				}
+			} else if len(result.Notes) != len(withNote.Notes) || result.Notes[0].ID == note.ID || result.Notes[0].Text != note.Text ||
+				!result.Notes[0].Created.Equal(note.Created) || !result.Notes[0].Revision.Equal(note.Revision) {
+				t.Fatal("invalid HTTPS note restoration")
+			}
+		}
 		database.Exec(`INSERT INTO "Application" (id,"profileId","match","updatedAt") VALUES ('skill-app',?,`+database.JSONPlaceholder()+`,?)`, fixture.ProfileID, `{"items":[{"requirement":"Design","result":"gap","skill":null,"note":null,"experienceIds":[],"addable":"Sketch"}]}`, offerStamp)
 		database.Exec(`INSERT INTO "Experience" (id,"profileId",role,company,bullets,sort,"updatedAt") VALUES ('skill-role',?,'Illustrator','Print studio','',-100,?)`, fixture.ProfileID, offerStamp)
 		skillPath := "/api/mobile/v1/applications/skill-app/activity" + scope
@@ -339,6 +361,28 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		if requests.mustCount(`SELECT COUNT(*) FROM "Experience" e JOIN "ExperienceSkill" l ON l."experienceId"=e.id JOIN "Skill" s ON s.id=l."skillId" WHERE e.id='skill-role' AND e.bullets='Created editorial layouts' AND s.name='Sketch' AND s."profileId"=e."profileId"`) != 1 {
 			t.Fatal("incorrect skill linkage")
+		}
+		experienceURL := "/api/mobile/v1/profile/experience" + scope
+		readRole := func() domain.ExperienceEdit {
+			t.Helper()
+			response := fullstackRequest(t, client, publicProxy.URL, requests, "GET", experienceURL, nil, "")
+			var page domain.ExperiencePage
+			if response.status != 200 || json.Unmarshal(response.body, &page) != nil || page.ProfileID != fixture.ProfileID {
+				t.Fatalf("experience read: %d", response.status)
+			}
+			for _, item := range page.Items {
+				if item.ID == "skill-role" {
+					return item.ExperienceEdit
+				}
+			}
+			t.Fatal("missing role")
+			return domain.ExperienceEdit{}
+		}
+		role := readRole()
+		role.Bullets += "\nReviewed proofs"
+		replayFullstackWrite(t, client, publicProxy.URL, requests, experienceURL, role, "https-experience-save")
+		if savedRole := readRole(); savedRole.Bullets != role.Bullets || savedRole.Revision.Equal(role.Revision) {
+			t.Fatal("missing HTTPS role edit")
 		}
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
@@ -364,6 +408,17 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		if len(updated.Match) != 1 || updated.Match[0].KnownGapID == "" {
 			t.Fatal("missing known gap")
+		}
+		round := updated.Rounds[0]
+		database.Exec(`UPDATE "Interview" SET prep=`+database.JSONPlaceholder()+` WHERE id=?`, `[{"text":"Read brief"}]`, round.ID)
+		replayFullstackWrite(t, client, publicProxy.URL, requests, activityPath, map[string]any{
+			"kind": "TICK_PREP", "revision": updated.Revision, "id": round.ID, "itemRevision": round.Revision, "index": 0, "done": true,
+		}, "https-checklist-save")
+		check := fullstackRequest(t, client, publicProxy.URL, requests, "GET", activityPath, nil, "")
+		var afterTick domain.Activity
+		if check.status != 200 || json.Unmarshal(check.body, &afterTick) != nil || len(afterTick.Rounds) != 2 || len(afterTick.Rounds[0].Prep) != 1 ||
+			!afterTick.Rounds[0].Prep[0].Done || afterTick.Rounds[0].Prep[0].DoneAt == nil {
+			t.Fatal("missing HTTPS checklist edit")
 		}
 		undo := map[string]string{"kind": "FORGET_GAP", "revision": offerStamp, "text": "Japanese", "id": updated.Match[0].KnownGapID}
 		for _, replay := range []string{"", "true"} {
@@ -977,6 +1032,16 @@ func checkProviderOutcome(t *testing.T, client *http.Client, origin string, h *r
 	}
 	if h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 1 || len(h.mustJobs()) != 1 || len(h.mustBindings(start.JobID)) != 1 {
 		t.Fatal("expected one attempt, job and binding")
+	}
+}
+
+func replayFullstackWrite(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, target string, body any, key string) {
+	t.Helper()
+	for _, expected := range []string{"", "true"} {
+		res := fullstackRequest(t, client, origin, requests, "POST", target, body, key)
+		if res.status != 204 || res.header.Get("Idempotency-Replayed") != expected {
+			t.Fatalf("%s: expected save with replay=%q, got HTTP %d", key, expected, res.status)
+		}
 	}
 }
 

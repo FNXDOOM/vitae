@@ -54,7 +54,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		data, err := s.store.Activity(r.Context(), app, profile, s.now().UTC())
+		data, err := s.store.Activity(r.Context(), app, profile, s.now().UTC(), s.config.InterviewPrep)
 		if err != nil {
 			s.storeError(w, r, err)
 			return
@@ -88,6 +88,16 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	key := r.Header.Get("Idempotency-Key")
 	change := body.ActivityChange
+	noteUndo := change.Kind == "DELETE_NOTE" || change.Kind == "RESTORE_NOTE"
+	tick := change.Kind == "TICK_PREP"
+	if (noteUndo && !s.config.NoteUndo) || (tick && !s.config.InterviewPrep) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if (!noteUndo && change.Created != nil) || (!tick && (change.Index != nil || change.Done != nil)) {
+		s.writeValidationError(w, r, map[string]string{"kind": "Unexpected activity fields."})
+		return
+	}
 	if change.Kind == "ADD_SKILL" && !s.config.MatchSkills {
 		w.WriteHeader(404)
 		return
@@ -96,7 +106,12 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		s.writeValidationError(w, r, map[string]string{"skill": "Unexpected skill."})
 		return
 	}
-	if change.Kind == "OFFER" {
+	if tick {
+		if body.Text != nil || change.Offer != nil || change.Index == nil || *change.Index < 0 || *change.Index >= domain.MaxPrepItems || change.Done == nil {
+			s.writeValidationError(w, r, map[string]string{"index": "Choose a checklist item and its completion state."})
+			return
+		}
+	} else if change.Kind == "OFFER" {
 		if body.Text != nil || change.Details != nil || !validOffer(change.Offer) {
 			s.writeValidationError(w, r, map[string]string{"offer": "Supply all offer terms with valid calendar dates."})
 			return
@@ -104,6 +119,8 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	} else if body.Text == nil || change.Offer != nil {
 		s.writeValidationError(w, r, map[string]string{"text": "Include only the requested activity fields."})
 		return
+	} else if noteUndo {
+		change.Text = *body.Text
 	} else {
 		change.Text = strings.TrimSpace(*body.Text)
 	}
@@ -125,6 +142,10 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	edit := validID(change.ID) && change.ItemRevision != nil && !change.ItemRevision.IsZero()
 	validTarget := false
 	switch change.Kind {
+	case "DELETE_NOTE", "RESTORE_NOTE":
+		validTarget = edit && change.Created != nil && !change.Created.IsZero() && strings.TrimSpace(change.Text) != ""
+	case "TICK_PREP":
+		validTarget = edit
 	case "ADD_SKILL":
 		limit = 2000
 		d := change.Skill
@@ -140,7 +161,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		validTarget = edit && change.Details != nil
 	}
 	if !validTarget || len(r.Header.Values("Idempotency-Key")) != 1 || !validIdempotencyKey(key) || change.Revision.IsZero() ||
-		(change.Text == "" && change.Details == nil && change.Offer == nil) || strings.ContainsRune(change.Text, 0) ||
+		(!tick && change.Text == "" && change.Details == nil && change.Offer == nil) || strings.ContainsRune(change.Text, 0) ||
 		len(utf16.Encode([]rune(change.Text))) > limit {
 		s.writeValidationError(w, r, map[string]string{"text": "Check the activity fields, revision and request key."})
 		return

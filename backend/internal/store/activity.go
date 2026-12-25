@@ -13,7 +13,7 @@ import (
 )
 
 // Read each section from the same snapshot as the profile and visibility check.
-func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time) (domain.Activity, error) {
+func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time, includePrep bool) (domain.Activity, error) {
 	var data domain.Activity
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		a, err := s.queryApplication(ctx, tx, app, profile, false)
@@ -71,14 +71,20 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 		if err != nil {
 			return err
 		}
-		err = read(`SELECT id,round,"at",minutes,place,people,notes,"updatedAt" FROM "Interview" WHERE "applicationId"=? ORDER BY round DESC LIMIT 50`, func(rows *sql.Rows) error {
+		prepColumn := "NULL"
+		if includePrep {
+			prepColumn = `prep`
+		}
+		err = read(`SELECT id,round,"at",minutes,place,people,notes,"updatedAt",`+prepColumn+` FROM "Interview" WHERE "applicationId"=? ORDER BY round DESC LIMIT 50`, func(rows *sql.Rows) error {
 			var r domain.InterviewRound
+			var prep []byte
 			var at nullTimestamp
 			var revision timestamp
-			if err := rows.Scan(&r.ID, &r.Round, &at, &r.Minutes, &r.Place, &r.People, &r.Text, &revision); err != nil {
+			if err := rows.Scan(&r.ID, &r.Round, &at, &r.Minutes, &r.Place, &r.People, &r.Text, &revision, &prep); err != nil {
 				return err
 			}
 			r.At, r.Revision = at.Pointer(), revision.Time
+			r.Prep, _ = parsePrep(prep)
 			data.Rounds = append(data.Rounds, r)
 			return nil
 		})
@@ -151,15 +157,23 @@ func (s *Store) addNextRound(ctx context.Context, tx *sql.Tx, a domain.Applicati
 	return nil
 }
 
-// Recheck the device and scope before replay. The receipt and write always
-// commit together; an exact retry may arrive after the revision advanced.
-func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, namespace string, c any, revision, now time.Time, apply func(*sql.Tx, domain.Application) error) (bool, error) {
+func writeReceipt(token, profile, app, key, namespace string, c any) (string, string, error) {
 	payload, err := json.Marshal([]any{profile, app, c})
 	if err != nil {
-		return false, err
+		return "", "", err
 	}
 	binding := auth.HashToken(token + "\n" + namespace + "\n" + key)
 	operation := namespace + ":" + auth.HashToken(string(payload))
+	return binding, operation, nil
+}
+
+// Recheck the device and scope before replay. The receipt and write always
+// commit together; an exact retry may arrive after the revision advanced.
+func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, namespace string, c any, revision, now time.Time, apply func(*sql.Tx, domain.Application) error) (bool, error) {
+	binding, operation, err := writeReceipt(token, profile, app, key, namespace, c)
+	if err != nil {
+		return false, err
+	}
 	replay := false
 	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		replay = false
@@ -189,7 +203,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		var a domain.Application
 		var err error
 		// Profile edits and explicitly unlinked inbox dismissals have no application.
-		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages"
+		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages" || namespace == "experience"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {
@@ -226,10 +240,19 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 	return replay, err
 }
 
-// Like the web editor, leave the application's quiet clock,
-// scheduling, preparation checklist and document revisions untouched.
+// Activity edits leave the application clock, scheduling and documents alone.
 func (s *Store) ChangeActivity(ctx context.Context, token, profile, app, key string, c domain.ActivityChange, now time.Time) (bool, error) {
-	return s.applicationWrite(ctx, token, profile, app, key, "activity", c, c.Revision, now, func(tx *sql.Tx, a domain.Application) error {
+	namespace := "activity"
+	if c.Kind == "RESTORE_NOTE" {
+		namespace = "restoreNote"
+	}
+	return s.applicationWrite(ctx, token, profile, app, key, namespace, c, c.Revision, now, func(tx *sql.Tx, a domain.Application) error {
+		switch c.Kind {
+		case "DELETE_NOTE", "RESTORE_NOTE":
+			return s.changeDeletedNote(ctx, tx, token, profile, app, key, c)
+		case "TICK_PREP":
+			return s.tickPrep(ctx, tx, app, c, now)
+		}
 		stamp := timestampArg(s.dialect, now)
 		if c.Kind == "ADD_SKILL" {
 			return s.addMatchSkill(ctx, tx, profile, a, c, now)

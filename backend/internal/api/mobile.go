@@ -286,6 +286,10 @@ func (s *Server) handleListProfiles(writer http.ResponseWriter, request *http.Re
 
 func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
+	if s.config.ProfileExperience {
+		allowed["profile.experience.read"] = true
+		allowed["profile.experience.change"] = !identity.ReadOnly
+	}
 	if s.config.ProfileLanguages {
 		allowed["profile.languages.read"] = true
 		allowed["profile.languages.change"] = !identity.ReadOnly
@@ -316,6 +320,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Activity {
 		allowed["activity.read"] = true
 		allowed["activity.change"] = !identity.ReadOnly
+		if !identity.ReadOnly && s.config.NoteUndo {
+			allowed["activity.deleteNote"] = true
+		}
+		if !identity.ReadOnly && s.config.InterviewPrep {
+			allowed["activity.tickPrep"] = true
+		}
 		if s.config.MatchSkills && !identity.ReadOnly {
 			allowed["profile.addMatchSkill"] = true
 		}

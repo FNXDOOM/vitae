@@ -12,6 +12,8 @@ import 'demo_data.dart';
 import 'live_dashboard.dart';
 import 'position.dart';
 
+part 'experience.dart';
+
 typedef Json = Map<String, dynamic>;
 typedef ProfileSkill = ({String name, String group});
 typedef SkillList = ({String revision, List<ProfileSkill> items});
@@ -94,7 +96,10 @@ typedef ActivityEntry = ({
   String? id,
   String? revision,
   String kind,
+  String? created,
+  List<ActivityPrep> prep,
 });
+typedef ActivityPrep = ({String text, String why, bool done, String? doneAt});
 typedef ActivityData = ({
   String revision,
   List<ActivityEntry> entries,
@@ -1222,10 +1227,17 @@ class LiveApi {
             revision: null,
             kind: 'EVENT',
             details: null,
+            created: null,
+            prep: const [],
           ));
           continue;
         }
         final round = group == 'rounds';
+        if (round &&
+            row['prep'] is List &&
+            (row['prep'] as List).length > 100) {
+          throw const FormatException('Too many checklist items.');
+        }
         if (round && identical(row, rows.first) && data['nextRound'] != null) {
           final number = data['nextRound'] as int;
           if (number < 2 ||
@@ -1240,8 +1252,35 @@ class LiveApi {
             id: row['id'] as String,
             revision: row['revision'] as String,
             details: (place: '', people: '', minutes: null),
+            created: null,
+            prep: const [],
           );
         }
+        final List<ActivityPrep> prep = round
+            ? _decodeList<ActivityPrep>(row['prep'], (value) {
+                    final item = value as Json;
+                    final text = item['text'];
+                    final why = item['why'];
+                    final done = item['done'];
+                    final doneAt = item['doneAt'];
+                    if (text is! String ||
+                        why is! String ||
+                        done is! bool ||
+                        doneAt != null &&
+                            (doneAt is! String ||
+                                !_isRegenerationTimestamp(doneAt))) {
+                      throw const FormatException('Invalid round preparation.');
+                    }
+                    return (
+                      text: text,
+                      why: why,
+                      done: done,
+                      doneAt: doneAt == null ? null : when(doneAt as String),
+                    );
+                  }) ??
+                  const <ActivityPrep>[]
+            : const <ActivityPrep>[];
+        final created = round ? null : row['created'] as String;
         final title = round
             ? [
                 'Round ${row['round']}',
@@ -1257,6 +1296,8 @@ class LiveApi {
           id: row['id'] as String,
           revision: row['revision'] as String,
           kind: round ? 'ROUND' : 'NOTE',
+          created: created,
+          prep: prep,
           details: round
               ? (
                   place: row['place'] as String,
@@ -1284,6 +1325,92 @@ class LiveApi {
       offer: data['offer'] == null
           ? null
           : LiveOffer.fromJson(data['offer'] as Json),
+    );
+  }
+
+  Future<void> tickPrep(
+    Device device,
+    String profile,
+    String app,
+    String revision,
+    ActivityEntry round,
+    int index,
+    bool done,
+    String key,
+  ) async {
+    if (round.kind != 'ROUND' ||
+        round.id == null ||
+        round.revision == null ||
+        index < 0 ||
+        index >= round.prep.length) {
+      throw const LiveError('This preparation item is no longer available.');
+    }
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(app)}/activity',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+      body: {
+        'kind': 'TICK_PREP',
+        'revision': revision,
+        'id': round.id,
+        'itemRevision': round.revision,
+        'index': index,
+        'done': done,
+      },
+    );
+  }
+
+  Future<void> deleteNote(
+    Device device,
+    String profile,
+    String app,
+    String revision,
+    ActivityEntry note,
+    String key,
+  ) => _changeNote(device, profile, app, revision, note, key, 'DELETE_NOTE');
+
+  Future<void> restoreNote(
+    Device device,
+    String profile,
+    String app,
+    String revision,
+    ActivityEntry note,
+    String key,
+  ) => _changeNote(device, profile, app, revision, note, key, 'RESTORE_NOTE');
+
+  Future<void> _changeNote(
+    Device device,
+    String profile,
+    String app,
+    String revision,
+    ActivityEntry note,
+    String key,
+    String kind,
+  ) async {
+    if (note.kind != 'NOTE' ||
+        note.id == null ||
+        note.revision == null ||
+        note.created == null) {
+      throw const LiveError('This private note is no longer available.');
+    }
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(app)}/activity',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+      body: {
+        'kind': kind,
+        'revision': revision,
+        'id': note.id,
+        'itemRevision': note.revision,
+        'text': note.text,
+        'created': note.created,
+      },
     );
   }
 

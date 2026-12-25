@@ -19,6 +19,7 @@ import 'profile_skills.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
+import 'profile_experience.dart';
 import '../data/regeneration_attempt_store.dart';
 import '../design/tokens.dart';
 import '../design/widgets.dart';
@@ -422,6 +423,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       documentsEnabled: _documentsEnabled,
       activity: _capabilities['activity.read'] == true,
       changeActivity: _capabilities['activity.change'] == true,
+      deleteNote: _capabilities['activity.deleteNote'] == true,
+      tickPrep: _capabilities['activity.tickPrep'] == true,
       editDetails:
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
@@ -469,6 +472,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.documentsEnabled == next.documentsEnabled &&
         open.activity == next.activity &&
         open.changeActivity == next.changeActivity &&
+        open.deleteNote == next.deleteNote &&
+        open.tickPrep == next.tickPrep &&
         open.editDetails == next.editDetails &&
         ((!next.activity && !next.editDetails) ||
             open.application.revision == next.application.revision) &&
@@ -729,6 +734,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             profile: profile,
                             app: item.id,
                             canChange: scope.changeActivity,
+                            canDeleteNote: scope.deleteNote,
+                            canTickPrep: scope.tickPrep,
                           ),
                   ),
                 ),
@@ -1286,6 +1293,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           canRenameGroup: _capabilities['profile.skills.renameGroup'] == true,
           writable: _capabilities['profile.skills.change'] == true,
         ),
+      if (_capabilities['profile.experience.read'] == true)
+        'Experience': ProfileExperienceScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profile.experience.change'] == true,
+        ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(
           api: api,
@@ -1556,6 +1570,8 @@ class _LiveDetailsScope {
     required this.documentsEnabled,
     required this.activity,
     required this.changeActivity,
+    required this.deleteNote,
+    required this.tickPrep,
     required this.editDetails,
     required this.regenerationEnabled,
     required this.writeRevision,
@@ -1577,7 +1593,7 @@ class _LiveDetailsScope {
   final String profile;
   final ApplicationItem application;
   final bool documentsEnabled;
-  final bool activity, changeActivity;
+  final bool activity, changeActivity, deleteNote, tickPrep;
   final bool editDetails;
   final bool regenerationEnabled;
   final String? writeRevision;

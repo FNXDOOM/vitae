@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 61 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 63 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -8,7 +8,7 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Mobile can edit existing experience entries and supports note deletion, undo and checklist ticks behind flags. Role creation, removal, skill linking, project editing and status undo remain gaps. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of `/api/mobile/v1`; web-only opt-in handlers are shown with their full `/api/web/v1` route and do not imply Flutter support or cutover. Flutter names refer to `mobile/lib/features`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
@@ -48,7 +48,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addLetterParagraph | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | addMatchSkill | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivitySkill |
 | addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
-| deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | — | — | Gap |
+| deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
 | editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
@@ -62,7 +62,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | markMessageSent | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
 | moveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | putBackTrimmed | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| restoreNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | — | — | Gap |
+| restoreNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | restoreUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | restoreVersion | Trace manually | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
 | rewriteLetter | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
@@ -82,7 +82,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | stopWritingApplication | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | — | — | Gap |
+| tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
@@ -201,7 +201,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
 | saveCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
 | saveEducation | `app/(app)/profile/education-section.tsx` | Migrate | — | — | Gap |
-| saveExperience | `app/(app)/profile/experience-section.tsx` | Migrate | — | — | Gap |
+| saveExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience | profile_experience | TestProfileExperience |
 | savePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
 | saveProject | `app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
 | savePublication | `app/(app)/profile/publications-section.tsx` | Migrate | — | — | Gap |

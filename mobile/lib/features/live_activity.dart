@@ -3,6 +3,26 @@ import '../data/live_api.dart';
 import 'live_offer.dart';
 import 'live_match.dart';
 
+enum _ActivityActionKind { tickPrep, deleteNote }
+
+class _PendingActivityAction {
+  const _PendingActivityAction({
+    required this.kind,
+    required this.revision,
+    required this.entry,
+    required this.key,
+    this.index,
+    this.done,
+  });
+
+  final _ActivityActionKind kind;
+  final String revision;
+  final ActivityEntry entry;
+  final String key;
+  final int? index;
+  final bool? done;
+}
+
 class LiveActivity extends StatefulWidget {
   const LiveActivity({
     super.key,
@@ -11,11 +31,14 @@ class LiveActivity extends StatefulWidget {
     required this.profile,
     required this.app,
     required this.canChange,
+    this.canDeleteNote = false,
+    this.canTickPrep = false,
   });
   final LiveApi api;
   final Device device;
   final String profile, app;
   final bool canChange;
+  final bool canDeleteNote, canTickPrep;
   @override
   State<LiveActivity> createState() => _LiveActivityState();
 }
@@ -29,6 +52,11 @@ class _LiveActivityState extends State<LiveActivity> {
   bool viewingMatch = false;
   String text = '';
   String place = '', people = '', minutes = '';
+  _PendingActivityAction? pendingAction;
+  _PendingActivityAction? deletedNote;
+  bool get canDelete => widget.canChange && widget.canDeleteNote;
+  bool get canTick => widget.canChange && widget.canTickPrep;
+  bool get actionBlocked => busy || conflict || pendingAction != null;
   int get duration =>
       minutes.trim().isEmpty ? 0 : int.tryParse(minutes.trim()) ?? -1;
   bool get validDuration =>
@@ -69,7 +97,36 @@ class _LiveActivityState extends State<LiveActivity> {
         setState(() {
           data = result;
           busy = false;
+          conflict = false;
           error = null;
+          final pending = pendingAction;
+          if (pending != null) {
+            if (pending.kind == _ActivityActionKind.tickPrep) {
+              final round = result.entries
+                  .where(
+                    (entry) =>
+                        entry.kind == 'ROUND' && entry.id == pending.entry.id,
+                  )
+                  .firstOrNull;
+              final index = pending.index!;
+              if (round != null &&
+                  index < round.prep.length &&
+                  round.prep[index].done == pending.done) {
+                pendingAction = null;
+              } else {
+                error =
+                    'Checklist update was not applied. Retry the same update or reload to check.';
+              }
+            } else if (!result.entries.any(
+              (entry) => entry.kind == 'NOTE' && entry.id == pending.entry.id,
+            )) {
+              deletedNote = pending;
+              pendingAction = null;
+            } else {
+              error =
+                  'Note deletion was not applied. Retry the same action or reload to check.';
+            }
+          }
         });
       }
     } catch (_) {
@@ -80,6 +137,172 @@ class _LiveActivityState extends State<LiveActivity> {
         });
       }
     }
+  }
+
+  Future<void> reload() async {
+    setState(() {
+      if (conflict) pendingAction = null;
+      conflict = false;
+      error = null;
+      data = null;
+      busy = true;
+    });
+    await load();
+  }
+
+  bool _isConflict(Object error) =>
+      error is LiveError && [400, 401, 403, 404, 409].contains(error.status);
+
+  Future<void> _togglePrep(
+    ActivityData activity,
+    ActivityEntry round,
+    int index,
+    bool done,
+  ) async {
+    if (!canTick || actionBlocked) return;
+    await _performAction(
+      _PendingActivityAction(
+        kind: _ActivityActionKind.tickPrep,
+        revision: activity.revision,
+        entry: round,
+        index: index,
+        done: done,
+        key: draftKey(),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(ActivityData activity, ActivityEntry note) async {
+    if (!canDelete || busy || conflict || pendingAction != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete private note?'),
+        content: const Text(
+          'This removes the note from this application. You can undo it here.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete note'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _performAction(
+      _PendingActivityAction(
+        kind: _ActivityActionKind.deleteNote,
+        revision: activity.revision,
+        entry: note,
+        key: draftKey(),
+      ),
+    );
+  }
+
+  Future<void> _performAction(_PendingActivityAction command) async {
+    if (busy || conflict) return;
+    if (pendingAction != null && !identical(pendingAction, command)) return;
+    if (command.kind == _ActivityActionKind.tickPrep ? !canTick : !canDelete) {
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+      pendingAction = command;
+    });
+    try {
+      switch (command.kind) {
+        case _ActivityActionKind.tickPrep:
+          await widget.api.tickPrep(
+            widget.device,
+            widget.profile,
+            widget.app,
+            command.revision,
+            command.entry,
+            command.index!,
+            command.done!,
+            command.key,
+          );
+        case _ActivityActionKind.deleteNote:
+          await widget.api.deleteNote(
+            widget.device,
+            widget.profile,
+            widget.app,
+            command.revision,
+            command.entry,
+            command.key,
+          );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final isConflict = _isConflict(e);
+      setState(() {
+        busy = false;
+        conflict = isConflict;
+        error = isConflict
+            ? 'This activity changed or the action was denied. Reload before trying again.'
+            : command.kind == _ActivityActionKind.tickPrep
+            ? 'Checklist update unconfirmed. Retry the same update or reload to check.'
+            : 'Note deletion unconfirmed. Retry the same action or reload to check.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (command.kind == _ActivityActionKind.deleteNote) {
+        deletedNote = command;
+      }
+      pendingAction = null;
+      data = null;
+      busy = true;
+      error = null;
+      conflict = false;
+    });
+    await load();
+  }
+
+  Future<void> _restoreNote() async {
+    final deleted = deletedNote;
+    if (deleted == null || !canDelete || actionBlocked) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.api.restoreNote(
+        widget.device,
+        widget.profile,
+        widget.app,
+        deleted.revision,
+        deleted.entry,
+        deleted.key,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final isConflict = _isConflict(e);
+      setState(() {
+        busy = false;
+        conflict = isConflict;
+        error = isConflict
+            ? 'This activity changed or the undo was denied. Reload before trying again.'
+            : 'Undo unconfirmed. Retry Undo or reload to check.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      deletedNote = null;
+      data = null;
+      busy = true;
+      error = null;
+      conflict = false;
+    });
+    await load();
   }
 
   void edit(ActivityEntry? entry) {
@@ -252,6 +475,40 @@ class _LiveActivityState extends State<LiveActivity> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+                if (error != null && !busy && !editing)
+                  TextButton(
+                    onPressed: reload,
+                    child: const Text('Reload activity'),
+                  ),
+                if (pendingAction case final pending? when !busy && !conflict)
+                  TextButton(
+                    onPressed: () => _performAction(pending),
+                    child: Text(
+                      pending.kind == _ActivityActionKind.tickPrep
+                          ? 'Retry checklist update'
+                          : 'Retry note deletion',
+                    ),
+                  ),
+                if (deletedNote != null && !editing)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(child: Text('Private note deleted.')),
+                          TextButton(
+                            onPressed: canDelete && !actionBlocked
+                                ? _restoreNote
+                                : null,
+                            child: const Text('Undo'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
             if (editing) ...[
@@ -339,26 +596,30 @@ class _LiveActivityState extends State<LiveActivity> {
               if (activity.offer case final offer?)
                 OfferSummary(
                   offer: offer,
-                  onEdit: widget.canChange
+                  onEdit: widget.canChange && !actionBlocked
                       ? () => setState(() => editingOffer = true)
                       : null,
                 ),
               if (activity.match.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.checklist),
-                  onPressed: () => setState(() => viewingMatch = true),
+                  onPressed: actionBlocked
+                      ? null
+                      : () => setState(() => viewingMatch = true),
                   label: Text(coverageLabel(activity.match)),
                 ),
               const Text('Up to 50 recent entries per section.'),
               if (widget.canChange)
                 TextButton.icon(
-                  onPressed: () => edit(null),
+                  onPressed: actionBlocked ? null : () => edit(null),
                   icon: const Icon(Icons.add),
                   label: const Text('Add private note'),
                 ),
               if (widget.canChange && activity.nextRound != null)
                 TextButton.icon(
-                  onPressed: () => edit(activity.nextRound),
+                  onPressed: actionBlocked
+                      ? null
+                      : () => edit(activity.nextRound),
                   icon: const Icon(Icons.add),
                   label: const Text('Add the next round'),
                 ),
@@ -370,16 +631,51 @@ class _LiveActivityState extends State<LiveActivity> {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 if (entry.text.isNotEmpty) SelectableText(entry.text),
+                if (entry.kind == 'ROUND' && entry.prep.isNotEmpty)
+                  for (var index = 0; index < entry.prep.length; index++)
+                    CheckboxListTile(
+                      key: ValueKey('prep-${entry.id}-$index'),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: entry.prep[index].done,
+                      onChanged: canTick && !actionBlocked
+                          ? (done) {
+                              if (done != null) {
+                                _togglePrep(activity, entry, index, done);
+                              }
+                            }
+                          : null,
+                      title: Text(entry.prep[index].text),
+                      subtitle: Text(
+                        [
+                          if (entry.prep[index].why.isNotEmpty)
+                            entry.prep[index].why,
+                          if (entry.prep[index].doneAt != null)
+                            'Completed ${entry.prep[index].doneAt}',
+                        ].join('\n'),
+                      ),
+                    ),
                 if (widget.canChange && entry.id != null)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
-                      onPressed: () => edit(entry),
+                      onPressed: actionBlocked ? null : () => edit(entry),
                       child: Text(
                         entry.kind == 'ROUND'
                             ? 'Edit interview details'
                             : 'Edit note',
                       ),
+                    ),
+                  ),
+                if (canDelete && entry.kind == 'NOTE' && entry.id != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: actionBlocked
+                          ? null
+                          : () => _confirmDelete(activity, entry),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Remove note'),
                     ),
                   ),
               ],

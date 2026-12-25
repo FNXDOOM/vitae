@@ -100,6 +100,9 @@ func (s *Server) disabledApplicationService(path string) bool {
 	if strings.HasPrefix(path, "/api/web/") {
 		return !s.config.WebApplications
 	}
+	if path == "/api/mobile/v1/profile/experience" {
+		return !s.config.ProfileExperience
+	}
 	if path == "/api/mobile/v1/profile/languages" {
 		return !s.config.ProfileLanguages
 	}

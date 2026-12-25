@@ -37,6 +37,11 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 	}{
 		{"default", config.Config{}, false, base + coreWrites},
 		{"default reader", config.Config{}, true, base},
+		{"activity children only", config.Config{NoteUndo: true, InterviewPrep: true}, false, base + coreWrites},
+		{"activity reader", config.Config{Activity: true, NoteUndo: true, InterviewPrep: true}, true, base + " activity.read"},
+		{"activity writer", config.Config{Activity: true, NoteUndo: true, InterviewPrep: true}, false, base + coreWrites + " activity.read activity.change activity.deleteNote activity.tickPrep"},
+		{"experience reader", config.Config{ProfileExperience: true}, true, base + " profile.experience.read"},
+		{"experience writer", config.Config{ProfileExperience: true}, false, base + coreWrites + " profile.experience.read profile.experience.change"},
 		{"save only", config.Config{Positions: true}, false, base + coreWrites + " positions.read positions.change"},
 		{"language reader", config.Config{ProfileLanguages: true}, true, base + " profile.languages.read"},
 		{"language writer", config.Config{ProfileLanguages: true}, false, base + coreWrites + " profile.languages.read profile.languages.change"},

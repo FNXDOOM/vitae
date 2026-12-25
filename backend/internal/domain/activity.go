@@ -66,6 +66,7 @@ type PrivateNote struct {
 }
 
 type InterviewRound struct {
+	Prep     []PrepItem `json:"prep,omitempty"`
 	ID       string     `json:"id"`
 	Round    int        `json:"round"`
 	At       *time.Time `json:"at"`
@@ -74,6 +75,15 @@ type InterviewRound struct {
 	People   string     `json:"people"`
 	Text     string     `json:"text"`
 	Revision time.Time  `json:"revision"`
+}
+
+const MaxPrepItems = 100
+
+type PrepItem struct {
+	Text   string     `json:"text"`
+	Why    string     `json:"why"`
+	Done   bool       `json:"done"`
+	DoneAt *time.Time `json:"doneAt"`
 }
 
 type ActivityChange struct {
@@ -85,6 +95,10 @@ type ActivityChange struct {
 	Text         string         `json:"text"`
 	Revision     time.Time      `json:"revision"`
 	ItemRevision *time.Time     `json:"itemRevision"`
+	// Optional fields stay out of the existing command receipt encoding.
+	Created *time.Time `json:"created,omitempty"`
+	Index   *int       `json:"index,omitempty"`
+	Done    *bool      `json:"done,omitempty"`
 }
 
 type RoundDetails struct {

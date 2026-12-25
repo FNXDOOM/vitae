@@ -325,6 +325,18 @@ paths:
                         place: { type: string }
                         people: { type: string }
                         text: { type: string }
+                        prep:
+                          type: array
+                          description: Existing checklist in saved order when enabled and valid.
+                          maxItems: 100
+                          items:
+                            type: object
+                            required: [text, why, done, doneAt]
+                            properties:
+                              text: { type: string }
+                              why: { type: string }
+                              done: { type: boolean }
+                              doneAt: { type: string, format: date-time, nullable: true }
                         revision: { type: string, format: date-time }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
@@ -350,9 +362,21 @@ paths:
                 - required: [text, skill]
                   properties:
                     kind: { enum: [ADD_SKILL] }
-              description: Edits require both id and itemRevision. Omit both to add a NOTE. NEXT_ROUND requires details and the latest round's id and itemRevision. It adds an undated round without scheduling. Text up to 5000 UTF-16 units for NOTE or 10000 for interviews. Blank text allowed only with round details.
+                - required: [text, created, id, itemRevision]
+                  properties:
+                    kind: { enum: [DELETE_NOTE, RESTORE_NOTE] }
+                - required: [index, done, id, itemRevision]
+                  properties:
+                    kind: { enum: [TICK_PREP] }
+              description: |
+                Edits require both id and itemRevision. Omit both to add a NOTE. NEXT_ROUND requires details and the latest round's id and itemRevision. It adds an undated round without scheduling. Text up to 5000 UTF-16 units for NOTE or 10000 for interviews. Blank text allowed only with round details.
+                DELETE_NOTE requires the original note text, created and revision (as itemRevision). RESTORE_NOTE requires the same token, Idempotency-Key and original delete payload except for kind. The server verifies the delete receipt before restoring the note once with its original dates and a new ID.
+                TICK_PREP takes the round ID, round revision, zero-based checklist index and desired done state. Omit text.
               properties:
-                kind: { type: string, enum: [NOTE, ROUND, NEXT_ROUND, OFFER, MARK_GAP, FORGET_GAP, ADD_SKILL] }
+                kind: { type: string, enum: [NOTE, ROUND, NEXT_ROUND, OFFER, MARK_GAP, FORGET_GAP, ADD_SKILL, DELETE_NOTE, RESTORE_NOTE, TICK_PREP] }
+                created: { type: string, format: date-time }
+                index: { type: integer, minimum: 0, maximum: 99 }
+                done: { type: boolean }
                 skill:
                   type: object
                   additionalProperties: false
@@ -381,8 +405,56 @@ paths:
                     minutes: { type: integer, minimum: 0, maximum: 1440 }
       responses:
         '204': { description: Saved or replayed; exact retries return Idempotency-Replayed true. }
+        '400': { description: "Invalid command, fields or request key." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Stale revision or conflicting request key. }
         '403': { description: Writable device required. }
+  /api/mobile/v1/profile/experience:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listProfileExperience
+      security: [{ bearerAuth: [] }]
+      summary: List existing roles and volunteering entries for one profile, in ID order
+      parameters:
+        - { name: after, in: query, schema: { type: string }, description: Cursor from the previous page. }
+      responses:
+        '200':
+          description: One page of experience entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/Experience' }
+        '400': { description: Invalid profile or cursor. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: editProfileExperience
+      security: [{ bearerAuth: [] }]
+      summary: Edit an existing role without changing its order, volunteering flag or skills
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Experience' }
+      responses:
+        '204': { description: Saved or replayed. }
+        '400': { description: Invalid or incomplete edit. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable device required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Missing or stale entry or conflicting request key. }
   /api/mobile/v1/profile/languages:
     get:
       summary: Read languages shared across all profiles in saved order
@@ -979,7 +1051,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Writable device required. }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Posting changed, unavailable or already unsaved. Refresh the library. }
+        '409': { description: "Posting changed, unavailable or already unsaved. Refresh the library." }
   /api/mobile/v1/inbox/messages:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -2097,6 +2169,25 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    Experience:
+      type: object
+      additionalProperties: false
+      description: All editable fields are required, including null date components. Lengths count UTF-16 units. Omit volunteering on writes.
+      required: [id, revision, role, company, location, descriptor, bullets, startYear, startMonth, endYear, endMonth, current, volunteering]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        role: { type: string, maxLength: 200 }
+        company: { type: string, maxLength: 200 }
+        location: { type: string, maxLength: 200 }
+        descriptor: { type: string, maxLength: 300 }
+        bullets: { type: string, maxLength: 10000 }
+        startYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        endYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        startMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        endMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        current: { type: boolean }
+        volunteering: { type: boolean, readOnly: true }
     LanguageLevel:
       type: string
       enum: [NATIVE, C2, C1, B2, B1, A2, A1]
@@ -2232,12 +2323,16 @@ components:
         profile.photo.change: { type: boolean }
         profile.languages.read: { type: boolean }
         profile.languages.change: { type: boolean }
+        profile.experience.read: { type: boolean }
+        profile.experience.change: { type: boolean }
         profile.basics.change: { type: boolean }
         profile.skills.change: { type: boolean }
         profile.skills.renameGroup: { type: boolean }
         profile.skills.order: { type: boolean }
         activity.read: { type: boolean }
         activity.change: { type: boolean }
+        activity.deleteNote: { type: boolean }
+        activity.tickPrep: { type: boolean }
         profile.addMatchSkill: { type: boolean }
         applications.edit: { type: boolean }
         positions.change: { type: boolean }
