@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/live_api.dart';
 import 'experience_skills.dart';
 import 'profile_entry_form.dart';
+import 'resume_entry_form.dart';
 
 typedef _EntryRequest = ({Json body, String key});
 
@@ -12,14 +13,15 @@ class ProfileEntriesScreen extends StatefulWidget {
     required this.api,
     required this.device,
     required this.profile,
-    required this.project,
+    required this.section,
     required this.writable,
     this.canLinkSkills = false,
   });
   final LiveApi api;
   final Device device;
   final String profile;
-  final bool project, writable, canLinkSkills;
+  final EntrySection section;
+  final bool writable, canLinkSkills;
 
   @override
   State<ProfileEntriesScreen> createState() => _ProfileEntriesState();
@@ -33,8 +35,9 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
   bool busy = false;
 
   bool get ready => !busy && data != null && error == null;
-  bool get canLink => widget.project && widget.writable && widget.canLinkSkills;
-  String get label => widget.project ? 'project' : 'education entry';
+  bool get project => widget.section == EntrySection.projects;
+  bool get canLink => project && widget.writable && widget.canLinkSkills;
+  String get label => widget.section.label;
 
   @override
   void initState() {
@@ -43,7 +46,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
   }
 
   String _title(Json item) {
-    final title = (item[widget.project ? 'name' : 'degree'] as String).trim();
+    final title = (item[widget.section.titleField] as String).trim();
     return title.isEmpty ? 'Untitled $label' : title;
   }
 
@@ -57,7 +60,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       final page = await widget.api.profileEntries(
         widget.device,
         widget.profile,
-        project: widget.project,
+        section: widget.section,
       );
       if (!mounted) return;
       Json? first;
@@ -66,8 +69,11 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
         if (index < 0) {
           throw const FormatException('Created entry unavailable.');
         }
-        first = page.items.removeAt(index);
-        page.items.insert(0, first);
+        first = page.items[index];
+        if (!widget.section.ordered) {
+          page.items.removeAt(index);
+          page.items.insert(0, first);
+        }
       }
       bool present(_EntryRequest r) =>
           page.items.any((row) => row['id'] == r.body['entry']['id']);
@@ -100,11 +106,17 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
     final edit = await Navigator.push<Json>(
       context,
       MaterialPageRoute<Json>(
-        builder: (_) => ProfileEntryForm(
-          project: widget.project,
-          entry: row,
-          writable: widget.writable && !preview,
-        ),
+        builder: (_) => widget.section.ordered
+            ? ResumeEntryForm(
+                certification: widget.section == EntrySection.certifications,
+                entry: row,
+                writable: widget.writable && !preview,
+              )
+            : ProfileEntryForm(
+                project: project,
+                entry: row,
+                writable: widget.writable && !preview,
+              ),
       ),
     );
     if (mounted && !preview && edit != null && ready) {
@@ -132,7 +144,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
         widget.profile,
         body,
         request.key,
-        project: widget.project,
+        section: widget.section,
       );
     } catch (e) {
       if (!mounted) return;
@@ -163,6 +175,18 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
 
   Future<void> _action(Json item, String action) async {
     if (!ready || !widget.writable) return;
+    if (widget.section.ordered && (action == 'up' || action == 'down')) {
+      final rows = data!.items;
+      final index = rows.indexOf(item);
+      final target = index + (action == 'up' ? -1 : 1);
+      if (index < 0 || target < 0 || target >= rows.length) return;
+      final previous = [for (final row in rows) row['id'] as String];
+      final ids = previous.toList();
+      final moving = ids.removeAt(index);
+      ids.insert(target, moving);
+      await _send({'action': 'REORDER', 'previousIds': previous, 'ids': ids});
+      return;
+    }
     if (action == 'skills' && canLink) {
       final change = await showDialog<Json>(
         context: context,
@@ -181,7 +205,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       builder: (context) => AlertDialog(
         title: Text('Remove this $label?'),
         content: Text(
-          'You can undo the last removal while this screen is open.${widget.project ? ' Skills stay in your profile.' : ''}',
+          'You can undo the last removal while this screen is open.${project ? ' Skills stay in your profile.' : ''}${widget.section.ordered ? ' Undo puts the entry at the end.' : ''}',
         ),
         actions: [
           TextButton(
@@ -202,7 +226,14 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
 
   Widget _tile(Json row) {
     final details = <String>[
-      if (!widget.project && (row['school'] as String).isNotEmpty)
+      if (widget.section == EntrySection.certifications) ...[
+        if ((row['issuer'] as String).isNotEmpty) row['issuer'] as String,
+        if (row['year'] != null) '${row['year']}',
+      ],
+      if (widget.section.ordered)
+        row['onResumes'] == true ? 'On resumes' : 'Hidden from resumes',
+      if (widget.section == EntrySection.education &&
+          (row['school'] as String).isNotEmpty)
         row['school'] as String,
       if (row['startYear'] != null) '${row['startYear']}',
       if (row['current'] == true)
@@ -212,9 +243,9 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       if (canLink) 'Skills: ${(row['skillIds'] as List).length}',
     ];
     return ListTile(
-      key: ValueKey(row['id']),
+      key: ValueKey(row['id'] as String),
       enabled: ready,
-      title: Text(_title(row)),
+      title: Text(_title(row), maxLines: 3, overflow: TextOverflow.ellipsis),
       subtitle: details.isEmpty ? null : Text(details.join(' · ')),
       onTap: () => _open(row),
       trailing: widget.writable
@@ -223,6 +254,10 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
               enabled: ready,
               onSelected: (action) => _action(row, action),
               itemBuilder: (_) => [
+                if (widget.section.ordered && row != data!.items.first)
+                  const PopupMenuItem(value: 'up', child: Text('Move up')),
+                if (widget.section.ordered && row != data!.items.last)
+                  const PopupMenuItem(value: 'down', child: Text('Move down')),
                 if (canLink)
                   const PopupMenuItem(
                     value: 'skills',
@@ -242,7 +277,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.project ? 'Projects' : 'Education'),
+          title: Text(widget.section.title),
           actions: [
             if (widget.writable)
               IconButton(
@@ -313,9 +348,9 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
               if (items != null && items.isEmpty)
                 ListTile(
                   title: Text(
-                    widget.project
-                        ? 'No projects saved.'
-                        : 'No education entries saved.',
+                    widget.section == EntrySection.education
+                        ? 'No education entries saved.'
+                        : 'No ${widget.section.name} saved.',
                   ),
                 ),
               if (items != null)

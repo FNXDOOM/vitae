@@ -45,6 +45,13 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+- `DOSSIER_GO_PROFILE_CERTIFICATIONS=true` enables **Profile sections → Certifications** for `profile.certifications.read`. Writable devices receive `profile.certifications.change`. Send all date components, using `null` for unknown issue or expiry dates.
+- `DOSSIER_GO_PROFILE_PUBLICATIONS=true` enables **Profile sections → Publications** for `profile.publications.read`. Writable devices receive `profile.publications.change`. Citation text retains its line breaks and formatting marks.
+
+  Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/certifications` and `/api/mobile/v1/profile/publications` before enabling either flag. Each list returns 25 entries per page in saved order, including entries hidden from resumes. **Add** immediately inserts a blank entry first with **Show on resumes** enabled. Saving requires the complete entry and revision. Undo appends the last removed entry and requires its original snapshot, device, profile and removal key. Flutter retains Undo while the section is open.
+
+  **Move up** and **Move down** send the full observed order (`previousIds`) and desired order (`ids`). If membership or order changed, reload before trying again. A successful move advances every entry revision. After an uncertain reply, retry with the exact same key and request or reload to check. The POST body limit is 256 KiB. PostgreSQL takes a non-waiting table lock on the affected section. Check conflict rates and latency against the staging baseline before expanding access. If either rises, resolve pending edits and Undo, disable the affected flag, restart Go and refresh sessions before reverting the bridge. Older clients ignore the new capabilities. Browser writes remain in Next.js.
+
 - `DOSSIER_GO_PROFILE_PROJECTS=true` enables **Profile sections → Projects** after deploying the bridge for `GET` and `POST /api/mobile/v1/profile/projects`. `profile.projects.read` lists projects and linked IDs. `profile.projects.change` allows creating, editing, removing and restoring entries. Enabling `DOSSIER_GO_PROFILE_SKILLS=true` also gives writable devices `profile.projects.linkSkills`. The first page then includes available skill choices (up to 1,000). Project edits must include the original ordered `skillIds`, even when linking is off. A changed link invalidates the edit.
 - `DOSSIER_GO_PROFILE_EDUCATION=true` independently enables **Profile sections → Education** after deploying the bridge for `GET` and `POST /api/mobile/v1/profile/education`. `profile.education.read` lists degrees, courses and certificates. `profile.education.change` allows creating, editing, removing and restoring them.
 

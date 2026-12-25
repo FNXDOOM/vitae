@@ -2,30 +2,62 @@ part of 'live_api.dart';
 
 typedef ProfileEntries = ({List<Json> items, Map<String, String> skills});
 
-void _validateProfileEntry(Json row, bool project) {
-  final limits = project
-      ? const {'name': 200, 'link': 500, 'bullets': 10000}
-      : const {'degree': 200, 'school': 200, 'notes': 5000};
+enum EntrySection {
+  projects('Projects', 'project', 'name'),
+  education('Education', 'education entry', 'degree'),
+  certifications('Certifications', 'certification', 'name'),
+  publications('Publications', 'publication', 'citation');
+
+  const EntrySection(this.title, this.label, this.titleField);
+  final String title, label, titleField;
+  bool get ordered => this == certifications || this == publications;
+}
+
+void _validateProfileEntry(Json row, EntrySection section) {
+  final limits = switch (section) {
+    EntrySection.projects => const {'name': 200, 'link': 500, 'bullets': 10000},
+    EntrySection.education => const {
+      'degree': 200,
+      'school': 200,
+      'notes': 5000,
+    },
+    EntrySection.certifications => const {
+      'name': 300,
+      'issuer': 200,
+      'credentialId': 200,
+      'link': 500,
+    },
+    EntrySection.publications => const {'citation': 3000, 'link': 500},
+  };
+  final project = section == EntrySection.projects;
+  final toggle = section.ordered ? 'onResumes' : 'current';
+  final dateFields = switch (section) {
+    EntrySection.certifications => const [
+      'year',
+      'month',
+      'expiryYear',
+      'expiryMonth',
+    ],
+    EntrySection.publications => const <String>[],
+    _ => const ['startYear', 'startMonth', 'endYear', 'endMonth'],
+  };
   _expectProjectionFields(row, {
     'id',
     'revision',
-    'current',
-    'startYear',
-    'startMonth',
-    'endYear',
-    'endMonth',
+    toggle,
+    ...dateFields,
     ...limits.keys,
     if (project) 'skillIds',
   });
   if ((row['id'] as String).isEmpty ||
       !_isRegenerationTimestamp(row['revision'] as String) ||
-      row['current'] is! bool ||
+      row[toggle] is! bool ||
       limits.entries.any((e) => (row[e.key] as String).length > e.value)) {
     throw const FormatException('Invalid profile entry.');
   }
-  for (final prefix in ['start', 'end']) {
-    _experienceDate(row, '${prefix}Year', 1900, 2100);
-    _experienceDate(row, '${prefix}Month', 1, 12);
+  for (final field in dateFields) {
+    final year = field.toLowerCase().endsWith('year');
+    _experienceDate(row, field, year ? 1900 : 1, year ? 2100 : 12);
   }
   if (project) {
     final links = List<String>.from(row['skillIds'] as List);
@@ -41,7 +73,7 @@ extension LiveApiProfileEntries on LiveApi {
   Future<ProfileEntries> profileEntries(
     Device device,
     String profile, {
-    required bool project,
+    required EntrySection section,
   }) async {
     final items = <Json>[];
     final ids = <String>{};
@@ -50,12 +82,15 @@ extension LiveApiProfileEntries on LiveApi {
     do {
       final data = await _request(
         'GET',
-        project ? 'profile/projects' : 'profile/education',
+        'profile/${section.name}',
         device: device,
         query: {'profileId': profile, 'after': ?after},
         expectedStatuses: {200},
       );
-      final choices = project && after == null && data.containsKey('skills');
+      final choices =
+          section == EntrySection.projects &&
+          after == null &&
+          data.containsKey('skills');
       _expectProjectionFields(data, {
         'items',
         'profileId',
@@ -78,7 +113,7 @@ extension LiveApiProfileEntries on LiveApi {
         }
       }
       for (final row in rows) {
-        _validateProfileEntry(row, project);
+        _validateProfileEntry(row, section);
         if (!ids.add(row['id'] as String)) {
           throw const FormatException('Duplicate profile entry.');
         }
@@ -97,13 +132,19 @@ extension LiveApiProfileEntries on LiveApi {
     String profile,
     Json body,
     String key, {
-    required bool project,
+    required EntrySection section,
   }) async {
     final creating = body['action'] == 'CREATE';
-    if (!creating) _validateProfileEntry(body['entry'] as Json, project);
+    if (body['action'] == 'REORDER') {
+      if (!section.ordered) {
+        throw const FormatException('Unsupported entry order.');
+      }
+    } else if (!creating) {
+      _validateProfileEntry(body['entry'] as Json, section);
+    }
     final result = await _request(
       'POST',
-      project ? 'profile/projects' : 'profile/education',
+      'profile/${section.name}',
       device: device,
       query: {'profileId': profile},
       headers: {'Idempotency-Key': key},

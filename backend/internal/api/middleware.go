@@ -103,6 +103,12 @@ func (s *Server) disabledApplicationService(path string) bool {
 	if path == "/api/mobile/v1/profile/projects" {
 		return !s.config.ProfileProjects
 	}
+	if path == "/api/mobile/v1/profile/certifications" {
+		return !s.config.ProfileCertifications
+	}
+	if path == "/api/mobile/v1/profile/publications" {
+		return !s.config.ProfilePublications
+	}
 	if path == "/api/mobile/v1/profile/education" {
 		return !s.config.ProfileEducation
 	}

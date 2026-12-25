@@ -410,6 +410,120 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Stale revision or conflicting request key. }
         '403': { description: Writable device required. }
+  /api/mobile/v1/profile/certifications:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listCertifications
+      summary: List certifications in resume order, including hidden entries
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ResumeEntryCursor' }
+      responses:
+        '200':
+          description: Up to 25 entries in saved order, with explicit nulls for unknown dates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/ProfileCertification' }
+                  nextCursor: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Cursor no longer in this profile. Reload from the first page. }
+    post:
+      operationId: changeCertification
+      summary: Create, edit, remove, restore or reorder certifications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: '#/components/schemas/CreateResumeEntry' }
+                - { $ref: '#/components/schemas/ReorderResumeEntries' }
+                - type: object
+                  additionalProperties: false
+                  required: [action, entry]
+                  properties:
+                    action: { $ref: '#/components/schemas/ResumeEntryAction' }
+                    entry: { $ref: '#/components/schemas/ProfileCertification' }
+      responses:
+        '200': { $ref: '#/components/responses/ProfileEntryCreated' }
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
+        '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/publications:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listPublications
+      summary: List publications in resume order, including hidden entries
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ResumeEntryCursor' }
+      responses:
+        '200':
+          description: Up to 25 entries in saved order with original citation formatting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/ProfilePublication' }
+                  nextCursor: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Cursor no longer in this profile. Reload from the first page. }
+    post:
+      operationId: changePublication
+      summary: Create, edit, remove, restore or reorder publications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: '#/components/schemas/CreateResumeEntry' }
+                - { $ref: '#/components/schemas/ReorderResumeEntries' }
+                - type: object
+                  additionalProperties: false
+                  required: [action, entry]
+                  properties:
+                    action: { $ref: '#/components/schemas/ResumeEntryAction' }
+                    entry: { $ref: '#/components/schemas/ProfilePublication' }
+      responses:
+        '200': { $ref: '#/components/responses/ProfileEntryCreated' }
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
+        '413': { description: Request exceeds 256 KiB. }
   /api/mobile/v1/profile/projects:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -2236,6 +2350,11 @@ components:
       name: dossier_session
       description: Existing encrypted Vitae browser session; approval also requires same origin.
   parameters:
+    ResumeEntryCursor:
+      name: after
+      in: query
+      description: Previous nextCursor (last entry ID). Omit on the first page.
+      schema: { type: string }
     PairingID:
       name: id
       in: path
@@ -2425,6 +2544,52 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    CreateResumeEntry:
+      type: object
+      description: Insert a blank entry first with onResumes enabled.
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [CREATE] }
+    ReorderResumeEntries:
+      type: object
+      description: Submit all IDs in the observed order and a permutation in the desired order. A changed order or membership rejects the entire request.
+      required: [action, previousIds, ids]
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [REORDER] }
+        previousIds: { type: array, uniqueItems: true, items: { type: string } }
+        ids: { type: array, uniqueItems: true, items: { type: string } }
+    ResumeEntryAction:
+      type: string
+      enum: [SAVE, REMOVE, RESTORE]
+      description: SAVE requires the complete entry and original revision. REMOVE requires the unchanged entry. RESTORE appends it using the removal snapshot, device, profile and key.
+    ProfileCertification:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, issuer, year, month, expiryYear, expiryMonth, credentialId, link, onResumes]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        name: { type: string, maxLength: 300 }
+        issuer: { type: string, maxLength: 200 }
+        year: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        month: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        expiryYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        expiryMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        credentialId: { type: string, maxLength: 200 }
+        link: { type: string, maxLength: 500 }
+        onResumes: { type: boolean }
+    ProfilePublication:
+      type: object
+      additionalProperties: false
+      required: [id, revision, citation, link, onResumes]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        citation: { type: string, maxLength: 3000 }
+        link: { type: string, maxLength: 500 }
+        onResumes: { type: boolean }
     ProfileProject:
       type: object
       additionalProperties: false
@@ -2640,6 +2805,10 @@ components:
         profile.projects.linkSkills: { type: boolean }
         profile.education.read: { type: boolean }
         profile.education.change: { type: boolean }
+        profile.certifications.read: { type: boolean }
+        profile.certifications.change: { type: boolean }
+        profile.publications.read: { type: boolean }
+        profile.publications.change: { type: boolean }
         profile.experience.change: { type: boolean }
         profile.experience.manage: { type: boolean }
         profile.experience.linkSkills: { type: boolean }

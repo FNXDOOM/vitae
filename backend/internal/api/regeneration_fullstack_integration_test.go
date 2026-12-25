@@ -157,6 +157,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			return "true"
 		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE", "DOSSIER_GO_EXPERIENCE_MANAGE",
 			"DOSSIER_GO_PROFILE_PROJECTS", "DOSSIER_GO_PROFILE_EDUCATION",
+			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -387,6 +388,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		testExperienceHTTPS(t, client, publicProxy.URL, requests, scope)
 		testProfileEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
+		testResumeEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1035,6 +1037,84 @@ func checkProviderOutcome(t *testing.T, client *http.Client, origin string, h *r
 	}
 	if h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 1 || len(h.mustJobs()) != 1 || len(h.mustBindings(start.JobID)) != 1 {
 		t.Fatal("expected one attempt, job and binding")
+	}
+}
+
+func testResumeEntriesHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	for _, section := range []string{"certifications", "publications"} {
+		path := "/api/mobile/v1/profile/" + section + scope
+		key := "https-" + section
+		read := func() []domain.ResumeEntry {
+			t.Helper()
+			r := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+			var page domain.ResumeEntryPage
+			if r.status != 200 || json.Unmarshal(r.body, &page) != nil || page.ProfileID != requests.ready.ProfileID || page.NextCursor != nil {
+				t.Fatalf("%s page: %d", section, r.status)
+			}
+			return page.Items
+		}
+		create := func(suffix string) string {
+			t.Helper()
+			var id string
+			for _, expected := range []string{"", "true"} {
+				r := fullstackRequest(t, client, origin, requests, "POST", path, map[string]string{"action": "CREATE"}, key+suffix)
+				var result map[string]string
+				if r.status != 200 || json.Unmarshal(r.body, &result) != nil || result["id"] == "" ||
+					(id != "" && id != result["id"]) || r.header.Get("Idempotency-Replayed") != expected {
+					t.Fatalf("%s create: %d", section, r.status)
+				}
+				id = result["id"]
+			}
+			return id
+		}
+		a, b := create("-a"), create("-b")
+		items := read()
+		if len(items) < 2 || items[0].ID != b || items[1].ID != a || !items[0].OnResumes {
+			t.Fatalf("%s create order", section)
+		}
+		item := items[0]
+		item.Link, item.OnResumes = "https://example.org/print", false
+		if section == "certifications" {
+			year := 2023
+			item.Name, item.Issuer, item.CredentialID, item.Year = "Print", "Studio", "A-1", &year
+		} else {
+			item.Citation = "**Print**\n*Second edition*"
+		}
+		change := func(action string, entry domain.ResumeEntry, suffix string) {
+			t.Helper()
+			replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": action, "entry": entry}, key+suffix)
+		}
+		change("SAVE", item, "-save")
+		ids := make([]string, len(items))
+		for i, row := range items {
+			ids[i] = row.ID
+		}
+		order := append([]string{}, ids...)
+		order[0], order[1] = a, b
+		replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": "REORDER", "previousIds": ids, "ids": order}, key+"-order")
+		moved := read()
+		if moved[0].ID != a || !moved[1].Revision.After(item.Revision) {
+			t.Fatalf("%s reorder", section)
+		}
+		item.Revision = moved[1].Revision
+		if !reflect.DeepEqual(item, moved[1]) {
+			t.Fatalf("%s changed during reorder", section)
+		}
+		change("REMOVE", item, "-remove")
+		if len(read()) != len(items)-1 {
+			t.Fatalf("%s removal failed", section)
+		}
+		change("RESTORE", item, "-remove")
+		restored := read()
+		last := restored[len(restored)-1]
+		if !last.Revision.After(item.Revision) {
+			t.Fatal("restore did not advance revision")
+		}
+		item.Revision = last.Revision
+		if len(restored) != len(items) || !reflect.DeepEqual(item, last) {
+			t.Fatalf("%s incomplete restore", section)
+		}
 	}
 }
 

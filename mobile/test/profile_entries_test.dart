@@ -47,6 +47,7 @@ Future<void> open(
   WidgetTester tester,
   Future<http.Response> Function(http.Request) send, {
   bool project = true,
+  EntrySection? section,
   bool writable = true,
   bool link = false,
 }) async {
@@ -58,7 +59,9 @@ Future<void> open(
         api: LiveApi(server, client: MockClient(send)),
         device: Device(Uri.parse(server), 'token'),
         profile: 'p1',
-        project: project,
+        section:
+            section ??
+            (project ? EntrySection.projects : EntrySection.education),
         writable: writable,
         canLinkSkills: link,
       ),
@@ -74,7 +77,153 @@ Future<void> tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+Json resumeEntry(EntrySection section, String id) => {
+  'id': id,
+  'revision': '2026-12-19T12:00:00Z',
+  'onResumes': false,
+  'link': 'https://example.org',
+  if (section == EntrySection.publications)
+    'citation': '**Paper $id**\nSecond line'
+  else ...{
+    'name': 'Certification $id',
+    'credentialId': 'ref-$id',
+    'issuer': 'Studio',
+    'year': 2024,
+    'month': null,
+    'expiryYear': null,
+    'expiryMonth': null,
+  },
+};
+
 void main() {
+  for (final section in [
+    EntrySection.certifications,
+    EntrySection.publications,
+  ]) {
+    final first = resumeEntry(section, 'z');
+    final second = resumeEntry(section, 'a');
+    final menu = find.byTooltip('Manage ${section.label}');
+    testWidgets(
+      '${section.name} sends both complete orders and retries with the same key',
+      (tester) async {
+        final writes = <http.Request>[];
+        await open(tester, (r) async {
+          if (r.method == 'GET') {
+            if (writes.length == 2) return page([second, first]);
+            return r.url.queryParameters['after'] == 'z'
+                ? page([second])
+                : page([first], next: 'z');
+          }
+          writes.add(r);
+          return http.Response('', writes.length == 1 ? 502 : 204);
+        }, section: section);
+        expect(find.textContaining('Hidden from resumes'), findsNWidgets(2));
+        await tap(tester, menu.first);
+        expect(find.text('Move up'), findsNothing);
+        expect(find.text('Manage skills'), findsNothing);
+        await tap(tester, find.text('Move down'));
+        await tap(tester, find.text('Retry change'));
+        expect(writes, hasLength(2));
+        expect(writes.first.url.path, '/api/mobile/v1/profile/${section.name}');
+        expect(writes.first.url.queryParameters, {'profileId': 'p1'});
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+        expect(writes.first.body, writes.last.body);
+        expect(jsonDecode(writes.last.body), {
+          'action': 'REORDER',
+          'previousIds': ['z', 'a'],
+          'ids': ['a', 'z'],
+        });
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('a'))).dy,
+          lessThan(tester.getTopLeft(find.byKey(const ValueKey('z'))).dy),
+        );
+      },
+    );
+
+    testWidgets(
+      '${section.name} saves visibility and recovers Undo after a lost reply',
+      (tester) async {
+        final writes = <http.Request>[];
+        final saved = {
+          ...first,
+          'onResumes': true,
+          'revision': '2026-12-19T12:00:01Z',
+        };
+        await open(tester, (r) async {
+          if (r.method == 'GET') {
+            return page([
+              if (writes.isEmpty) first else if (writes.length != 2) saved,
+            ]);
+          }
+          writes.add(r);
+          return http.Response('', writes.length == 2 ? 502 : 204);
+        }, section: section);
+        await tap(tester, find.byKey(const ValueKey('z')));
+        await tap(tester, find.byKey(const ValueKey('entry-onResumes')));
+        await tap(tester, find.text('Save'));
+        expect(jsonDecode(writes.single.body), {
+          'action': 'SAVE',
+          'entry': {...first, 'onResumes': true},
+        });
+        await tap(tester, menu);
+        await tap(tester, find.text('Remove'));
+        await tap(tester, find.text('Remove'));
+        await tap(tester, find.text('Reload entries'));
+        await tap(tester, find.text('Undo'));
+        expect(writes, hasLength(3));
+        expect(jsonDecode(writes[1].body), {
+          'action': 'REMOVE',
+          'entry': saved,
+        });
+        expect(jsonDecode(writes[2].body), {
+          'action': 'RESTORE',
+          'entry': saved,
+        });
+        expect(
+          writes[1].headers['Idempotency-Key'],
+          writes[2].headers['Idempotency-Key'],
+        );
+        expect(find.text('Undo'), findsNothing);
+      },
+    );
+    testWidgets(
+      '${section.name} reader sees hidden items without write controls',
+      (tester) async {
+        await open(
+          tester,
+          (_) async => page([first]),
+          section: section,
+          writable: false,
+        );
+        expect(menu, findsNothing);
+        expect(find.byTooltip('Add ${section.label}'), findsNothing);
+        await tap(tester, find.byKey(const ValueKey('z')));
+        expect(find.text('Save'), findsNothing);
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+          isNull,
+        );
+      },
+    );
+  }
+
+  testWidgets('reject incomplete certification dates before showing controls', (
+    tester,
+  ) async {
+    final row = resumeEntry(EntrySection.certifications, 'z')
+      ..remove('expiryMonth');
+    await open(
+      tester,
+      (_) async => page([row]),
+      section: EntrySection.certifications,
+    );
+    expect(find.text('Reload entries'), findsOneWidget);
+    expect(find.byTooltip('Manage certification'), findsNothing);
+  });
   testWidgets('read-only education follows cursors and cannot edit', (
     tester,
   ) async {

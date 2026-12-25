@@ -101,6 +101,8 @@ void main() {
                   'profile.languages.change': mode != 'reader',
                   'profile.projects.read': true,
                   'profile.education.read': true,
+                  'profile.certifications.read': true,
+                  'profile.publications.read': true,
                   'profile.photo.read': true,
                   'profile.basics.read': true,
                 },
@@ -167,6 +169,8 @@ void main() {
         'Skills',
         'Projects',
         'Education',
+        'Certifications',
+        'Publications',
         'Languages',
       ]) {
         expect(find.text(label), findsOneWidget);

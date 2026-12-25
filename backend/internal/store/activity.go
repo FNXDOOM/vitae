@@ -195,6 +195,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "Skill", "Project", "ProjectSkill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "education", "educationRestore":
 			lock = `LOCK TABLE "Education" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "certifications", "certificationsRestore":
+			lock = `LOCK TABLE "Certification" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "publications", "publicationsRestore":
+			lock = `LOCK TABLE "Publication" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		}
 		if lock != "" && s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, lock); err != nil {
@@ -213,7 +217,9 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		// Profile edits and explicitly unlinked inbox dismissals have no application.
 		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages" ||
 			namespace == "experience" || namespace == "experienceManage" || namespace == "experienceRestore" ||
-			namespace == "projects" || namespace == "projectsRestore" || namespace == "education" || namespace == "educationRestore"
+			namespace == "projects" || namespace == "projectsRestore" || namespace == "education" || namespace == "educationRestore" ||
+			namespace == "certifications" || namespace == "certificationsRestore" ||
+			namespace == "publications" || namespace == "publicationsRestore"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

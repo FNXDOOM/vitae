@@ -1305,25 +1305,19 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               _capabilities['profile.experience.linkSkills'] == true &&
               _capabilities['profile.skills.change'] == true,
         ),
-      if (_capabilities['profile.projects.read'] == true)
-        'Projects': ProfileEntriesScreen(
-          api: api,
-          device: device,
-          profile: profile,
-          project: true,
-          writable: _capabilities['profile.projects.change'] == true,
-          canLinkSkills:
-              _capabilities['profile.projects.linkSkills'] == true &&
-              _capabilities['profile.skills.change'] == true,
-        ),
-      if (_capabilities['profile.education.read'] == true)
-        'Education': ProfileEntriesScreen(
-          api: api,
-          device: device,
-          profile: profile,
-          project: false,
-          writable: _capabilities['profile.education.change'] == true,
-        ),
+      for (final section in EntrySection.values)
+        if (_capabilities['profile.${section.name}.read'] == true)
+          section.title: ProfileEntriesScreen(
+            api: api,
+            device: device,
+            profile: profile,
+            section: section,
+            writable: _capabilities['profile.${section.name}.change'] == true,
+            canLinkSkills:
+                section == EntrySection.projects &&
+                _capabilities['profile.projects.linkSkills'] == true &&
+                _capabilities['profile.skills.change'] == true,
+          ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(
           api: api,
