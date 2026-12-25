@@ -9,6 +9,19 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
+const experienceQuery = `SELECT id,role,company,location,descriptor,bullets,
+	"startYear","startMonth","endYear","endMonth","current",volunteering,"updatedAt"
+	FROM "Experience" WHERE "profileId"=?`
+
+func scanExperience(row rowScanner) (domain.Experience, error) {
+	var item domain.Experience
+	var rev timestamp
+	err := row.Scan(&item.ID, &item.Role, &item.Company, &item.Location, &item.Descriptor, &item.Bullets,
+		&item.StartYear, &item.StartMonth, &item.EndYear, &item.EndMonth, &item.Current, &item.Volunteering, &rev)
+	item.Revision = rev.Time.UTC()
+	return item, err
+}
+
 func (s *Store) ProfileExperience(ctx context.Context, profile, after string) (domain.ExperiencePage, error) {
 	const size = 25
 	var page domain.ExperiencePage
@@ -18,16 +31,7 @@ func (s *Store) ProfileExperience(ctx context.Context, profile, after string) (d
 		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT id FROM "Profile" WHERE id=?`), profile).Scan(&exists); err != nil {
 			return notFoundOrWrap("profile", err)
 		}
-		items, err := querySnapshotRows(ctx, s, tx, `SELECT id,role,company,location,descriptor,bullets,
-			"startYear","startMonth","endYear","endMonth","current",volunteering,"updatedAt"
-			FROM "Experience" WHERE "profileId"=? AND id>? ORDER BY id LIMIT ?`, []any{profile, after, size + 1}, func(row rowScanner) (domain.Experience, error) {
-			var item domain.Experience
-			var rev timestamp
-			err := row.Scan(&item.ID, &item.Role, &item.Company, &item.Location, &item.Descriptor, &item.Bullets,
-				&item.StartYear, &item.StartMonth, &item.EndYear, &item.EndMonth, &item.Current, &item.Volunteering, &rev)
-			item.Revision = rev.Time.UTC()
-			return item, err
-		})
+		items, err := querySnapshotRows(ctx, s, tx, experienceQuery+` AND id>? ORDER BY id LIMIT ?`, []any{profile, after, size + 1}, scanExperience)
 		if err != nil {
 			return err
 		}

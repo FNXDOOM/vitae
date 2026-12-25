@@ -455,6 +455,106 @@ paths:
         '403': { description: Writable device required. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Missing or stale entry or conflicting request key. }
+  /api/mobile/v1/profile/experience/manage:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getExperienceManagement
+      summary: Read one role and its current skill links for a writable device
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Exact removal snapshot and available skill choices. Choices are empty without profile.skills.change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, entry, skillIds, skills]
+                properties:
+                  profileId: { type: string }
+                  entry: { $ref: '#/components/schemas/ExperienceSnapshot' }
+                  skillIds: { $ref: '#/components/schemas/ExperienceSkillIds' }
+                  skills:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        '400': { description: Invalid profile or role ID. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable device required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Inconsistent or oversized skill set. }
+    post:
+      operationId: manageProfileExperience
+      summary: Create or move a role, remove or restore it, or update skill links
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              description: |
+                Send only the fields of one action. CREATE adds a blank role. LINK and ATTACH require profile.experience.linkSkills.
+                Pass the ordered skillIds from GET unchanged. RESTORE requires the original REMOVE body except for action,
+                the same profile, device and key. It restores the ID and surviving same-profile links at the end of the list.
+              properties:
+                action: { type: string, enum: [CREATE, VOLUNTEER, REMOVE, RESTORE, LINK, ATTACH] }
+                volunteering: { type: boolean }
+                id: { type: string }
+                revision: { type: string, format: date-time }
+                entry: { $ref: '#/components/schemas/ExperienceSnapshot' }
+                skillIds: { $ref: '#/components/schemas/ExperienceSkillIds' }
+                skillId: { type: string }
+                attached: { type: boolean }
+                name: { type: string, minLength: 1, maxLength: 100 }
+              oneOf:
+                - required: [volunteering]
+                  maxProperties: 2
+                  properties: { action: { enum: [CREATE] } }
+                - required: [id, revision, volunteering]
+                  maxProperties: 4
+                  properties: { action: { enum: [VOLUNTEER] } }
+                - required: [entry, skillIds]
+                  maxProperties: 3
+                  properties: { action: { enum: [REMOVE, RESTORE] } }
+                - required: [id, revision, skillIds, skillId, attached]
+                  maxProperties: 6
+                  properties: { action: { enum: [LINK] } }
+                - required: [id, revision, skillIds, name]
+                  maxProperties: 5
+                  properties: { action: { enum: [ATTACH] } }
+      responses:
+        '200':
+          description: CREATE returns the same role ID on an exact replay.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+        '204':
+          description: Non-create action saved or replayed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { description: Incorrect command or request key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable device required. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale role or links, conflicting receipt or concurrent write." }
   /api/mobile/v1/profile/languages:
     get:
       summary: Read languages shared across all profiles in saved order
@@ -2172,7 +2272,7 @@ components:
     Experience:
       type: object
       additionalProperties: false
-      description: All editable fields are required, including null date components. Lengths count UTF-16 units. Omit volunteering on writes.
+      description: All editable fields are required, including null dates. Omit volunteering on text and date edits.
       required: [id, revision, role, company, location, descriptor, bullets, startYear, startMonth, endYear, endMonth, current, volunteering]
       properties:
         id: { type: string }
@@ -2188,6 +2288,30 @@ components:
         endMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
         current: { type: boolean }
         volunteering: { type: boolean, readOnly: true }
+    ExperienceSkillIds:
+      type: array
+      maxItems: 1000
+      uniqueItems: true
+      items: { type: string }
+    ExperienceSnapshot:
+      type: object
+      additionalProperties: false
+      description: All fields including null dates. Lengths count UTF-16 units. Volunteering is included for removal and restoration.
+      required: [id, revision, role, company, location, descriptor, bullets, startYear, startMonth, endYear, endMonth, current, volunteering]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        role: { type: string, maxLength: 200 }
+        company: { type: string, maxLength: 200 }
+        location: { type: string, maxLength: 200 }
+        descriptor: { type: string, maxLength: 300 }
+        bullets: { type: string, maxLength: 10000 }
+        startYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        endYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        startMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        endMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        current: { type: boolean }
+        volunteering: { type: boolean }
     LanguageLevel:
       type: string
       enum: [NATIVE, C2, C1, B2, B1, A2, A1]
@@ -2325,6 +2449,8 @@ components:
         profile.languages.change: { type: boolean }
         profile.experience.read: { type: boolean }
         profile.experience.change: { type: boolean }
+        profile.experience.manage: { type: boolean }
+        profile.experience.linkSkills: { type: boolean }
         profile.basics.change: { type: boolean }
         profile.skills.change: { type: boolean }
         profile.skills.renameGroup: { type: boolean }

@@ -1,6 +1,11 @@
 part of 'live_api.dart';
 
 typedef ExperiencePage = ({List<ProfileExperience> items, String? next});
+typedef ExperienceDetails = ({
+  ProfileExperience entry,
+  List<String> skillIds,
+  Map<String, String> skills,
+});
 
 @immutable
 class ProfileExperience {
@@ -118,6 +123,64 @@ void _validateExperience(ProfileExperience item) {
 }
 
 extension LiveApiExperience on LiveApi {
+  Future<ExperienceDetails> experienceDetails(
+    Device device,
+    String profile,
+    ProfileExperience entry,
+  ) async {
+    final data = await _request(
+      'GET',
+      'profile/experience/manage',
+      device: device,
+      query: {'profileId': profile, 'id': entry.id},
+      expectedStatuses: {200},
+    );
+    final saved = ProfileExperience.fromJson(data['entry'] as Json);
+    if (data['profileId'] != profile ||
+        saved.volunteering != entry.volunteering ||
+        !mapEquals(saved.toSaveJson(), entry.toSaveJson())) {
+      throw const LiveError('This role has changed. Reload your profile.', 409);
+    }
+    final ids = List<String>.from(data['skillIds'] as List);
+    final skills = <String, String>{};
+    final choices = data['skills'] as List;
+    if (ids.length > 1000 ||
+        ids.toSet().length != ids.length ||
+        choices.length > 1000) {
+      throw const FormatException('Invalid skill list.');
+    }
+    for (final skill in choices.cast<Json>()) {
+      final id = skill['id'] as String;
+      if (id.isEmpty || skills.containsKey(id)) {
+        throw const FormatException('Invalid skill.');
+      }
+      skills[id] = skill['name'] as String;
+    }
+    return (entry: saved, skillIds: ids, skills: skills);
+  }
+
+  Future<String?> manageExperience(
+    Device device,
+    String profile,
+    Json command,
+    String key,
+  ) async {
+    final creating = command['action'] == 'CREATE';
+    final result = await _request(
+      'POST',
+      'profile/experience/manage',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      body: command,
+      expectedStatuses: {creating ? 200 : 204},
+    );
+    if (!creating) return null;
+    final id = result['id'] as String;
+    if (id.isEmpty) throw const FormatException('Missing created role ID.');
+    return id;
+  }
+
   Future<ExperiencePage> experiences(
     Device device,
     String profile, {

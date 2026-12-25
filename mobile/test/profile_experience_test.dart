@@ -43,12 +43,19 @@ Map<String, dynamic> experiencePage(
   String? nextCursor,
 }) => {'profileId': profileId, 'items': items, 'nextCursor': nextCursor};
 
-Widget app(LiveApi api, {bool writable = true}) => MaterialApp(
+Widget app(
+  LiveApi api, {
+  bool writable = true,
+  bool manage = false,
+  bool skills = false,
+}) => MaterialApp(
   home: ProfileExperienceScreen(
     api: api,
     device: Device(Uri.parse(server), 'token'),
     profile: 'p1',
     writable: writable,
+    canManage: manage,
+    canLinkSkills: skills,
   ),
 );
 
@@ -72,7 +79,320 @@ Future<void> saveEntry(WidgetTester tester, String id) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> choose(WidgetTester tester, String menu, String option) async {
+  await tester.tap(find.byTooltip(menu).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(option));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'only a writable, enabled editor with no pending edits can manage roles',
+    (tester) async {
+      final api = LiveApi(
+        server,
+        client: MockClient(
+          (_) async => reply(experiencePage([experienceRow('a')])),
+        ),
+      );
+      await tester.pumpWidget(
+        app(api, manage: true, writable: false, skills: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Manage role'), findsNothing);
+      expect(find.byTooltip('Add role'), findsNothing);
+      await tester.pumpWidget(app(api));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Manage role'), findsNothing);
+      await tester.pumpWidget(app(api, manage: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Manage role'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manage skills'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('experience-a-role')),
+        'Unfinished',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Save edits before managing roles.'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is PopupMenuButton),
+        findsNWidgets(2),
+      );
+      expect(
+        tester
+            .widgetList<PopupMenuButton>(
+              find.byWidgetPredicate((w) => w is PopupMenuButton),
+            )
+            .every((menu) => !menu.enabled),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'retry creates one volunteer role, shows it first and moves it to work',
+    (tester) async {
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          if (request.method == 'GET') {
+            return reply(
+              experiencePage([
+                experienceRow('a'),
+                if (writes.isNotEmpty)
+                  experienceRow(
+                    'z',
+                    role: '',
+                    company: '',
+                    volunteering: writes.length < 3,
+                  ),
+              ]),
+            );
+          }
+          writes.add(request);
+          if (writes.length == 1) return http.Response('', 503);
+          if (writes.length == 2) return reply({'id': 'z'});
+          return http.Response('', 204);
+        }),
+      );
+      await tester.pumpWidget(app(api, manage: true));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Add role', 'Add volunteer role');
+      expect(writes, hasLength(1));
+      await tester.tap(find.text('Retry change'));
+      await tester.pumpAndSettle();
+      expect(writes, hasLength(2));
+      expect(writes.first.url.path, '/api/mobile/v1/profile/experience/manage');
+      expect(writes.first.url.queryParameters, {'profileId': 'p1'});
+      expect(jsonDecode(writes.first.body), {
+        'action': 'CREATE',
+        'volunteering': true,
+      });
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      expect(writes.last.body, writes.first.body);
+      expect(
+        find.byKey(const ValueKey('experience-z-role')).hitTestable(),
+        findsOneWidget,
+      );
+      await choose(tester, 'Manage role', 'Move to work experience');
+      expect(jsonDecode(writes.last.body), {
+        'action': 'VOLUNTEER',
+        'id': 'z',
+        'revision': firstRevision,
+        'volunteering': false,
+      });
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        isNot(writes.first.headers['Idempotency-Key']),
+      );
+    },
+  );
+
+  testWidgets(
+    'remove confirms a complete snapshot; Undo reuses the same key and evidence',
+    (tester) async {
+      final row = experienceRow('a', volunteering: true);
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            writes.add(request);
+            return http.Response('', 204);
+          }
+          if (request.url.path.endsWith('/manage')) {
+            expect(request.url.queryParameters, {'profileId': 'p1', 'id': 'a'});
+            return reply({
+              'profileId': 'p1',
+              'entry': row,
+              'skills': [],
+              'skillIds': ['s1', 's2'],
+            });
+          }
+          return reply(experiencePage([if (writes.length != 1) row]));
+        }),
+      );
+      await tester.pumpWidget(app(api, manage: true));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Manage role', 'Remove role');
+      expect(writes, isEmpty);
+      await tester.tap(find.text('Remove role'));
+      await tester.pumpAndSettle();
+      expect(find.text('No experience entries saved.'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(writes, hasLength(2));
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      for (final (index, action) in ['REMOVE', 'RESTORE'].indexed) {
+        expect(jsonDecode(writes[index].body), {
+          'action': action,
+          'entry': row,
+          'skillIds': ['s1', 's2'],
+        });
+      }
+    },
+  );
+
+  testWidgets(
+    'reload after an unconfirmed deletion keeps Undo without resending',
+    (tester) async {
+      final row = experienceRow('a');
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            writes.add(request);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }
+          if (request.url.path.endsWith('/manage')) {
+            return reply({
+              'profileId': 'p1',
+              'entry': row,
+              'skills': [],
+              'skillIds': [],
+            });
+          }
+          return reply(experiencePage([if (writes.length != 1) row]));
+        }),
+      );
+      await tester.pumpWidget(app(api, manage: true));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Manage role', 'Remove role');
+      await tester.tap(find.text('Remove role'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reload profile'));
+      await tester.pumpAndSettle();
+      expect(writes, hasLength(1));
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(writes.last.body)['action'], 'RESTORE');
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      expect(find.text('Undo'), findsNothing);
+    },
+  );
+
+  for (final revision in [firstRevision, nextRevision]) {
+    testWidgets(
+      'changed details stop removal before confirmation ($revision)',
+      (tester) async {
+        var writes = 0;
+        final api = LiveApi(
+          server,
+          client: MockClient((r) async {
+            if (r.method != 'GET') writes++;
+            if (r.url.path.endsWith('/manage')) {
+              return reply({
+                'profileId': 'p1',
+                'entry': experienceRow(
+                  'a',
+                  revision: revision,
+                  role: 'Changed',
+                ),
+                'skills': [],
+                'skillIds': [],
+              });
+            }
+            return reply(experiencePage([experienceRow('a')]));
+          }),
+        );
+        await tester.pumpWidget(app(api, manage: true));
+        await tester.pumpAndSettle();
+        await choose(tester, 'Manage role', 'Remove role');
+        expect(
+          find.text('This role has changed. Reload your profile.'),
+          findsOneWidget,
+        );
+        expect(find.text('Remove this role?'), findsNothing);
+        expect(writes, 0);
+      },
+    );
+  }
+
+  testWidgets(
+    'searches a large skill list, unlinks and attaches with fresh evidence',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            writes.add(r);
+            return http.Response('', 204);
+          }
+          final row = experienceRow(
+            'a',
+            revision: writes.isEmpty ? firstRevision : nextRevision,
+          );
+          if (r.url.path.endsWith('/manage')) {
+            return reply({
+              'profileId': 'p1',
+              'entry': row,
+              'skillIds': [if (writes.isEmpty) 's998'],
+              'skills': [
+                for (var i = 0; i < 999; i++) {'id': 's$i', 'name': 'Skill $i'},
+              ],
+            });
+          }
+          return reply(experiencePage([row]));
+        }),
+      );
+      await tester.pumpWidget(app(api, manage: true, skills: true));
+      await tester.pumpAndSettle();
+      for (final name in ['Skill 998', ' Writing ']) {
+        await choose(tester, 'Manage role', 'Manage skills');
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          ),
+          name,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(writes.isEmpty ? 'Skill 998' : 'Add and link skill').last,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(writes, hasLength(2));
+      expect(jsonDecode(writes.first.body), {
+        'action': 'LINK',
+        'id': 'a',
+        'revision': firstRevision,
+        'skillIds': ['s998'],
+        'skillId': 's998',
+        'attached': false,
+      });
+      expect(jsonDecode(writes.last.body), {
+        'action': 'ATTACH',
+        'id': 'a',
+        'revision': nextRevision,
+        'skillIds': [],
+        'name': 'Writing',
+      });
+    },
+  );
+
   testWidgets('loads all experience pages and displays volunteer read-only', (
     tester,
   ) async {

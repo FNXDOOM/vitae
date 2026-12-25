@@ -289,6 +289,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.ProfileExperience {
 		allowed["profile.experience.read"] = true
 		allowed["profile.experience.change"] = !identity.ReadOnly
+		if s.config.ExperienceManage && !identity.ReadOnly {
+			allowed["profile.experience.manage"] = true
+			allowed["profile.experience.linkSkills"] = s.config.ProfileSkills
+		}
 	}
 	if s.config.ProfileLanguages {
 		allowed["profile.languages.read"] = true

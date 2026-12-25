@@ -1299,6 +1299,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           device: device,
           profile: profile,
           writable: _capabilities['profile.experience.change'] == true,
+          canManage: _capabilities['profile.experience.manage'] == true,
+          canLinkSkills:
+              _capabilities['profile.experience.linkSkills'] == true &&
+              _capabilities['profile.skills.change'] == true,
         ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(

@@ -103,6 +103,9 @@ func (s *Server) disabledApplicationService(path string) bool {
 	if path == "/api/mobile/v1/profile/experience" {
 		return !s.config.ProfileExperience
 	}
+	if path == "/api/mobile/v1/profile/experience/manage" {
+		return !s.config.ProfileExperience || !s.config.ExperienceManage
+	}
 	if path == "/api/mobile/v1/profile/languages" {
 		return !s.config.ProfileLanguages
 	}

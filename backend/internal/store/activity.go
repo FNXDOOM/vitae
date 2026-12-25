@@ -187,6 +187,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "ProfileField" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "languages":
 			lock = `LOCK TABLE "Language" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "experienceManage", "experienceRestore":
+			// Web link changes do not advance the role timestamp. Stabilize
+			// membership and sort bounds before opening the write snapshot.
+			lock = `LOCK TABLE "Skill", "Experience", "ExperienceSkill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		}
 		if lock != "" && s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, lock); err != nil {
@@ -203,7 +207,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		var a domain.Application
 		var err error
 		// Profile edits and explicitly unlinked inbox dismissals have no application.
-		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages" || namespace == "experience"
+		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages" ||
+			namespace == "experience" || namespace == "experienceManage" || namespace == "experienceRestore"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

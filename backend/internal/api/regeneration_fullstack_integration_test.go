@@ -155,7 +155,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			return "true"
 		case "DOSSIER_GO_APPLICATION_DETAILS", "DOSSIER_GO_INBOX_MANAGE", "DOSSIER_GO_MATCH_SKILLS", "DOSSIER_GO_POSITION_SEARCH", "DOSSIER_GO_POSITION_SCORE", "DOSSIER_GO_GMAIL_DELIVERY", "DOSSIER_GO_AGENT_DOCUMENTS", "DOSSIER_GO_AGENT_PREPARE", "DOSSIER_GO_PROFILE_SKILLS":
 			return "true"
-		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE",
+		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE", "DOSSIER_GO_EXPERIENCE_MANAGE",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -384,6 +384,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		if savedRole := readRole(); savedRole.Bullets != role.Bullets || savedRole.Revision.Equal(role.Revision) {
 			t.Fatal("missing HTTPS role edit")
 		}
+		testExperienceHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1032,6 +1033,56 @@ func checkProviderOutcome(t *testing.T, client *http.Client, origin string, h *r
 	}
 	if h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 1 || len(h.mustJobs()) != 1 || len(h.mustBindings(start.JobID)) != 1 {
 		t.Fatal("expected one attempt, job and binding")
+	}
+}
+
+func testExperienceHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	target := "/api/mobile/v1/profile/experience/manage" + scope
+	var id string
+	for _, replay := range []string{"", "true"} {
+		res := fullstackRequest(t, client, origin, requests, "POST", target, map[string]any{"action": "CREATE", "volunteering": false}, "https-create-experience")
+		var result map[string]string
+		if res.status != 200 || json.Unmarshal(res.body, &result) != nil || result["id"] == "" || (id != "" && id != result["id"]) || res.header.Get("Idempotency-Replayed") != replay {
+			t.Fatalf("create role or replay: %d", res.status)
+		}
+		id = result["id"]
+	}
+	read := func() domain.ExperienceDetails {
+		t.Helper()
+		res := fullstackRequest(t, client, origin, requests, "GET", target+"&id="+id, nil, "")
+		var state domain.ExperienceDetails
+		if res.status != 200 || json.Unmarshal(res.body, &state) != nil || state.Entry.ID != id || state.ProfileID != requests.ready.ProfileID {
+			t.Fatalf("role details: %d", res.status)
+		}
+		return state
+	}
+	state := read()
+	replayFullstackWrite(t, client, origin, requests, target, map[string]any{"action": "VOLUNTEER", "id": id, "revision": state.Entry.Revision, "volunteering": true}, "https-volunteer-experience")
+	state = read()
+	replayFullstackWrite(t, client, origin, requests, target, map[string]any{"action": "ATTACH", "id": id, "revision": state.Entry.Revision, "skillIds": state.SkillIDs, "name": "Sketch"}, "https-attach-experience")
+	state = read()
+	if !state.Entry.Volunteering || len(state.SkillIDs) != 1 {
+		t.Fatal("missing volunteer evidence")
+	}
+	skill := state.SkillIDs[0]
+	for _, attached := range []bool{false, true} {
+		replayFullstackWrite(t, client, origin, requests, target, map[string]any{"action": "LINK", "id": id, "revision": state.Entry.Revision, "skillIds": state.SkillIDs, "skillId": skill, "attached": attached}, fmt.Sprintf("https-link-experience-%t", attached))
+		state = read()
+		if (len(state.SkillIDs) == 1) != attached {
+			t.Fatal("wrong skill link state")
+		}
+	}
+	body := map[string]any{"action": "REMOVE", "entry": state.Entry, "skillIds": state.SkillIDs}
+	replayFullstackWrite(t, client, origin, requests, target, body, "https-remove-experience")
+	if res := fullstackRequest(t, client, origin, requests, "GET", target+"&id="+id, nil, ""); res.status != 404 {
+		t.Fatalf("removed role read: %d", res.status)
+	}
+	body["action"] = "RESTORE"
+	replayFullstackWrite(t, client, origin, requests, target, body, "https-remove-experience")
+	after := read()
+	if !after.Entry.Volunteering || len(after.SkillIDs) != 1 || after.SkillIDs[0] != skill {
+		t.Fatal("missing restored evidence")
 	}
 }
 

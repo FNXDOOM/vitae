@@ -28,3 +28,28 @@ type ExperiencePage struct {
 	Items      []Experience `json:"items"`
 	NextCursor *string      `json:"nextCursor"`
 }
+
+type ExperienceSkill struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type ExperienceDetails struct {
+	ProfileID string            `json:"profileId"`
+	Entry     Experience        `json:"entry"`
+	SkillIDs  []string          `json:"skillIds"`
+	Skills    []ExperienceSkill `json:"skills"`
+}
+
+// ExperienceCommand is the normalized input bound to a device receipt.
+type ExperienceCommand struct {
+	Action       string
+	ID           string
+	Revision     time.Time
+	Volunteering bool
+	Entry        *Experience
+	SkillIDs     []string
+	SkillID      string
+	Attached     bool
+	Name         string
+}

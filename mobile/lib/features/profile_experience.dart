@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import 'experience_skills.dart';
+
+typedef _RoleRequest = ({Json body, String key});
 
 class ProfileExperienceScreen extends StatefulWidget {
   const ProfileExperienceScreen({
@@ -9,12 +12,15 @@ class ProfileExperienceScreen extends StatefulWidget {
     required this.device,
     required this.profile,
     required this.writable,
+    this.canManage = false,
+    this.canLinkSkills = false,
   });
 
   final LiveApi api;
   final Device device;
   final String profile;
   final bool writable;
+  final bool canManage, canLinkSkills;
 
   @override
   State<ProfileExperienceScreen> createState() => _ProfileExperienceState();
@@ -106,6 +112,15 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
   String? error;
   bool busy = false;
   bool stale = false;
+  _RoleRequest? pending, removed;
+  bool get manage => widget.writable && widget.canManage;
+  bool get ready =>
+      manage &&
+      drafts != null &&
+      !busy &&
+      !stale &&
+      !hasLocalWork &&
+      pending == null;
 
   List<_ExperienceDraft> get entries => drafts ?? const <_ExperienceDraft>[];
 
@@ -168,7 +183,7 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     }
   }
 
-  Future<void> load() async {
+  Future<void> load({String? showFirst}) async {
     if (busy) return;
     setState(() {
       busy = true;
@@ -177,11 +192,30 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     try {
       final items = await _fetchAll();
       if (!mounted) return;
+      if (showFirst != null) {
+        final index = items.indexWhere((item) => item.id == showFirst);
+        if (index < 0) {
+          throw const FormatException('Created role is unavailable.');
+        }
+        items.insert(0, items.removeAt(index));
+      }
       final nextDrafts = _newDrafts(items);
       setState(() {
+        // A reload after a lost reply must not repeat a deletion. Keep the
+        // original request for Undo; the server still requires its receipt.
+        bool present(_RoleRequest request) =>
+            items.any((item) => item.id == request.body['entry']['id']);
+        final request = pending;
+        if (request != null &&
+            request.body['action'] == 'REMOVE' &&
+            !present(request)) {
+          removed = request;
+        }
+        if (removed != null && present(removed!)) removed = null;
         _disposeDrafts(entries);
         drafts = nextDrafts;
         stale = false;
+        pending = null;
         error = null;
         busy = false;
       });
@@ -220,6 +254,140 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
     if (busy) return;
     if (hasLocalWork && (!await _confirmReload() || !mounted)) return;
     await load();
+  }
+
+  Future<void> _sendRole(_RoleRequest request) async {
+    if (!manage ||
+        busy ||
+        hasLocalWork ||
+        (pending != null && pending != request)) {
+      return;
+    }
+    final action = request.body['action'];
+    if ((action == 'ATTACH' || action == 'LINK') && !widget.canLinkSkills) {
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    String? created;
+    try {
+      created = await widget.api.manageExperience(
+        widget.device,
+        widget.profile,
+        request.body,
+        request.key,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        stale = true;
+        if (e is LiveError && e.status >= 400 && e.status < 500) {
+          pending = null;
+          error = e.message;
+        } else {
+          pending = request;
+          error =
+              'Change unconfirmed. Retry the same request or reload to check.';
+        }
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      stale = true;
+      pending = null;
+      if (action == 'REMOVE') removed = request;
+      if (action == 'RESTORE') removed = null;
+    });
+    await load(showFirst: created);
+    if (mounted && !stale && (action == 'LINK' || action == 'ATTACH')) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Role skills updated.')));
+    }
+  }
+
+  Future<void> _manageRole(ProfileExperience entry, String action) async {
+    if (!ready) return;
+    if (action == 'VOLUNTEER') {
+      await _sendRole((
+        body: {
+          'action': action,
+          'id': entry.id,
+          'revision': entry.revision,
+          'volunteering': !entry.volunteering,
+        },
+        key: draftKey(),
+      ));
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    late final ExperienceDetails details;
+    try {
+      details = await widget.api.experienceDetails(
+        widget.device,
+        widget.profile,
+        entry,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        stale = true;
+        error = e is LiveError
+            ? e.message
+            : 'Could not check this role. Reload before trying again.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    Json? body;
+    if (action == 'REMOVE') {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Remove this role?'),
+          content: Text(
+            'This removes the role and its ${details.skillIds.length} skill links. Skills stay in your profile. You can undo the last removal while this screen is open.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Remove role'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+      body = {
+        'action': 'REMOVE',
+        'entry': {
+          ...details.entry.toSaveJson(),
+          'volunteering': details.entry.volunteering,
+        },
+        'skillIds': details.skillIds,
+      };
+    } else if (widget.canLinkSkills) {
+      body = await showDialog<Json>(
+        context: context,
+        builder: (_) => ExperienceSkillsDialog(details: details),
+      );
+    }
+    if (mounted && ready && body != null) {
+      await _sendRole((body: body, key: draftKey()));
+    }
   }
 
   Future<void> save(_ExperienceDraft draft) async {
@@ -398,7 +566,41 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(roleLabel, style: Theme.of(context).textTheme.titleLarge),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      roleLabel,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  if (manage)
+                    PopupMenuButton<String>(
+                      tooltip: 'Manage role',
+                      enabled: ready,
+                      onSelected: (action) => _manageRole(draft.entry, action),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'VOLUNTEER',
+                          child: Text(
+                            draft.entry.volunteering
+                                ? 'Move to work experience'
+                                : 'Move to volunteering',
+                          ),
+                        ),
+                        if (widget.canLinkSkills)
+                          const PopupMenuItem(
+                            value: 'SKILLS',
+                            child: Text('Manage skills'),
+                          ),
+                        const PopupMenuItem(
+                          value: 'REMOVE',
+                          child: Text('Remove role'),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
               if (companyLabel.isNotEmpty) Text(companyLabel),
               const SizedBox(height: 12),
               _field(draft, 'role', 'Role', draft.role, 200),
@@ -508,6 +710,24 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
       appBar: AppBar(
         title: const Text('Experience'),
         actions: [
+          if (manage)
+            PopupMenuButton<bool>(
+              tooltip: 'Add role',
+              icon: const Icon(Icons.add),
+              enabled: ready,
+              onSelected: (volunteer) {
+                if (ready) {
+                  _sendRole((
+                    body: {'action': 'CREATE', 'volunteering': volunteer},
+                    key: draftKey(),
+                  ));
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('Add work experience')),
+                PopupMenuItem(value: true, child: Text('Add volunteer role')),
+              ],
+            ),
           IconButton(
             tooltip: 'Reload experience',
             onPressed: busy ? null : reload,
@@ -519,12 +739,30 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
         child: Column(
           children: [
             if (busy) const LinearProgressIndicator(),
+            if (removed case final deletion? when manage)
+              ListTile(
+                title: const Text('Role removed.'),
+                trailing: TextButton(
+                  onPressed: ready
+                      ? () => _sendRole((
+                          body: {...deletion.body, 'action': 'RESTORE'},
+                          key: deletion.key,
+                        ))
+                      : null,
+                  child: const Text('Undo'),
+                ),
+              ),
             if (error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Column(
                   children: [
                     Text(error!),
+                    if (pending case final request?)
+                      TextButton(
+                        onPressed: busy ? null : () => _sendRole(request),
+                        child: const Text('Retry change'),
+                      ),
                     TextButton(
                       onPressed: busy ? null : reload,
                       child: const Text('Reload profile'),
@@ -536,10 +774,15 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
               child: drafts == null
                   ? const SizedBox.shrink()
                   : ListView(
+                      key: ValueKey(entries.firstOrNull?.entry.id),
                       padding: const EdgeInsets.all(16),
                       children: [
                         if (widget.writable && entries.isNotEmpty)
-                          const Text('Save each entry separately.'),
+                          Text(
+                            manage && hasLocalWork
+                                ? 'Save edits before managing roles.'
+                                : 'Save each entry separately.',
+                          ),
                         const SizedBox(height: 16),
                         if (entries.isEmpty)
                           const Text('No experience entries saved.'),
