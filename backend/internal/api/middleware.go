@@ -97,6 +97,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 
 // Keep disabled services invisible before TLS checks and token lookups.
 func (s *Server) disabledApplicationService(path string) bool {
+	if strings.HasPrefix(path, "/api/web/") {
+		return !s.config.WebApplications
+	}
 	if path == "/api/mobile/v1/profile/languages" {
 		return !s.config.ProfileLanguages
 	}
@@ -128,6 +131,9 @@ func (s *Server) disabledApplicationService(path string) bool {
 		return !s.config.Positions || !s.config.PositionSearch || s.config.NextInternalURL == ""
 	}
 	if path == "/api/mobile/v1/positions" || strings.HasPrefix(path, "/api/mobile/v1/positions/") {
+		if strings.HasSuffix(path, "/unsave") {
+			return !s.config.Positions || !s.config.PositionUnsave
+		}
 		if strings.HasSuffix(path, "/score") {
 			return !s.config.Positions || !s.config.PositionScore || s.config.NextInternalURL == ""
 		}
@@ -186,7 +192,7 @@ func (s *Server) requireTransport(next http.Handler) http.Handler {
 			writer.WriteHeader(http.StatusNotFound)
 			return
 		}
-		if !strings.HasPrefix(request.URL.Path, "/api/mobile/") || !s.config.RequireTLS {
+		if !s.config.RequireTLS || (!strings.HasPrefix(request.URL.Path, "/api/mobile/") && !strings.HasPrefix(request.URL.Path, "/api/web/")) {
 			next.ServeHTTP(writer, request)
 			return
 		}
@@ -194,7 +200,7 @@ func (s *Server) requireTransport(next http.Handler) http.Handler {
 			s.writeAPIError(writer, request, apiError{
 				status:  http.StatusBadRequest,
 				code:    "insecure_transport",
-				message: "Mobile connections require HTTPS.",
+				message: "This connection requires HTTPS.",
 			})
 			return
 		}
@@ -259,7 +265,7 @@ func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
 			s.writeAPIError(writer, request, apiError{
 				status:  http.StatusForbidden,
 				code:    "cross_origin",
-				message: "This approval must come from the Vitae web app.",
+				message: "This request must come from the Vitae web app.",
 			})
 			return
 		}
@@ -268,7 +274,7 @@ func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
 			s.writeAPIError(writer, request, apiError{
 				status:  http.StatusUnauthorized,
 				code:    "unauthorized",
-				message: "Sign in to Vitae before approving a device.",
+				message: "Sign in to Vitae to continue.",
 			})
 			return
 		}
@@ -276,7 +282,7 @@ func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
 			s.writeAPIError(writer, request, apiError{
 				status:  http.StatusUnauthorized,
 				code:    "unauthorized",
-				message: "Sign in to Vitae before approving a device.",
+				message: "Sign in to Vitae to continue.",
 			})
 			return
 		}

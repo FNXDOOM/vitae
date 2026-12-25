@@ -25,6 +25,8 @@ type Config struct {
 	GoDocumentAI          bool
 	PDFRead               bool
 	Positions             bool
+	PositionUnsave        bool
+	WebApplications       bool
 	PositionSearch        bool
 	PositionScore         bool
 	Activity              bool
@@ -98,6 +100,8 @@ func Parse(getenv func(string) string) (Config, error) {
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_PDF_READ":            &configuration.PDFRead,
 		"DOSSIER_GO_POSITIONS":           &configuration.Positions,
+		"DOSSIER_GO_POSITION_UNSAVE":     &configuration.PositionUnsave,
+		"DOSSIER_GO_WEB_APPLICATIONS":    &configuration.WebApplications,
 		"DOSSIER_GO_POSITION_SEARCH":     &configuration.PositionSearch,
 		"DOSSIER_GO_POSITION_SCORE":      &configuration.PositionScore,
 		"DOSSIER_GO_ACTIVITY":            &configuration.Activity,

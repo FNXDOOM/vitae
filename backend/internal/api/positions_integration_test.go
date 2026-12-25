@@ -5,6 +5,7 @@ package api
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
@@ -75,4 +76,40 @@ func TestPositionsJourney(t *testing.T) {
 	if err := env.database.DB.QueryRow(`SELECT COUNT(*) FROM "Application" WHERE "postingText"='Full posting'`).Scan(&n); err != nil || n != 1 {
 		t.Fatal("expected exactly one draft", err)
 	}
+}
+
+func TestUnsavePosition(t *testing.T) {
+	env := newTestAPI(t)
+	env.server.config.Positions = true
+	token := bearer(env.issueToken(t, false))
+	readonly := bearer(env.issueToken(t, true))
+	const path = "/api/mobile/v1/positions/saved/unsave?profileId="
+	const rev = "2026-01-04T12:00:00.000Z"
+	env.database.Exec(`INSERT INTO "Posting" (id,source,"externalId",company,title,description,url,"savedAt","updatedAt")
+		VALUES ('saved','portal','one','Studio','Editor','Full posting','https://example.org/job',?,?)`, rev, rev)
+	check := func(headers map[string]string, profile, revision string, want int) {
+		t.Helper()
+		r := env.request(t, "POST", path+profile, map[string]string{"revision": revision}, headers)
+		if r.Code != want {
+			t.Fatalf("unsave: got %d want %d: %s", r.Code, want, r.Body.String())
+		}
+	}
+	check(token, "profile-1", rev, 404)
+	env.server.config.PositionUnsave = true
+	check(nil, "profile-1", rev, 401)
+	check(readonly, "profile-1", rev, 403)
+	check(token, "missing", rev, 404)
+	check(token, "profile-1", "bad", 400)
+	check(token, "profile-1", "2026-01-01T00:00:00Z", 409)
+	check(token, "profile-1", rev, 204)
+	check(token, "profile-1", rev, 409)
+	var intact bool
+	if err := env.database.DB.QueryRow(`SELECT "savedAt" IS NULL AND "seenAt" IS NULL AND "dismissedAt" IS NULL FROM "Posting" WHERE id='saved'`).Scan(&intact); err != nil || !intact {
+		t.Fatalf("unsave must preserve the posting and unrelated marks: %v", err)
+	}
+	items, err := env.database.Store.Positions(t.Context(), "profile-2", "", false)
+	if err != nil || len(items) != 1 || items[0].ID != "saved" {
+		t.Fatalf("unsaved posting missing from shared library: %v", err)
+	}
+	check(token, "profile-1", items[0].Revision.Format(time.RFC3339Nano), 409)
 }

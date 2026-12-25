@@ -12,20 +12,22 @@ class LivePositions extends StatefulWidget {
     required this.busy,
     required this.saved,
     required this.canChange,
+    required this.canUnsave,
     this.searchPortals,
     this.score,
     required this.load,
     required this.save,
+    required this.unsave,
     required this.start,
     required this.items,
     required this.open,
   });
   final PositionPage page;
-  final bool busy, saved, canChange;
+  final bool busy, saved, canChange, canUnsave;
   final VoidCallback? searchPortals;
   final void Function(Position, bool)? score;
   final void Function(bool saved, String? after) load;
-  final ValueChanged<Position> save, start;
+  final ValueChanged<Position> save, unsave, start;
   final List<ApplicationItem> items;
   final ValueChanged<ApplicationItem> open;
   @override
@@ -81,6 +83,16 @@ class _LivePositionsState extends State<LivePositions> {
     void save() {
       if (!widget.busy && job != null && widget.canChange && !widget.saved) {
         widget.save(job);
+      }
+    }
+
+    void unsave() {
+      if (!widget.busy &&
+          job != null &&
+          widget.saved &&
+          widget.canChange &&
+          widget.canUnsave) {
+        widget.unsave(job);
       }
     }
 
@@ -209,6 +221,11 @@ class _LivePositionsState extends State<LivePositions> {
                         FilledButton(
                           onPressed: widget.busy ? null : save,
                           child: const Text('Save'),
+                        ),
+                      if (widget.saved && widget.canChange && widget.canUnsave)
+                        FilledButton(
+                          onPressed: widget.busy ? null : unsave,
+                          child: const Text('Unsave'),
                         ),
                       if (existing != null)
                         TextButton(

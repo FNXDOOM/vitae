@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/data/position.dart';
 import 'package:vitae_mobile/design/tokens.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,6 +158,49 @@ void main() {
         client: MockClient((_) async => fail('sent to wrong origin')),
       );
       await expectLater(api.session(device), throwsA(isA<LiveError>()));
+    },
+  );
+
+  test(
+    'unsave uses the position revision and requires a 204 response',
+    () async {
+      final job = Position.fromJson({
+        'id': 'job-1',
+        'revision': '2026-12-19T12:34:56.123Z',
+        'title': 'Designer',
+        'company': 'Müller',
+        'location': '',
+        'source': 'Board',
+        'salary': '',
+        'description': '',
+        'complete': false,
+        'url': '',
+        'remote': null,
+        'score': null,
+        'postedAt': null,
+      });
+      var status = 204;
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/mobile/v1/positions/job-1/unsave');
+          expect(request.url.queryParameters, {'profileId': 'p1'});
+          expect(request.headers['authorization'], 'Bearer device-token');
+          expect(jsonDecode(request.body), {'revision': job.revision});
+          return http.Response('', status);
+        }),
+      );
+      addTearDown(api.close);
+
+      await api.unsavePosition(device, 'p1', job);
+      status = 409;
+      await expectLater(
+        api.unsavePosition(device, 'p1', job),
+        throwsA(
+          isA<LiveError>().having((error) => error.status, 'status', 409),
+        ),
+      );
     },
   );
 

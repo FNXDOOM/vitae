@@ -1,16 +1,16 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 60 mobile method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 61 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
-Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. The entry owner may delegate writes. Review the transaction owner separately before switching callers.
+Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. `rememberListView` and `reorderBoard` also have web-only opt-in Go handlers, but their Next.js server actions remain the web entry points; these optional handlers are not a full cutover. Review the transaction owner separately before switching callers.
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
-**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
+**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of `/api/mobile/v1`; web-only opt-in handlers are shown with their full `/api/web/v1` route and do not imply Flutter support or cutover. Flutter names refer to `mobile/lib/features`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
 Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
 
@@ -102,8 +102,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| rememberListView | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
-| reorderBoard | `app/(app)/applications/applications-screen.tsx` | Migrate | — | — | Gap |
+| rememberListView | `app/(app)/applications/applications-screen.tsx` | Migrate | web-only opt-in: POST /api/web/v1/applications/view | — | TestWebApplicationPreferences |
+| reorderBoard | `app/(app)/applications/applications-screen.tsx` | Migrate | web-only opt-in: POST /api/web/v1/applications/order | — | TestWebApplicationPreferences |
 
 ## [`src/app/(app)/jobs/actions.ts`](<../src/app/(app)/jobs/actions.ts>)
 
@@ -129,7 +129,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | splitSameJob | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
 | startApplicationFrom | `app/(app)/jobs/use-start-application.ts` | Migrate | applications | live_positions | TestPositionsJourney |
 | startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | score-posting.db.test.ts |
-| unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
+| unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/unsave | live_positions | TestUnsavePosition |
 
 ## [`src/app/(app)/jump/actions.ts`](<../src/app/(app)/jump/actions.ts>)
 

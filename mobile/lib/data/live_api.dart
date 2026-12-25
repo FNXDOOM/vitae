@@ -1847,6 +1847,21 @@ class LiveApi {
     );
   }
 
+  Future<void> unsavePosition(
+    Device device,
+    String profile,
+    Position job,
+  ) async {
+    await _request(
+      'POST',
+      'positions/${Uri.encodeComponent(job.id)}/unsave',
+      device: device,
+      query: {'profileId': profile},
+      body: {'revision': job.revision},
+      expectedStatuses: {204},
+    );
+  }
+
   Future<ApplicationItem> create(
     Device device,
     String profile,

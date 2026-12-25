@@ -323,6 +323,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Positions {
 		allowed["positions.read"] = true
 		allowed["positions.change"] = !identity.ReadOnly
+		if s.config.PositionUnsave && !identity.ReadOnly {
+			allowed["positions.unsave"] = true
+		}
 		if !identity.ReadOnly && s.config.PositionScore && s.config.NextInternalURL != "" {
 			allowed["positions.score"] = true
 		}

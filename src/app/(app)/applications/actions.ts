@@ -1,14 +1,45 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { ApplicationStatus } from "@/generated/prisma/enums";
-import { action } from "@/lib/action";
+import { action, ActionError } from "@/lib/action";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { parseStatusParam, SORT_KEYS, statusParamValue, VIEWS } from "@/lib/applications-list";
 import { boardOrder, withShownOrder } from "@/lib/board-order";
 import { prisma } from "@/lib/prisma";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
+
+// Only forward the authenticated browser session to a configured Go origin.
+// Do not fall back to a second writer after a timeout or a lost response.
+async function writeThroughGo(operation: "view" | "order", payload: object) {
+  const upstream = process.env.DOSSIER_GO_URL;
+  const unavailable = new ActionError("The application settings service is unavailable. Refresh and try again.");
+  if (!upstream || !URL.canParse(upstream)) throw unavailable;
+  const url = new URL(upstream);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+    url.username || url.password || url.pathname !== "/" || url.search || url.hash
+  ) throw unavailable;
+
+  const session = (await cookies()).get(SESSION_COOKIE);
+  if (!session?.value) throw unavailable;
+  url.pathname = `/api/web/v1/applications/${operation}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: url.origin, Cookie: `${SESSION_COOKIE}=${session.value}` },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  if (response?.status !== 204) {
+    throw new ActionError("Could not confirm the change. Refresh the applications page before trying again.");
+  }
+}
 
 /**
  * Remembers how the Applications screen was left (LST-7), for the next
@@ -24,6 +55,10 @@ export const rememberListView = action(
   async ({ view, status, sort }) => {
     const applicationsSort = `${sort.reversed ? "-" : ""}${sort.key}`;
     const asked = status ? parseStatusParam(status) : null;
+    if (process.env.DOSSIER_WEB_GO_VIEW === "true") {
+      await writeThroughGo("view", { view, sort: applicationsSort, status: asked ? statusParamValue(asked) : null });
+      return null;
+    }
     if (!asked) {
       await saveSettings({ applicationsView: view, applicationsSort });
       return null;
@@ -47,6 +82,11 @@ export const reorderBoard = action(
     ids: z.array(z.string().min(1)).min(1),
   }),
   async ({ status, ids }) => {
+    if (process.env.DOSSIER_WEB_GO_ORDER === "true") {
+      await writeThroughGo("order", { status, ids });
+      revalidatePath("/applications");
+      return null;
+    }
     const column = await prisma.application.findMany({
       where: { status, awaitingReview: false },
       select: { id: true, boardSort: true, updatedAt: true },

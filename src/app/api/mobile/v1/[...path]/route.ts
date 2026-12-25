@@ -37,7 +37,7 @@ const deviceRoutes = [
   { method: "POST", pattern: new RegExp(`^agent-drafts/${resourceId}$`) },
   { method: "GET", pattern: new RegExp(`^applications/${resourceId}/activity$`) },
   { method: "POST", pattern: new RegExp(`^applications/${resourceId}/(?:activity|details)$`) },
-  { method: "POST", pattern: new RegExp(`^positions/${resourceId}/save$`) },
+  { method: "POST", pattern: new RegExp(`^positions/${resourceId}/(?:save|unsave)$`) },
   { method: "POST", pattern: new RegExp(`^applications/${resourceId}/calendar/(?:schedule|change)$`) },
   { method: "GET", pattern: new RegExp(`^applications/${resourceId}/gmail/draft$`) },
   { method: "POST", pattern: new RegExp(`^applications/${resourceId}/gmail/draft$`) },

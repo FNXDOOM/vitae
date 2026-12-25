@@ -13,13 +13,13 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 	const base = "profiles.read dashboard.read applications.read documents.read"
 	const coreWrites = " applications.create applications.status applications.firstSend"
 	const localReads = " activity.read positions.read agentDrafts.read agentDrafts.documents profile.skills.read profile.basics.read"
-	const localWrites = " applications.edit activity.change profile.addMatchSkill positions.change profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.change"
+	const localWrites = " applications.edit activity.change profile.addMatchSkill positions.change positions.unsave profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.change"
 	const remoteReads = " gmail.read inbox.read calendar.read pdf.export pdf.styles"
 	const remoteWrites = " documents.generate documents.refine documents.change documents.regenerateUnit positions.search positions.score agentDrafts.decide agentDrafts.prepare gmail.drafts gmail.reply gmail.delivery inbox.manage calendar.create calendar.change"
 	local := config.Config{
 		ApplicationDetails: true, Activity: true, MatchSkills: true, ProfileSkills: true, ProfileBasics: true,
 		AgentReview: true, AgentDocuments: true, AgentPrepare: true,
-		Positions: true, PositionSearch: true, PositionScore: true,
+		Positions: true, PositionUnsave: true, PositionSearch: true, PositionScore: true,
 		GoDocumentAI: true, GoDocumentWrites: true, GoRegenerationEnabled: true, PDFRead: true,
 		GmailRead: true, InboxManage: true, GmailDrafts: true, GmailReply: true, GmailDelivery: true,
 		CalendarRead: true, CalendarCreate: true, CalendarChange: true,
@@ -37,6 +37,7 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 	}{
 		{"default", config.Config{}, false, base + coreWrites},
 		{"default reader", config.Config{}, true, base},
+		{"save only", config.Config{Positions: true}, false, base + coreWrites + " positions.read positions.change"},
 		{"language reader", config.Config{ProfileLanguages: true}, true, base + " profile.languages.read"},
 		{"language writer", config.Config{ProfileLanguages: true}, false, base + coreWrites + " profile.languages.read profile.languages.change"},
 		{"photo reader", config.Config{ProfilePhoto: true}, true, base + " profile.photo.read"},

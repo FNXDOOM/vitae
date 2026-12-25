@@ -76,16 +76,16 @@ func (s *Store) requireProfileWriter(ctx context.Context, tx *sql.Tx, token, pro
 	return nil
 }
 
-func (s *Store) SavePosition(ctx context.Context, token, profile, id string, revision, now time.Time) error {
+func (s *Store) SetPositionSaved(ctx context.Context, token, profile, id string, revision, now time.Time, saved bool) error {
 	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		if err := s.requireProfileWriter(ctx, tx, token, profile, now); err != nil {
 			return err
 		}
-		return s.markPosition(ctx, tx, id, revision, now, "")
+		return s.markPosition(ctx, tx, id, revision, now, "", saved)
 	})
 }
 
-func (s *Store) markPosition(ctx context.Context, tx *sql.Tx, id string, revision, now time.Time, app string) error {
+func (s *Store) markPosition(ctx context.Context, tx *sql.Tx, id string, revision, now time.Time, app string, saved bool) error {
 	// Older SQLite rows have several timestamp encodings. Compare instants
 	// under the write lock rather than comparing formatted strings.
 	lock := `SELECT "updatedAt" FROM "Posting" WHERE id=? AND ` + visiblePosition
@@ -107,14 +107,17 @@ func (s *Store) markPosition(ctx context.Context, tx *sql.Tx, id string, revisio
 	if !next.After(revision) {
 		next = revision.Add(time.Millisecond)
 	}
-	query := `UPDATE "Posting" SET "updatedAt"=?, "seenAt"=?`
-	args := []any{timestampArg(s.dialect, next), timestampArg(s.dialect, now)}
-	if app == "" {
-		query += `, "savedAt"=? WHERE "savedAt" IS NULL AND `
-		args = append(args, timestampArg(s.dialect, now))
+	query := `UPDATE "Posting" SET "updatedAt"=?`
+	args := []any{timestampArg(s.dialect, next)}
+	stamp := timestampArg(s.dialect, now)
+	if app != "" {
+		query += `, "seenAt"=?, "applicationId"=? WHERE `
+		args = append(args, stamp, app)
+	} else if saved {
+		query += `, "seenAt"=?, "savedAt"=? WHERE "savedAt" IS NULL AND `
+		args = append(args, stamp, stamp)
 	} else {
-		query += `, "applicationId"=? WHERE `
-		args = append(args, app)
+		query += `, "savedAt"=NULL WHERE "savedAt" IS NOT NULL AND `
 	}
 	query += visiblePosition + ` AND id=?`
 	args = append(args, id)

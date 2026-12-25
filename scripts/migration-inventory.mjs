@@ -72,7 +72,8 @@ map(detail, "loadVersion", go, "documents/{kind}/versions/{versionId}", "live_do
 map(detail, "startRegenerating", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
 map(detail, "startWritingDocument rewriteLetter", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
 map(`${app}jobs/actions`, "loadLibraryPage", go, "positions", "live_positions", "TestPositionsJourney");
-map(`${app}jobs/actions`, "savePostingForLater unsavePosting", go, "positions/{id}/save", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "savePostingForLater", go, "positions/{id}/save", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "unsavePosting", go, "positions/{id}/unsave", "live_positions", "TestUnsavePosition");
 map(`${app}jobs/actions`, "startApplicationFrom", go, "applications", "live_positions", "TestPositionsJourney");
 map(`${app}jobs/actions`, "runJobSearch", next, "positions/search", "portal_search", full);
 map(`${app}jobs/actions`, "startScoringPosting", next, "positions/{id}/score", "live_screen", "score-posting.db.test.ts");
@@ -99,7 +100,8 @@ map("app/api/mobile/v1/[...path]/route", "DELETE", next, "session", "live_screen
 map("app/api/mobile/v1/[...path]/route", "GET POST", next, "applications", "live_screen", full);
 
 // Restrict proposals to reviewed operations. Unknown actions default to a decision.
-map(`${app}applications/actions`, "rememberListView reorderBoard", go);
+map(`${app}applications/actions`, "rememberListView", go, "/api/web/v1/applications/view", undefined, "TestWebApplicationPreferences");
+map(`${app}applications/actions`, "reorderBoard", go, "/api/web/v1/applications/order", undefined, "TestWebApplicationPreferences");
 map(detail, "deleteNote restoreNote tickPrep", go);
 map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingEmail startWritingMessage", next);
 map(`${app}jump/actions`, "jumpSearch", go);
@@ -166,17 +168,29 @@ const ordered = [...actions.values(), ...routes].sort((a,b) => {
 });
 const counts = {Migrate:0, Retain:0, Decide:0};
 const openapi = read("backend/openapi.yaml");
-const registered = new Set([...read("backend/internal/api/server.go").matchAll(/"(GET|POST|DELETE|PATCH|PUT) (\/api\/mobile\/v1\/[^"]+)"/g)].map(m => `${m[1]} ${m[2]}`));
+const registered = new Set([...read("backend/internal/api/server.go").matchAll(/"(GET|POST|DELETE|PATCH|PUT) (\/api\/(?:mobile|web)\/v1\/[^"]+)"/g)].map(m => `${m[1]} ${m[2]}`));
 const documented = new Set();
 let current;
 for (const line of openapi.split("\n")) {
   if (/^  \//.test(line)) current = line.trim().slice(0, -1);
   const method = /^    (get|post|delete|patch|put):/.exec(line);
-  if (method && current?.startsWith("/api/mobile/v1/")) documented.add(`${method[1].toUpperCase()} ${current}`);
+  if (method && /^\/api\/(mobile|web)\/v1\//.test(current)) documented.add(`${method[1].toUpperCase()} ${current}`);
 }
-if (!registered.size || !documented.size) throw Error("Missing mobile route definitions");
+const mobileCount = [...registered].filter(route => route.includes(" /api/mobile/")).length;
+if (!mobileCount) throw Error("Missing mobile route definitions");
 for (const route of new Set([...registered, ...documented])) {
   if (!registered.has(route) || !documented.has(route)) throw Error(`Go/OpenAPI mismatch: ${route}`);
+}
+const positionActions = new Map([
+  ["savePostingForLater", "positions/{id}/save"],
+  ["unsavePosting", "positions/{id}/unsave"],
+]);
+for (const [name, endpoint] of positionActions) {
+  const key = `src/${app}jobs/actions.ts:${name}`;
+  const mapping = mappings.get(key);
+  if (!mapping || mapping[1] !== endpoint) throw Error(`Incorrect position action mapping: ${name} must target ${endpoint}`);
+  const route = `POST /api/mobile/v1/${endpoint}`;
+  if (!registered.has(route)) throw Error(`Missing position operation: ${route}`);
 }
 let previousPath;
 for (const item of ordered) {
@@ -188,27 +202,29 @@ for (const item of ordered) {
   const key = `${path}:${name}`;
   const [owner, endpoint, screen, test] = mappings.get(key) ?? [pending];
   mappings.delete(key);
-  if (endpoint && !openapi.includes(`/${endpoint}:`)) throw Error(`Check path ${endpoint}`);
+  const web = endpoint?.startsWith("/api/web/v1/");
+  if (endpoint && (web ? !registered.has(`POST ${endpoint}`) : !openapi.includes(`/${endpoint}:`))) throw Error(`Check path ${endpoint}`);
   if (screen) read(`mobile/lib/features/${screen}.dart`);
   const client = callers ? [...callers].sort().map(p => `\`${p.slice(4)}\``).join("<br>") : clients[path.split("/")[3]];
   counts[owner]++;
-  report.push(`| ${name} | ${client || "Trace manually"} | ${owner} | ${endpoint ?? "—"} | ${screen ?? "—"} | ${test ?? "Gap"} |`);
+  const goPath = web ? `web-only opt-in: POST ${endpoint}` : endpoint ?? "—";
+  report.push(`| ${name} | ${client || "Trace manually"} | ${owner} | ${goPath} | ${screen ?? "—"} | ${test ?? "Gap"} |`);
 }
 if (mappings.size) throw Error(`Stale mappings: ${[...mappings.keys()]}`);
-const title = `${actions.size} server actions and ${routes.length} HTTP methods. Proposed targets: ${counts.Migrate} migrate, ${counts.Retain} retain, ${counts.Decide} decide. ${registered.size} mobile method/path pairs match between Go and OpenAPI.`;
+const title = `${actions.size} server actions and ${routes.length} HTTP methods. Proposed targets: ${counts.Migrate} migrate, ${counts.Retain} retain, ${counts.Decide} decide. ${mobileCount} mobile and ${registered.size - mobileCount} web method/path pairs match between Go and OpenAPI.`;
 const output = `# Web operation inventory
 
 ${title}
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
-Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. The entry owner may delegate writes. Review the transaction owner separately before switching callers.
+Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. \`rememberListView\` and \`reorderBoard\` also have web-only opt-in Go handlers, but their Next.js server actions remain the web entry points; these optional handlers are not a full cutover. Review the transaction owner separately before switching callers.
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Priority gaps: board reordering must preserve hidden card positions and updatedAt; saved list preferences currently use shared settings. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+Preference parity: \`rememberListView\` and \`reorderBoard\` use the web-only opt-in endpoints \`/api/web/v1/applications/view\` and \`/api/web/v1/applications/order\`, covered by \`TestWebApplicationPreferences\`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and \`updatedAt\`. Experience and project editing still need mobile support. Mobile has no direct status undo or note delete/restore endpoint. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
-**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Go paths are suffixes of the mobile API, Flutter names refer to mobile/lib/features, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
+**Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of \`/api/mobile/v1\`; web-only opt-in handlers are shown with their full \`/api/web/v1\` route and do not imply Flutter support or cutover. Flutter names refer to \`mobile/lib/features\`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
 Regenerate with \`node scripts/migration-inventory.mjs\`; use \`--check\` to detect drift. Review all changes against [the checklist](MIGRATION_CHECKLIST.md).
 ${report.join("\n")}\n`;

@@ -18,11 +18,6 @@ const OPEN_ROUTES = new Set([
   // The Claude connector (#221) is called by Claude, not the browser: it
   // checks its OAuth token instead, and answers 404 while it's off.
   "src/app/api/mcp/route.ts",
-  // Go's disabled-by-default internal regeneration RPC checks its HMAC and
-  // personal bearer itself; browser sessions and Origin would replace them.
-  "src/app/api/internal/mobile/v1/unit-regeneration/route.ts",
-  // Node's Windows glob returns the same path with backslashes.
-  "src\\app\\api\\internal\\mobile\\v1\\unit-regeneration\\route.ts",
   "src/app/api/oauth/metadata/route.ts",
   "src/app/api/oauth/protected-resource/route.ts",
   "src/app/api/oauth/register/route.ts",
@@ -37,7 +32,13 @@ const OPEN_ROUTES = new Set([
   "src/app/api/desktop/browser-sign-in/route.ts",
 ]);
 
-const sources = globSync("src/**/*.{ts,tsx}").filter((file) => !/\.test\.tsx?$/.test(file) && !file.startsWith("src/generated/"));
+// Only these POST handlers use signed service requests instead of browser sessions.
+const internalPosts = new Set([
+  "agent-review", "application-read", "document-ai", "document-change", "interview",
+  "position-search", "reply", "reply-draft", "unit-regeneration",
+].map((name) => `src/app/api/internal/mobile/v1/${name}/route.ts`));
+const files = (pattern: string) => globSync(pattern).map((file) => file.replaceAll("\\", "/"));
+const sources = files("src/**/*.{ts,tsx}").filter((file) => !/\.test\.tsx?$/.test(file) && !file.startsWith("src/generated/"));
 const read = (file: string) => readFileSync(file, "utf8");
 const isActionFile = (source: string) => /^\s*["']use server["'];?/.test(source);
 const exportsOf = (source: string) => [...source.matchAll(/^export\s+(?:async\s+)?(?:const|function|let|var|default)\s*(\w*)\s*(?:=\s*(\w+))?/gm)];
@@ -47,7 +48,7 @@ describe("session checks (E11-5)", () => {
 
   it("finds the Server Action files and route handlers", () => {
     expect(actionFiles.length).toBeGreaterThan(10);
-    expect(globSync("src/app/**/route.ts").length).toBeGreaterThan(5);
+    expect(files("src/app/**/route.ts").length).toBeGreaterThan(5);
   });
 
   it("defines every Server Action with action()", () => {
@@ -70,7 +71,7 @@ describe("session checks (E11-5)", () => {
   it("checks the session on every page but the sign-in page", () => {
     // The (app) layout checks for everything inside it; print pages take the renderer's token too.
     expect(read("src/app/(app)/layout.tsx")).toContain("await verifySession()");
-    const unchecked = globSync("src/app/**/page.tsx").filter(
+    const unchecked = files("src/app/**/page.tsx").filter(
       (file) =>
         !file.startsWith("src/app/(app)/") &&
         !file.startsWith("src/app/login/") &&
@@ -93,19 +94,26 @@ describe("session checks (E11-5)", () => {
     }
   });
 
-  it("checks both independent credentials in the internal regeneration route itself", () => {
-    const source = read("src/app/api/internal/mobile/v1/unit-regeneration/route.ts");
-    expect(source).toContain('process.env.DOSSIER_MOBILE_INTERNAL !== "true"');
-    expect(source).toContain("verifyMobileInternalRequest(");
-    expect(source).toContain("verifyPersonalToken(");
+  it("checks both independent credentials before accepting any signed mobile command", () => {
+    const guard = read("src/lib/mobile-internal-request.ts");
+    expect(guard).toContain("verifyMobileInternalRequest(internalRequest, signature, Date.now())");
+    expect(guard).toContain("await verifyPersonalToken(bearer)");
+    expect(guard).toContain("if (!verified) return error(401)");
+    expect(guard).toContain("acceptNonce(verified.id, nonce, timestamp, acceptanceTime)");
+    for (const file of internalPosts) {
+      const source = read(file);
+      expect(source, file).toContain('import { readMobileInternal } from "@/lib/mobile-internal-request"');
+      expect(source, file).toContain('process.env.DOSSIER_MOBILE_INTERNAL !== "true"');
+      expect(source, file).toMatch(/const auth = await readMobileInternal\(request, \w+, error\);\s*if \(auth instanceof Response\) return auth;/);
+    }
   });
 
   it("defines every route handler with route()", () => {
-    const unchecked = globSync("src/app/**/route.ts")
+    const unchecked = files("src/app/**/route.ts")
       .filter((file) => !OPEN_ROUTES.has(file))
       .flatMap((file) =>
         exportsOf(read(file))
-          .filter(([, name, wrapper]) => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(name) && wrapper !== "route")
+          .filter(([, name, wrapper]) => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(name) && wrapper !== "route" && !(name === "POST" && internalPosts.has(file)))
           .map(([line]) => `${file}: ${line}`),
       );
     expect(unchecked).toEqual([]);

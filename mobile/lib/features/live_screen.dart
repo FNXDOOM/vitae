@@ -823,10 +823,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
-  bool _currentPosition(Position job) =>
+  bool _currentPosition(Position job, {bool unsaving = false}) =>
       _section == _Section.find &&
       _positions?.items.contains(job) == true &&
-      _capabilities['positions.change'] == true;
+      _capabilities['positions.change'] == true &&
+      (!unsaving || _saved && _capabilities['positions.unsave'] == true);
 
   Future<void> _startPosition(Position job) async {
     if (_busy || !_currentPosition(job)) return;
@@ -890,6 +891,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       saved: _saved,
       open: _details,
       canChange: _capabilities['positions.change'] == true,
+      canUnsave: _capabilities['positions.unsave'] == true,
       score: _capabilities['positions.score'] != true
           ? null
           : (job, start) async {
@@ -995,6 +997,30 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           );
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Saved to your shared library.')),
+          );
+        });
+      },
+      unsave: (job) {
+        if (!_currentPosition(job, unsaving: true)) return;
+        final api = _api!;
+        final device = _device!;
+        final profile = _profile!;
+        _run(() async {
+          await api.unsavePosition(device, profile, job);
+          if (!mounted ||
+              !identical(api, _api) ||
+              !identical(device, _device) ||
+              profile != _profile ||
+              !_currentPosition(job, unsaving: true)) {
+            return;
+          }
+          final current = _positions!;
+          _positions = (
+            items: current.items.where((row) => row.id != job.id).toList(),
+            next: current.next,
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Removed from saved positions.')),
           );
         });
       },

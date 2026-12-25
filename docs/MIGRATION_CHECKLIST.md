@@ -1,6 +1,6 @@
 # Dossier migration checklist
 
-Initially reviewed against `cb60658` on 23 December 2026. Track completion by workflow. The [OpenAPI contract](../backend/openapi.yaml) now has 49 paths. Path counts do not measure how much web logic has moved to Go. Check a box only when the linked change or test report records the result, revision, database or device, and any exclusions.
+Initially reviewed against `cb60658` on 23 December 2026. Track completion by workflow. The [OpenAPI contract](../backend/openapi.yaml) now has 52 paths. Path counts do not measure how much web logic has moved to Go. Check a box only when the linked change or test report records the result, revision, database or device, and any exclusions.
 
 ## P0 — Establish scope and protect existing data
 
@@ -20,6 +20,8 @@ Initially reviewed against `cb60658` on 23 December 2026. Track completion by wo
 ## P1 — Close implementation gaps and verify each capability
 
 Start the device and staging setup alongside the inventory. Enable a capability in isolated staging only after its local tests pass.
+
+**Application preferences and Unsave, 26 December 2026, working tree based on `457a6e0`:** [Go preference tests](../backend/internal/api/web_applications_integration_test.go) and [Unsave tests](../backend/internal/api/positions_integration_test.go) passed on disposable SQLite and PostgreSQL. A local run of the 10 [web application fixtures](../src/app/(app)/applications/actions.db.test.ts) with a temporary Next session cookie fixture and both [delegation flags](BACKEND.md#optional-web-application-preferences) enabled recorded eight successful HTTP writes per database. Prisma read back the expected settings, order and timestamps. After switching both flags off and stopping Go, the 25 application and job fixtures passed per database. [Flutter Unsave tests](../mobile/test/live_positions_test.dart) use mocked HTTP. Browser deployment, device pairing against this build and production cutover remain open. The web jobs writer stays in Next.js.
 
 **Skills, 24 December 2026, working tree based on `5498f4d`:** [Group changes](../backend/internal/api/skills_integration_test.go) and [manual ordering and relevance preferences](../backend/internal/api/skill_order_integration_test.go) passed on SQLite and PostgreSQL. Coverage includes 1,000 skills, stale list and preference revisions, profile scope, receipts, links and frozen sent snapshots. Both standalone HTTPS journeys and 42 web profile tests per database passed. The 14 bridge tests cover 54 mobile method/path pairs. All 128 Flutter tests passed, including [move controls and conflict recovery](../mobile/test/live_screen_regeneration_test.dart). Physical-device drag and screen-reader checks remain open.
 

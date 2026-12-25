@@ -130,7 +130,7 @@ func (s *Store) CreateTrackedApplication(
 			if err != nil {
 				return ErrConflict
 			}
-			if err = s.markPosition(ctx, transaction, input.PositionID, rev, now, applicationID); err != nil {
+			if err = s.markPosition(ctx, transaction, input.PositionID, rev, now, applicationID, false); err != nil {
 				return err
 			}
 		}

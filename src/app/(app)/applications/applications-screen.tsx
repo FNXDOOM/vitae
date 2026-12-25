@@ -100,7 +100,7 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
     const href = listHref(state);
     const remember = "view" in next || "sort" in next;
     startTransition(async () => {
-      if (remember) await rememberListView({ view: state.view, status: state.status, sort: state.sort });
+      if (remember) toastResult(await rememberListView({ view: state.view, status: state.status, sort: state.sort }));
       if (replace) router.replace(href, { scroll: false });
       else router.push(href, { scroll: false });
     });

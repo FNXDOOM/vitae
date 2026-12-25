@@ -148,28 +148,26 @@ func (s *Server) handlePositions(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, r, 200, map[string]any{"items": items, "nextCursor": cursor})
 }
 
-func (s *Server) handleSavePosition(w http.ResponseWriter, r *http.Request) {
-	if !s.config.Positions {
-		w.WriteHeader(http.StatusNotFound)
-		return
+func (s *Server) positionSaved(saved bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Revision string `json:"revision"`
+		}
+		if err := s.decodeJSON(w, r, &body, 1024); err != nil {
+			s.writeAPIError(w, r, *err)
+			return
+		}
+		q, ok := positionQuery(r, false)
+		id := r.PathValue("id")
+		rev, err := domain.ParseDocumentRevision(body.Revision)
+		if !ok || !validID(id) || err != nil {
+			s.writeValidationError(w, r, map[string]string{"revision": "Choose a profile and a current posting."})
+			return
+		}
+		if err = s.store.SetPositionSaved(r.Context(), identityFrom(r).ID, q.Get("profileId"), id, rev, s.now().UTC(), saved); err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
-	var body struct {
-		Revision string `json:"revision"`
-	}
-	if err := s.decodeJSON(w, r, &body, 1024); err != nil {
-		s.writeAPIError(w, r, *err)
-		return
-	}
-	q, ok := positionQuery(r, false)
-	id := r.PathValue("id")
-	rev, err := domain.ParseDocumentRevision(body.Revision)
-	if !ok || !validID(id) || err != nil {
-		s.writeValidationError(w, r, map[string]string{"revision": "Choose a profile and a current posting."})
-		return
-	}
-	if err = s.store.SavePosition(r.Context(), identityFrom(r).ID, q.Get("profileId"), id, rev, s.now().UTC()); err != nil {
-		s.storeError(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

@@ -19,7 +19,9 @@ type Store interface {
 	Dashboard(ctx context.Context, profile string, now time.Time) (domain.Dashboard, error)
 	ListApplications(ctx context.Context, filter domain.ApplicationFilter) (domain.ApplicationPage, error)
 	Positions(ctx context.Context, profile, after string, saved bool) ([]domain.Position, error)
-	SavePosition(ctx context.Context, token, profile, id string, revision, now time.Time) error
+	SetPositionSaved(ctx context.Context, token, profile, id string, revision, now time.Time, saved bool) error
+	RememberListView(ctx context.Context, view, sort string, status *string, now time.Time) error
+	ReorderBoard(ctx context.Context, status domain.Status, ids []string) error
 	GetApplication(ctx context.Context, id, profileID string) (domain.Application, error)
 	AgentDrafts(context.Context, string, string) ([]domain.AgentDraft, error)
 	AgentCandidates(context.Context, string, string) ([]domain.AgentCandidate, error)
@@ -110,6 +112,8 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("POST /api/web/v1/applications/view", s.requireBrowser(s.rememberListView))
+	mux.HandleFunc("POST /api/web/v1/applications/order", s.requireBrowser(s.reorderBoard))
 	mux.HandleFunc("POST /api/mobile/v1/pairings", s.limitRoute(
 		"pairing-create",
 		10,
@@ -156,7 +160,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, true))
 	mux.HandleFunc("GET /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
 	mux.HandleFunc("POST /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
-	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/save", s.requireDevice(s.handleSavePosition, true))
+	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/save", s.requireDevice(s.positionSaved(true), true))
+	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/unsave", s.requireDevice(s.positionSaved(false), true))
 	mux.HandleFunc("GET /api/mobile/v1/inbox", s.requireDevice(s.applicationRead("inbox"), false))
 	mux.HandleFunc("GET /api/mobile/v1/inbox/messages", s.requireDevice(s.handleInboxMessages, true))
 	mux.HandleFunc("POST /api/mobile/v1/inbox/messages", s.requireDevice(s.handleInboxMessages, true))
