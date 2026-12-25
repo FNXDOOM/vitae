@@ -191,6 +191,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			// Web link changes do not advance the role timestamp. Stabilize
 			// membership and sort bounds before opening the write snapshot.
 			lock = `LOCK TABLE "Skill", "Experience", "ExperienceSkill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "projects", "projectsRestore":
+			lock = `LOCK TABLE "Skill", "Project", "ProjectSkill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "education", "educationRestore":
+			lock = `LOCK TABLE "Education" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		}
 		if lock != "" && s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, lock); err != nil {
@@ -208,7 +212,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		var err error
 		// Profile edits and explicitly unlinked inbox dismissals have no application.
 		profileEdit := namespace == "skills" || namespace == "basics" || namespace == "photo" || namespace == "languages" ||
-			namespace == "experience" || namespace == "experienceManage" || namespace == "experienceRestore"
+			namespace == "experience" || namespace == "experienceManage" || namespace == "experienceRestore" ||
+			namespace == "projects" || namespace == "projectsRestore" || namespace == "education" || namespace == "educationRestore"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

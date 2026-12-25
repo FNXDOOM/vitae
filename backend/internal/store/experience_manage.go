@@ -28,16 +28,22 @@ func (s *Store) ExperienceDetails(ctx context.Context, profile, id string, choic
 		if err != nil || !choices {
 			return err
 		}
-		list, err := s.profileSkills(ctx, tx, profile)
-		if err != nil {
-			return err
-		}
-		for i, item := range list.Items {
-			details.Skills = append(details.Skills, domain.ExperienceSkill{ID: list.ids[i], Name: item.Name})
-		}
-		return nil
+		details.Skills, err = s.skillChoices(ctx, tx, profile)
+		return err
 	})
 	return details, err
+}
+
+func (s *Store) skillChoices(ctx context.Context, tx *sql.Tx, profile string) ([]domain.ExperienceSkill, error) {
+	list, err := s.profileSkills(ctx, tx, profile)
+	if err != nil {
+		return nil, err
+	}
+	choices := make([]domain.ExperienceSkill, len(list.Items))
+	for i, item := range list.Items {
+		choices[i] = domain.ExperienceSkill{ID: list.ids[i], Name: item.Name}
+	}
+	return choices, nil
 }
 
 // Refuse inconsistent legacy links rather than leaking IDs or silently losing
@@ -108,7 +114,8 @@ func (s *Store) ManageExperience(ctx context.Context, token, profile, key string
 		case "VOLUNTEER":
 			item.Volunteering = c.Volunteering
 		case "LINK", "ATTACH":
-			if err := s.changeExperienceSkill(ctx, tx, profile, c, now); err != nil {
+			change := skillLinkChange{entryID: c.ID, skillID: c.SkillID, name: c.Name, attached: c.Attached}
+			if err := s.changeSkillLink(ctx, tx, profile, experienceLinksTable, change, now); err != nil {
 				return err
 			}
 		default:
@@ -169,7 +176,17 @@ func (s *Store) restoreExperience(ctx context.Context, tx *sql.Tx, token, profil
 		return ErrValidation
 	}
 	c.Action = "REMOVE"
-	binding, want, err := writeReceipt(token, profile, "", key, "experienceManage", c)
+	if err := s.requireRemoval(ctx, tx, token, profile, key, "experienceManage", c); err != nil {
+		return err
+	}
+	if err := s.insertExperience(ctx, tx, profile, *c.Entry, now); err != nil {
+		return err
+	}
+	return s.restoreSkillLinks(ctx, tx, profile, experienceLinksTable, c.ID, c.SkillIDs)
+}
+
+func (s *Store) requireRemoval(ctx context.Context, tx *sql.Tx, token, profile, key, namespace string, command any) error {
+	binding, want, err := writeReceipt(token, profile, "", key, namespace, command)
 	if err != nil {
 		return err
 	}
@@ -178,21 +195,30 @@ func (s *Store) restoreExperience(ctx context.Context, tx *sql.Tx, token, profil
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && saved != want) {
 		return ErrConflict
 	}
-	if err != nil {
-		return err
-	}
-	if err := s.insertExperience(ctx, tx, profile, *c.Entry, now); err != nil {
-		return err
-	}
+	return err
+}
+
+// The two link tables share ownership, name matching and Undo semantics.
+type skillLinkTable struct{ table, entryColumn string }
+
+var (
+	experienceLinksTable = skillLinkTable{`"ExperienceSkill"`, `"experienceId"`}
+	projectLinksTable    = skillLinkTable{`"ProjectSkill"`, `"projectId"`}
+)
+
+func (t skillLinkTable) insert() string {
+	return `INSERT INTO ` + t.table + ` (` + t.entryColumn + `,"skillId") `
+}
+
+func (s *Store) restoreSkillLinks(ctx context.Context, tx *sql.Tx, profile string, table skillLinkTable, entry string, ids []string) error {
 	// Bound both parameter count and round trips while the write locks are held.
-	for batch := range slices.Chunk(c.SkillIDs, 250) {
-		args := []any{c.ID, profile}
+	for batch := range slices.Chunk(ids, 250) {
+		args := []any{entry, profile}
 		for _, skill := range batch {
 			args = append(args, skill)
 		}
-		query := `INSERT INTO "ExperienceSkill" ("experienceId","skillId")
-			SELECT ?,id FROM "Skill" WHERE "profileId"=? AND id IN (?` + strings.Repeat(",?", len(batch)-1) + `)`
-		_, err = tx.ExecContext(ctx, s.rebind(query), args...)
+		query := table.insert() + `SELECT ?,id FROM "Skill" WHERE "profileId"=? AND id IN (?` + strings.Repeat(",?", len(batch)-1) + `)`
+		_, err := tx.ExecContext(ctx, s.rebind(query), args...)
 		if err != nil {
 			return err
 		}
@@ -200,17 +226,22 @@ func (s *Store) restoreExperience(ctx context.Context, tx *sql.Tx, token, profil
 	return nil
 }
 
-func (s *Store) changeExperienceSkill(ctx context.Context, tx *sql.Tx, profile string, c domain.ExperienceCommand, now time.Time) error {
+type skillLinkChange struct {
+	entryID, skillID, name string
+	attached               bool
+}
+
+func (s *Store) changeSkillLink(ctx context.Context, tx *sql.Tx, profile string, table skillLinkTable, c skillLinkChange, now time.Time) error {
 	var id string
-	query, arg := `SELECT id FROM "Skill" WHERE "profileId"=? AND id=?`, c.SkillID
-	if c.Action == "ATTACH" {
+	query, arg := `SELECT id FROM "Skill" WHERE "profileId"=? AND id=?`, c.skillID
+	if c.name != "" {
 		// Use the database's native name comparison without changing the
 		// original spelling, group, or order of an existing skill.
-		query, arg = `SELECT id FROM "Skill" WHERE "profileId"=? AND name=?`, c.Name
+		query, arg = `SELECT id FROM "Skill" WHERE "profileId"=? AND name=?`, c.name
 	}
 	err := tx.QueryRowContext(ctx, s.rebind(query), profile, arg).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		if c.Action != "ATTACH" {
+		if c.name == "" {
 			return ErrConflict
 		}
 		var count, rank int64
@@ -225,15 +256,15 @@ func (s *Store) changeExperienceSkill(ctx context.Context, tx *sql.Tx, profile s
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, s.rebind(`INSERT INTO "Skill" (id,"profileId",name,"group",sort,"createdAt") VALUES (?,?,?,'',?,?)`), id, profile, c.Name, rank+1, timestampArg(s.dialect, now))
+		_, err = tx.ExecContext(ctx, s.rebind(`INSERT INTO "Skill" (id,"profileId",name,"group",sort,"createdAt") VALUES (?,?,?,'',?,?)`), id, profile, c.name, rank+1, timestampArg(s.dialect, now))
 	}
 	if err != nil {
 		return err
 	}
-	if c.Action == "LINK" && !c.Attached {
-		_, err = tx.ExecContext(ctx, s.rebind(`DELETE FROM "ExperienceSkill" WHERE "experienceId"=? AND "skillId"=?`), c.ID, id)
+	if c.name == "" && !c.attached {
+		_, err = tx.ExecContext(ctx, s.rebind(`DELETE FROM `+table.table+` WHERE `+table.entryColumn+`=? AND "skillId"=?`), c.entryID, id)
 	} else {
-		_, err = tx.ExecContext(ctx, s.rebind(`INSERT INTO "ExperienceSkill" ("experienceId","skillId") VALUES (?,?) ON CONFLICT DO NOTHING`), c.ID, id)
+		_, err = tx.ExecContext(ctx, s.rebind(table.insert()+`VALUES (?,?) ON CONFLICT DO NOTHING`), c.entryID, id)
 	}
 	return err
 }

@@ -55,15 +55,8 @@ func (in experienceCommandInput) command() (domain.ExperienceCommand, bool) {
 		c.Entry = &domain.Experience{ExperienceEdit: edit, Volunteering: *in.Entry.Volunteering}
 		c.ID, c.Revision = edit.ID, edit.Revision
 	}
-	if len(in.SkillIDs) > 1000 {
+	if !validSkillIDs(in.SkillIDs) {
 		return c, false
-	}
-	seen := make(map[string]bool, len(in.SkillIDs))
-	for _, id := range in.SkillIDs {
-		if !validID(id) || seen[id] {
-			return c, false
-		}
-		seen[id] = true
 	}
 	c.SkillIDs = in.SkillIDs
 	if link {
@@ -74,11 +67,29 @@ func (in experienceCommandInput) command() (domain.ExperienceCommand, bool) {
 	}
 	if attach {
 		c.Name = strings.TrimSpace(*in.Name)
-		if c.Name == "" || strings.ContainsAny(c.Name, "\x00\r\n") || len(utf16.Encode([]rune(c.Name))) > 100 {
+		if !validAttachedSkillName(c.Name) {
 			return c, false
 		}
 	}
 	return c, true
+}
+
+func validAttachedSkillName(name string) bool {
+	return name != "" && !strings.ContainsAny(name, "\x00\r\n") && len(utf16.Encode([]rune(name))) <= 100
+}
+
+func validSkillIDs(ids []string) bool {
+	if len(ids) > 1000 {
+		return false
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !validID(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }
 
 func (s *Server) manageExperience(w http.ResponseWriter, r *http.Request) {

@@ -20,6 +20,7 @@ import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
 import 'profile_experience.dart';
+import 'profile_entries.dart';
 import '../data/regeneration_attempt_store.dart';
 import '../design/tokens.dart';
 import '../design/widgets.dart';
@@ -1303,6 +1304,25 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           canLinkSkills:
               _capabilities['profile.experience.linkSkills'] == true &&
               _capabilities['profile.skills.change'] == true,
+        ),
+      if (_capabilities['profile.projects.read'] == true)
+        'Projects': ProfileEntriesScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          project: true,
+          writable: _capabilities['profile.projects.change'] == true,
+          canLinkSkills:
+              _capabilities['profile.projects.linkSkills'] == true &&
+              _capabilities['profile.skills.change'] == true,
+        ),
+      if (_capabilities['profile.education.read'] == true)
+        'Education': ProfileEntriesScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          project: false,
+          writable: _capabilities['profile.education.change'] == true,
         ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(

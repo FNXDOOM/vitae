@@ -34,6 +34,8 @@ type Config struct {
 	InterviewPrep         bool
 	ProfileExperience     bool
 	ExperienceManage      bool
+	ProfileProjects       bool
+	ProfileEducation      bool
 	MatchSkills           bool
 	ApplicationDetails    bool
 	AgentReview           bool
@@ -113,6 +115,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_INTERVIEW_PREP":      &configuration.InterviewPrep,
 		"DOSSIER_GO_PROFILE_EXPERIENCE":  &configuration.ProfileExperience,
 		"DOSSIER_GO_EXPERIENCE_MANAGE":   &configuration.ExperienceManage,
+		"DOSSIER_GO_PROFILE_PROJECTS":    &configuration.ProfileProjects,
+		"DOSSIER_GO_PROFILE_EDUCATION":   &configuration.ProfileEducation,
 		"DOSSIER_GO_MATCH_SKILLS":        &configuration.MatchSkills,
 		"DOSSIER_GO_APPLICATION_DETAILS": &configuration.ApplicationDetails,
 		"DOSSIER_GO_AGENT_REVIEW":        &configuration.AgentReview,

@@ -13,6 +13,7 @@ import 'live_dashboard.dart';
 import 'position.dart';
 
 part 'experience.dart';
+part 'profile_entries.dart';
 
 typedef Json = Map<String, dynamic>;
 typedef ProfileSkill = ({String name, String group});

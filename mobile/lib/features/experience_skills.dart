@@ -2,37 +2,38 @@ import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
 
-/// Each choice makes one revision-checked change against the displayed links.
-class ExperienceSkillsDialog extends StatefulWidget {
-  const ExperienceSkillsDialog({super.key, required this.details});
-  final ExperienceDetails details;
+/// The caller binds the selected action to the revision and displayed links.
+class EntrySkillsDialog extends StatefulWidget {
+  const EntrySkillsDialog({
+    super.key,
+    required this.title,
+    required this.skills,
+    required this.skillIds,
+  });
+  final String title;
+  final Map<String, String> skills;
+  final List<String> skillIds;
 
   @override
-  State<ExperienceSkillsDialog> createState() => _ExperienceSkillsState();
+  State<EntrySkillsDialog> createState() => _EntrySkillsState();
 }
 
-class _ExperienceSkillsState extends State<ExperienceSkillsDialog> {
+class _EntrySkillsState extends State<EntrySkillsDialog> {
   String search = '';
   @override
   Widget build(BuildContext context) {
-    final details = widget.details;
-    final linked = details.skillIds.toSet();
+    final linked = widget.skillIds.toSet();
     final name = search.trim();
-    final choices = details.skills.entries
+    final choices = widget.skills.entries
         .where((item) => item.value.toLowerCase().contains(name.toLowerCase()))
         .toList();
     final canAdd =
         name.isNotEmpty &&
         name.length <= 100 &&
         !choices.any((item) => item.value.toLowerCase() == name.toLowerCase());
-    void select(Json change) => Navigator.pop(context, {
-      ...change,
-      'id': details.entry.id,
-      'revision': details.entry.revision,
-      'skillIds': details.skillIds,
-    });
+    void select(Json change) => Navigator.pop(context, change);
     return AlertDialog(
-      title: const Text('Role skills'),
+      title: Text(widget.title),
       content: SizedBox(
         width: 400,
         height: 340,

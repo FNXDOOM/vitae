@@ -99,6 +99,8 @@ void main() {
                 if (mode != 'legacy') ...{
                   'profile.languages.read': true,
                   'profile.languages.change': mode != 'reader',
+                  'profile.projects.read': true,
+                  'profile.education.read': true,
                   'profile.photo.read': true,
                   'profile.basics.read': true,
                 },
@@ -163,6 +165,8 @@ void main() {
         'Profile basics',
         'Resume photo',
         'Skills',
+        'Projects',
+        'Education',
         'Languages',
       ]) {
         expect(find.text(label), findsOneWidget);

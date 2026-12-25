@@ -1,0 +1,279 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/features/profile_entries.dart';
+
+const server = 'https://vitae.example';
+
+Json entry(bool project, {String id = 'one'}) => {
+  'id': id,
+  'revision': '2026-12-19T12:00:00Z',
+  'startYear': 2020,
+  'startMonth': null,
+  'endYear': null,
+  'endMonth': null,
+  'current': true,
+  if (project) ...{
+    'name': 'Edition',
+    'link': 'https://example.org',
+    'bullets': 'Line one\nLine two',
+    'skillIds': ['s1'],
+  } else ...{
+    'degree': 'MA',
+    'school': 'Arts',
+    'notes': 'One\nTwo',
+  },
+};
+
+http.Response reply(Json value) =>
+    http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
+http.Response page(
+  List<Json> rows, {
+  String? next,
+  String profile = 'p1',
+  List<Json>? skills,
+}) => reply({
+  'profileId': profile,
+  'items': rows,
+  'nextCursor': next,
+  'skills': ?skills,
+});
+
+Future<void> open(
+  WidgetTester tester,
+  Future<http.Response> Function(http.Request) send, {
+  bool project = true,
+  bool writable = true,
+  bool link = false,
+}) async {
+  await tester.binding.setSurfaceSize(const Size(360, 780));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ProfileEntriesScreen(
+        api: LiveApi(server, client: MockClient(send)),
+        device: Device(Uri.parse(server), 'token'),
+        profile: 'p1',
+        project: project,
+        writable: writable,
+        canLinkSkills: link,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('read-only education follows cursors and cannot edit', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    await open(
+      tester,
+      (r) async {
+        requests.add(r);
+        return requests.length == 1
+            ? page([entry(false)], next: 'one')
+            : page([
+                {...entry(false, id: 'two'), 'degree': 'PhD'},
+              ]);
+      },
+      project: false,
+      writable: false,
+    );
+    expect(requests.length, 2);
+    expect(requests.last.url.path, '/api/mobile/v1/profile/education');
+    expect(requests.last.url.queryParameters, {
+      'profileId': 'p1',
+      'after': 'one',
+    });
+    expect(find.byTooltip('Add education entry'), findsNothing);
+    expect(find.byTooltip('Manage education entry'), findsNothing);
+    await tap(tester, find.text('PhD'));
+    expect(find.text('Save'), findsNothing);
+    expect(
+      tester
+          .widgetList<TextField>(find.byType(TextField))
+          .every((w) => w.readOnly),
+      isTrue,
+    );
+  });
+
+  testWidgets('an incorrect profile prevents all writes', (tester) async {
+    await open(tester, (_) async => page([entry(true)], profile: 'other'));
+    expect(find.text('Edition'), findsNothing);
+    expect(find.text('Reload entries'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.add))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets(
+    'create retries the original request then opens and saves the returned project',
+    (tester) async {
+      final writes = <http.Request>[];
+      final blank = {
+        ...entry(true, id: 'new'),
+        'name': '',
+        'bullets': '',
+        'link': '',
+        'skillIds': <String>[],
+      };
+      await open(tester, (r) async {
+        if (r.method == 'GET') {
+          return page([entry(true), if (writes.isNotEmpty) blank]);
+        }
+        writes.add(r);
+        if (writes.length == 1) return http.Response('', 503);
+        if (writes.length == 2) return reply({'id': 'new'});
+        return http.Response('', 204);
+      });
+      await tap(tester, find.byTooltip('Add project'));
+      expect(writes, hasLength(1));
+      await tap(tester, find.text('Retry change'));
+      expect(writes, hasLength(2));
+      expect(writes.first.url.path, '/api/mobile/v1/profile/projects');
+      expect(writes.first.url.queryParameters, {'profileId': 'p1'});
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      expect(writes.last.body, writes.first.body);
+      expect(jsonDecode(writes.first.body), {'action': 'CREATE'});
+      await tester.enterText(find.byKey(const ValueKey('entry-name')), 'Atlas');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Save'));
+      expect(jsonDecode(writes.last.body), {
+        'action': 'SAVE',
+        'entry': {...blank, 'name': 'Atlas'},
+      });
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        isNot(writes.first.headers['Idempotency-Key']),
+      );
+    },
+  );
+
+  testWidgets(
+    'a stale education save keeps a copy after reload without overwriting the server',
+    (tester) async {
+      final writes = <http.Request>[];
+      await open(tester, (r) async {
+        if (r.method == 'GET') {
+          return page([
+            {...entry(false), if (writes.isNotEmpty) 'degree': 'Remote'},
+          ]);
+        }
+        writes.add(r);
+        return http.Response('', 409);
+      }, project: false);
+      await tap(tester, find.text('MA'));
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-degree')),
+        'Local edit',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Save'));
+      expect(find.text('Retry change'), findsNothing);
+      await tap(tester, find.text('Reload entries'));
+      expect(find.text('Remote'), findsOneWidget);
+      await tap(tester, find.text('Your last edit was not confirmed.'));
+      expect(find.text('Local edit'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      expect(writes, hasLength(1));
+    },
+  );
+
+  for (final project in [true, false]) {
+    final label = project ? 'project' : 'education entry';
+    testWidgets('$label removal requires confirmation and same-device Undo', (
+      tester,
+    ) async {
+      final writes = <http.Request>[];
+      await open(tester, (r) async {
+        if (r.method == 'GET') {
+          return page([if (writes.length != 1) entry(project)]);
+        }
+        writes.add(r);
+        return http.Response('', 204);
+      }, project: project);
+      await tap(tester, find.byTooltip('Manage $label'));
+      expect(find.text('Manage skills'), findsNothing);
+      await tap(tester, find.text('Remove'));
+      expect(writes, isEmpty);
+      await tap(tester, find.text('Remove'));
+      await tap(tester, find.text('Undo'));
+      expect(writes, hasLength(2));
+      expect(jsonDecode(writes.first.body), {
+        'action': 'REMOVE',
+        'entry': entry(project),
+      });
+      expect(jsonDecode(writes.last.body), {
+        'action': 'RESTORE',
+        'entry': entry(project),
+      });
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+      expect(find.text('Undo'), findsNothing);
+    });
+  }
+
+  testWidgets('skill picker uses the full original project on each write', (
+    tester,
+  ) async {
+    final writes = <http.Request>[];
+    final detached = {
+      ...entry(true),
+      'skillIds': <String>[],
+      'revision': '2026-12-19T12:00:01Z',
+    };
+    await open(tester, (r) async {
+      if (r.method == 'GET') {
+        return page(
+          [writes.isEmpty ? entry(true) : detached],
+          skills: [
+            {'id': 's1', 'name': 'Design'},
+          ],
+        );
+      }
+      writes.add(r);
+      return http.Response('', 204);
+    }, link: true);
+    await tap(tester, find.byTooltip('Manage project'));
+    await tap(tester, find.text('Manage skills'));
+    await tap(tester, find.text('Design'));
+    expect(jsonDecode(writes.single.body), {
+      'action': 'LINK',
+      'skillId': 's1',
+      'attached': false,
+      'entry': entry(true),
+    });
+    await tap(tester, find.byTooltip('Manage project'));
+    await tap(tester, find.text('Manage skills'));
+    await tester.enterText(find.byType(TextField), ' Print ');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add and link skill'));
+    expect(jsonDecode(writes.last.body), {
+      'action': 'ATTACH',
+      'name': 'Print',
+      'entry': detached,
+    });
+  });
+}

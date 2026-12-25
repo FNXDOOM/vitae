@@ -156,6 +156,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		case "DOSSIER_GO_APPLICATION_DETAILS", "DOSSIER_GO_INBOX_MANAGE", "DOSSIER_GO_MATCH_SKILLS", "DOSSIER_GO_POSITION_SEARCH", "DOSSIER_GO_POSITION_SCORE", "DOSSIER_GO_GMAIL_DELIVERY", "DOSSIER_GO_AGENT_DOCUMENTS", "DOSSIER_GO_AGENT_PREPARE", "DOSSIER_GO_PROFILE_SKILLS":
 			return "true"
 		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE", "DOSSIER_GO_EXPERIENCE_MANAGE",
+			"DOSSIER_GO_PROFILE_PROJECTS", "DOSSIER_GO_PROFILE_EDUCATION",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -385,6 +386,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			t.Fatal("missing HTTPS role edit")
 		}
 		testExperienceHTTPS(t, client, publicProxy.URL, requests, scope)
+		testProfileEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1033,6 +1035,87 @@ func checkProviderOutcome(t *testing.T, client *http.Client, origin string, h *r
 	}
 	if h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 1 || len(h.mustJobs()) != 1 || len(h.mustBindings(start.JobID)) != 1 {
 		t.Fatal("expected one attempt, job and binding")
+	}
+}
+
+func testProfileEntriesHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	for _, section := range []string{"projects", "education"} {
+		path := "/api/mobile/v1/profile/" + section + scope
+		key := "https-profile-" + section
+		var id string
+		for _, replay := range []string{"", "true"} {
+			r := fullstackRequest(t, client, origin, requests, "POST", path, map[string]string{"action": "CREATE"}, key+"-create")
+			var result map[string]string
+			if r.status != 200 || json.Unmarshal(r.body, &result) != nil || result["id"] == "" || (id != "" && result["id"] != id) || r.header.Get("Idempotency-Replayed") != replay {
+				t.Fatalf("%s create: %d", section, r.status)
+			}
+			id = result["id"]
+		}
+		read := func() domain.ProfileEntry {
+			t.Helper()
+			r := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+			var page domain.ProfileEntryPage
+			if r.status != 200 || json.Unmarshal(r.body, &page) != nil || page.ProfileID != requests.ready.ProfileID {
+				t.Fatalf("%s read: %d", section, r.status)
+			}
+			for _, entry := range page.Items {
+				if entry.ID == id {
+					return entry
+				}
+			}
+			return domain.ProfileEntry{}
+		}
+		item := read()
+		if item.ID != id {
+			t.Fatalf("missing new %s", section)
+		}
+		year := 2021
+		item.StartYear = &year
+		if section == "projects" {
+			item.Name, item.Link, item.Bullets = "Prints", "https://example.org/prints", "One\nTwo"
+		} else {
+			item.Degree, item.School, item.Notes = "BA", "Art school", "Fine art\nPrinting"
+		}
+		replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": "SAVE", "entry": item}, key+"-save")
+		saved := read()
+		if saved.Revision.Equal(item.Revision) {
+			t.Fatal("entry clock did not advance")
+		}
+		item.Revision = saved.Revision
+		if !reflect.DeepEqual(item, saved) {
+			t.Fatalf("changed %s fields", section)
+		}
+		if section == "projects" {
+			replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": "ATTACH", "entry": item, "name": "Sketch"}, key+"-attach")
+			item = read()
+			if len(item.SkillIDs) != 1 {
+				t.Fatal("missing project evidence")
+			}
+			skill := item.SkillIDs[0]
+			for _, attached := range []bool{false, true} {
+				replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": "LINK", "entry": item, "skillId": skill, "attached": attached}, fmt.Sprintf("%s-link-%t", key, attached))
+				item = read()
+				if (len(item.SkillIDs) == 1) != attached {
+					t.Fatal("incorrect project links")
+				}
+			}
+		}
+		body := map[string]any{"action": "REMOVE", "entry": item}
+		replayFullstackWrite(t, client, origin, requests, path, body, key+"-remove")
+		if read().ID != "" {
+			t.Fatalf("%s still present", section)
+		}
+		body["action"] = "RESTORE"
+		replayFullstackWrite(t, client, origin, requests, path, body, key+"-remove")
+		restored := read()
+		if !restored.Revision.After(item.Revision) {
+			t.Fatal("restore did not advance revision")
+		}
+		item.Revision = restored.Revision
+		if !reflect.DeepEqual(item, restored) {
+			t.Fatalf("incomplete %s restoration", section)
+		}
 	}
 }
 

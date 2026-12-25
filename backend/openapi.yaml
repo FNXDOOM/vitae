@@ -410,6 +410,147 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Stale revision or conflicting request key. }
         '403': { description: Writable device required. }
+  /api/mobile/v1/profile/projects:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listProfileProjects
+      summary: List the selected profile's projects and their skill links by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: after, in: query, schema: { type: string }, description: Previous nextCursor. }
+      responses:
+        '200':
+          description: The first page includes available skill choices when linking is enabled and the list is nonempty.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/ProfileProject' }
+                  skills:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invalid or oversized skill set. }
+    post:
+      operationId: changeProfileProject
+      summary: Create, edit, remove or restore a project or change its skill links
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              description: |
+                CREATE adds a blank entry. SAVE submits all fields with the original revision and ordered skillIds.
+                REMOVE, LINK and ATTACH require the entire unchanged row. LINK and ATTACH require profile.projects.linkSkills.
+                RESTORE uses the REMOVE snapshot, device, profile and key and appends the entry with surviving skills.
+              properties:
+                action: { type: string, enum: [CREATE, SAVE, REMOVE, RESTORE, LINK, ATTACH] }
+                entry: { $ref: '#/components/schemas/ProfileProject' }
+                skillId: { type: string }
+                attached: { type: boolean }
+                name: { type: string, minLength: 1, maxLength: 100 }
+              oneOf:
+                - properties: { action: { enum: [CREATE] } }
+                  maxProperties: 1
+                - properties: { action: { enum: [SAVE, REMOVE, RESTORE] } }
+                  required: [entry]
+                  maxProperties: 2
+                - properties: { action: { enum: [LINK] } }
+                  required: [entry, skillId, attached]
+                  maxProperties: 4
+                - properties: { action: { enum: [ATTACH] } }
+                  required: [entry, name]
+                  maxProperties: 3
+      responses:
+        '200': { $ref: '#/components/responses/ProfileEntryCreated' }
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale entry or skill links, conflicting receipt or concurrent write." }
+  /api/mobile/v1/profile/education:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listProfileEducation
+      summary: List the selected profile's education entries by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: after, in: query, schema: { type: string }, description: Previous nextCursor. }
+      responses:
+        '200':
+          description: Education entries in ID order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/ProfileEducation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: changeProfileEducation
+      summary: Create, edit, remove or restore an education entry
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              description: |
+                CREATE adds a blank entry. SAVE includes all fields and the original revision.
+                REMOVE takes the unchanged entry. RESTORE appends it using the same entry, device, profile and key.
+              properties:
+                action: { type: string, enum: [CREATE, SAVE, REMOVE, RESTORE] }
+                entry: { $ref: '#/components/schemas/ProfileEducation' }
+              oneOf:
+                - properties: { action: { enum: [CREATE] } }
+                  maxProperties: 1
+                - properties: { action: { enum: [SAVE, REMOVE, RESTORE] } }
+                  required: [entry]
+      responses:
+        '200': { $ref: '#/components/responses/ProfileEntryCreated' }
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale entry, conflicting receipt or concurrent write." }
   /api/mobile/v1/profile/experience:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -2205,6 +2346,21 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/DocumentAIStatus' }
+    ProfileEntryCreated:
+      description: CREATE returns the same ID on exact replay.
+      headers:
+        Idempotency-Replayed: { schema: { type: boolean } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+    ProfileEntryChanged:
+      description: Change saved or replayed. Reload for the current revision.
+      headers:
+        Idempotency-Replayed: { schema: { type: boolean } }
     BadRequest:
       description: Invalid JSON, validation failed, or insecure transport.
       content:
@@ -2269,6 +2425,37 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    ProfileProject:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, link, bullets, startYear, startMonth, endYear, endMonth, current, skillIds]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        name: { type: string, maxLength: 200 }
+        link: { type: string, maxLength: 500 }
+        bullets: { type: string, maxLength: 10000 }
+        startYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        startMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        endYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        endMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        current: { type: boolean }
+        skillIds: { $ref: '#/components/schemas/ExperienceSkillIds' }
+    ProfileEducation:
+      type: object
+      additionalProperties: false
+      required: [id, revision, degree, school, notes, startYear, startMonth, endYear, endMonth, current]
+      properties:
+        id: { type: string }
+        revision: { type: string, format: date-time }
+        degree: { type: string, maxLength: 200 }
+        school: { type: string, maxLength: 200 }
+        notes: { type: string, maxLength: 5000 }
+        startYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        startMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        endYear: { type: integer, minimum: 1900, maximum: 2100, nullable: true }
+        endMonth: { type: integer, minimum: 1, maximum: 12, nullable: true }
+        current: { type: boolean }
     Experience:
       type: object
       additionalProperties: false
@@ -2448,6 +2635,11 @@ components:
         profile.languages.read: { type: boolean }
         profile.languages.change: { type: boolean }
         profile.experience.read: { type: boolean }
+        profile.projects.read: { type: boolean }
+        profile.projects.change: { type: boolean }
+        profile.projects.linkSkills: { type: boolean }
+        profile.education.read: { type: boolean }
+        profile.education.change: { type: boolean }
         profile.experience.change: { type: boolean }
         profile.experience.manage: { type: boolean }
         profile.experience.linkSkills: { type: boolean }

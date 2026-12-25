@@ -380,10 +380,22 @@ class _ProfileExperienceState extends State<ProfileExperienceScreen> {
         'skillIds': details.skillIds,
       };
     } else if (widget.canLinkSkills) {
-      body = await showDialog<Json>(
+      final change = await showDialog<Json>(
         context: context,
-        builder: (_) => ExperienceSkillsDialog(details: details),
+        builder: (_) => EntrySkillsDialog(
+          title: 'Role skills',
+          skills: details.skills,
+          skillIds: details.skillIds,
+        ),
       );
+      if (change != null) {
+        body = {
+          ...change,
+          'id': details.entry.id,
+          'revision': details.entry.revision,
+          'skillIds': details.skillIds,
+        };
+      }
     }
     if (mounted && ready && body != null) {
       await _sendRole((body: body, key: draftKey()));
