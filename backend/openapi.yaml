@@ -613,6 +613,69 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/references:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: listProfileReferences
+      summary: List reference contacts for a profile in saved order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ResumeEntryCursor' }
+      responses:
+        '200':
+          description: Private contact data for the paired device. Do not cache.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, items, nextCursor]
+                properties:
+                  profileId: { type: string }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: { $ref: '#/components/schemas/ProfileReference' }
+                  nextCursor: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Cursor missing from this profile. Reload from the first page. }
+    post:
+      operationId: changeProfileReference
+      summary: Append, edit, remove or restore a reference without changing sharing preferences
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  description: Append an empty contact at the end.
+                  required: [action]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [CREATE] }
+                - type: object
+                  description: REMOVE requires the unchanged entry. RESTORE appends it with the same ID and requires the original device, profile, removal key and entry.
+                  additionalProperties: false
+                  required: [action, entry]
+                  properties:
+                    action: { $ref: '#/components/schemas/ResumeEntryAction' }
+                    entry: { $ref: '#/components/schemas/ProfileReference' }
+      responses:
+        '200': { $ref: '#/components/responses/ProfileEntryCreated' }
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale reference, conflicting request key or invalid restore." }
+        '413': { description: Request exceeds 16 KiB. }
   /api/mobile/v1/profile/projects:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -2721,6 +2784,18 @@ components:
         credentialId: { type: string, maxLength: 200 }
         link: { type: string, maxLength: 500 }
         onResumes: { type: boolean }
+    ProfileReference:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, relation, company, email, phone]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        revision: { type: string, format: date-time }
+        name: { type: string, maxLength: 200 }
+        relation: { type: string, maxLength: 200 }
+        company: { type: string, maxLength: 200 }
+        email: { type: string, maxLength: 320 }
+        phone: { type: string, maxLength: 60 }
     ProfilePublication:
       type: object
       additionalProperties: false
@@ -2950,6 +3025,8 @@ components:
         profile.certifications.change: { type: boolean }
         profile.publications.read: { type: boolean }
         profile.publications.change: { type: boolean }
+        profile.references.read: { type: boolean }
+        profile.references.change: { type: boolean }
         profile.customSections.read: { type: boolean }
         profile.customSections.change: { type: boolean }
         profile.experience.change: { type: boolean }

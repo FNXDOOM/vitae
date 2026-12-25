@@ -9,27 +9,12 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
-// Distinguish omitted fields from empty text, false visibility and cleared dates.
-type customFields map[string]json.RawMessage
-
-func (f customFields) exact(names ...string) bool {
-	if len(f) != len(names) {
-		return false
-	}
-	for _, name := range names {
-		if value, ok := f[name]; !ok || string(value) == "null" {
-			return false
-		}
-	}
-	return true
-}
-
 func customID(id string) bool {
 	return validID(id) && !strings.ContainsRune(id, 0)
 }
 
 func completeCustomItem(raw json.RawMessage, item domain.CustomItem) bool {
-	var f customFields
+	var f resumeFields
 	if !customID(item.ID) || json.Unmarshal(raw, &f) != nil {
 		return false
 	}
@@ -46,7 +31,7 @@ func completeCustomSection(raw json.RawMessage, section *domain.CustomSection) b
 	if section == nil || !customID(section.ID) || !draftRevision.MatchString(section.Revision) {
 		return false
 	}
-	var f customFields
+	var f resumeFields
 	if json.Unmarshal(raw, &f) != nil || !f.exact("id", "title", "format", "countsAs", "revision", "items") {
 		return false
 	}
@@ -63,7 +48,7 @@ func completeCustomSection(raw json.RawMessage, section *domain.CustomSection) b
 }
 
 func validCustomCommand(raw json.RawMessage, c *domain.CustomCommand) bool {
-	var f customFields
+	var f resumeFields
 	if json.Unmarshal(raw, &f) != nil || json.Unmarshal(raw, c) != nil {
 		return false
 	}

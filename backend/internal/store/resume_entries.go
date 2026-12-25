@@ -90,22 +90,30 @@ func (list resumeList) valid(item *domain.ResumeEntry) bool {
 }
 
 func (s *Store) ResumeEntries(ctx context.Context, kind domain.EntryKind, profile, after string) (domain.ResumeEntryPage, error) {
-	const size = 25
-	var page domain.ResumeEntryPage
 	list, err := resumeListFor(kind)
 	if err != nil {
-		return page, err
+		return domain.ResumeEntryPage{}, err
 	}
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
-		page = domain.ResumeEntryPage{ProfileID: profile}
+	return orderedEntryPage(ctx, s, profile, after, list.table, list.query(), list.scan, func(item domain.ResumeEntry) string { return item.ID })
+}
+
+// Only pass store-defined table names and profile-scoped queries. Resolve
+// the cursor and load its page in the same database snapshot.
+func orderedEntryPage[T any](ctx context.Context, s *Store, profile, after, table, baseQuery string,
+	scan func(rowScanner) (T, error), idOf func(T) string,
+) (domain.OrderedEntryPage[T], error) {
+	const size = 25
+	var page domain.OrderedEntryPage[T]
+	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		page = domain.OrderedEntryPage[T]{ProfileID: profile}
 		var id string
 		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT id FROM "Profile" WHERE id=?`), profile).Scan(&id); err != nil {
 			return notFoundOrWrap("profile", err)
 		}
-		query := list.query()
+		query := baseQuery
 		args := []any{profile}
 		if after != "" {
-			cursor := ` FROM ` + list.table + entryScope
+			cursor := ` FROM ` + table + entryScope
 			err := tx.QueryRowContext(ctx, s.rebind(`SELECT id`+cursor), profile, after).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrConflict
@@ -118,12 +126,13 @@ func (s *Store) ResumeEntries(ctx context.Context, kind domain.EntryKind, profil
 			args = append(args, profile, after)
 		}
 		query += ` ORDER BY ` + resumeEntryOrder + ` LIMIT ?`
-		items, err := querySnapshotRows(ctx, s, tx, query, append(args, size+1), list.scan)
+		items, err := querySnapshotRows(ctx, s, tx, query, append(args, size+1), scan)
 		if err != nil {
 			return err
 		}
 		if len(items) > size {
-			page.NextCursor = &items[size-1].ID
+			next := idOf(items[size-1])
+			page.NextCursor = &next
 			items = items[:size]
 		}
 		page.Items = items
@@ -217,7 +226,10 @@ func (s *Store) insertResumeEntry(
 		VALUES (` + strings.Repeat("?,", len(list.columns)) + `?,?,?,?,?) ON CONFLICT DO NOTHING`
 	values := append(resumeValues(item), item.ID, w.Profile, rank,
 		timestampArg(s.dialect, w.Now), timestampArg(s.dialect, nextEntryRevision(w.Now, item.Revision)))
-	result, err := tx.ExecContext(ctx, s.rebind(query), values...)
+	return checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), values...))
+}
+
+func checkProfileInsert(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}

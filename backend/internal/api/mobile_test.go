@@ -37,6 +37,8 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 	}{
 		{"default", config.Config{}, false, base + coreWrites},
 		{"default reader", config.Config{}, true, base},
+		{"references writer", config.Config{ProfileReferences: true}, false, base + coreWrites + " profile.references.read profile.references.change"},
+		{"references reader", config.Config{ProfileReferences: true}, true, base + " profile.references.read"},
 		{"custom writer", config.Config{ProfileCustomSections: true}, false, base + coreWrites + " profile.customSections.read profile.customSections.change"},
 		{"custom reader", config.Config{ProfileCustomSections: true}, true, base + " profile.customSections.read"},
 		{"certifications only", config.Config{ProfileCertifications: true}, false, base + coreWrites + " profile.certifications.read profile.certifications.change"},

@@ -31,10 +31,12 @@ type ResumeEntry struct {
 	*PublicationFields
 }
 
-type ResumeEntryPage struct {
-	ProfileID  string        `json:"profileId"`
-	Items      []ResumeEntry `json:"items"`
-	NextCursor *string       `json:"nextCursor"`
+type ResumeEntryPage = OrderedEntryPage[ResumeEntry]
+
+type OrderedEntryPage[T any] struct {
+	ProfileID  string  `json:"profileId"`
+	Items      []T     `json:"items"`
+	NextCursor *string `json:"nextCursor"`
 }
 
 type ResumeEntryCommand struct {

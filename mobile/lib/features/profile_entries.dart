@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/live_api.dart';
 import 'experience_skills.dart';
 import 'profile_entry_form.dart';
+import 'reference_form.dart';
 import 'resume_entry_form.dart';
 
 typedef _EntryRequest = ({Json body, String key});
@@ -70,7 +71,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
           throw const FormatException('Created entry unavailable.');
         }
         first = page.items[index];
-        if (!widget.section.ordered) {
+        if (project || widget.section == EntrySection.education) {
           page.items.removeAt(index);
           page.items.insert(0, first);
         }
@@ -103,20 +104,27 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
 
   Future<void> _open(Json row, {bool preview = false}) async {
     if (!preview && !ready) return;
+    final writable = widget.writable && !preview;
     final edit = await Navigator.push<Json>(
       context,
       MaterialPageRoute<Json>(
-        builder: (_) => widget.section.ordered
-            ? ResumeEntryForm(
-                certification: widget.section == EntrySection.certifications,
-                entry: row,
-                writable: widget.writable && !preview,
-              )
-            : ProfileEntryForm(
-                project: project,
-                entry: row,
-                writable: widget.writable && !preview,
-              ),
+        builder: (_) => switch (widget.section) {
+          EntrySection.references => ReferenceForm(
+            entry: row,
+            writable: writable,
+          ),
+          EntrySection.certifications ||
+          EntrySection.publications => ResumeEntryForm(
+            certification: widget.section == EntrySection.certifications,
+            entry: row,
+            writable: writable,
+          ),
+          EntrySection.projects || EntrySection.education => ProfileEntryForm(
+            project: project,
+            entry: row,
+            writable: writable,
+          ),
+        },
       ),
     );
     if (mounted && !preview && edit != null && ready) {
@@ -205,7 +213,7 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
       builder: (context) => AlertDialog(
         title: Text('Remove this $label?'),
         content: Text(
-          'You can undo the last removal while this screen is open.${project ? ' Skills stay in your profile.' : ''}${widget.section.ordered ? ' Undo puts the entry at the end.' : ''}',
+          'You can undo the last removal while this screen is open.${project ? ' Skills stay in your profile.' : ''}${widget.section.ordered || widget.section == EntrySection.references ? ' Undo puts the entry at the end.' : ''}',
         ),
         actions: [
           TextButton(
@@ -226,6 +234,9 @@ class _ProfileEntriesState extends State<ProfileEntriesScreen> {
 
   Widget _tile(Json row) {
     final details = <String>[
+      if (widget.section == EntrySection.references)
+        for (final field in ['relation', 'company'])
+          if ((row[field] as String).trim().isNotEmpty) row[field] as String,
       if (widget.section == EntrySection.certifications) ...[
         if ((row['issuer'] as String).isNotEmpty) row['issuer'] as String,
         if (row['year'] != null) '${row['year']}',

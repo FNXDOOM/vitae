@@ -9,6 +9,20 @@ import (
 
 type resumeFields map[string]json.RawMessage
 
+// Allow empty strings and false values, but never silently clear fields
+// that a client omitted. Check nullable dates separately before calling.
+func (f resumeFields) exact(names ...string) bool {
+	if len(f) != len(names) {
+		return false
+	}
+	for _, name := range names {
+		if value, ok := f[name]; !ok || string(value) == "null" {
+			return false
+		}
+	}
+	return true
+}
+
 func (fields resumeFields) command(kind domain.EntryKind) (domain.ResumeEntryCommand, bool) {
 	var c domain.ResumeEntryCommand
 	if json.Unmarshal(fields["action"], &c.Action) != nil {
@@ -62,13 +76,8 @@ func decodeResumeEntry(kind domain.EntryKind, raw json.RawMessage) (*domain.Resu
 	} else {
 		required = append(required, "citation")
 	}
-	if len(fields) != len(required) {
+	if !fields.exact(required...) {
 		return nil, false
-	}
-	for _, name := range required {
-		if value, ok := fields[name]; !ok || string(value) == "null" {
-			return nil, false
-		}
 	}
 	var entry domain.ResumeEntry
 	if json.Unmarshal(raw, &entry) != nil || !validID(entry.ID) || entry.Revision.IsZero() {

@@ -159,6 +159,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_PROJECTS", "DOSSIER_GO_PROFILE_EDUCATION",
 			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
+			"DOSSIER_GO_PROFILE_REFERENCES",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -391,6 +392,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		testProfileEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testResumeEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testCustomSectionsHTTPS(t, client, publicProxy.URL, requests, scope)
+		testReferencesHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1126,6 +1128,61 @@ func testCustomSectionsHTTPS(t *testing.T, client *http.Client, origin string, r
 	if !reflect.DeepEqual(section.CustomHeading, restored.CustomHeading) || !reflect.DeepEqual(section.Items, restored.Items) {
 		t.Fatal("incomplete custom section Undo")
 	}
+}
+
+func testReferencesHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	path := "/api/mobile/v1/profile/references" + scope
+	read := func() []domain.Reference {
+		t.Helper()
+		r := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+		fullstackCheckHeaders(t, r)
+		var page domain.ReferencePage
+		if r.status != 200 || json.Unmarshal(r.body, &page) != nil || page.NextCursor != nil || page.ProfileID != requests.ready.ProfileID {
+			t.Fatalf("references: HTTP %d", r.status)
+		}
+		return page.Items
+	}
+	before := read()
+	var id string
+	for _, expected := range []string{"", "true"} {
+		r := fullstackRequest(t, client, origin, requests, "POST", path, map[string]string{"action": "CREATE"}, "https-reference-add")
+		var result map[string]string
+		if r.status != 200 || json.Unmarshal(r.body, &result) != nil || result["id"] == "" || (id != "" && result["id"] != id) || r.header.Get("Idempotency-Replayed") != expected {
+			t.Fatalf("reference create: HTTP %d", r.status)
+		}
+		id = result["id"]
+	}
+	rows := read()
+	if len(rows) != len(before)+1 || rows[len(before)].ID != id {
+		t.Fatal("new reference was not appended once")
+	}
+	ref := rows[len(before)]
+	ref.Name, ref.Relation, ref.Company = "Zoë", "Former supervisor", "Print studio"
+	ref.Phone, ref.Email = "+1 555 0100 ext. 24", "zoe+work@example.test"
+	change := func(action, key string) {
+		t.Helper()
+		replayFullstackWrite(t, client, origin, requests, path, map[string]any{"action": action, "entry": ref}, "https-reference-"+key)
+	}
+	verify := func() {
+		t.Helper()
+		current := read()
+		if len(current) != len(rows) || !current[len(before)].Revision.After(ref.Revision) {
+			t.Fatal("reference revision did not advance")
+		}
+		ref.Revision = current[len(before)].Revision
+		if ref != current[len(before)] {
+			t.Fatal("reference fields changed")
+		}
+	}
+	change("SAVE", "edit")
+	verify()
+	change("REMOVE", "remove")
+	if !reflect.DeepEqual(read(), before) {
+		t.Fatal("reference removal changed other contacts")
+	}
+	change("RESTORE", "remove")
+	verify()
 }
 
 func testResumeEntriesHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {

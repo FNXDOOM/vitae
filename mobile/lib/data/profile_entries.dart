@@ -6,12 +6,21 @@ enum EntrySection {
   projects('Projects', 'project', 'name'),
   education('Education', 'education entry', 'degree'),
   certifications('Certifications', 'certification', 'name'),
-  publications('Publications', 'publication', 'citation');
+  publications('Publications', 'publication', 'citation'),
+  references('References', 'reference', 'name');
 
   const EntrySection(this.title, this.label, this.titleField);
   final String title, label, titleField;
   bool get ordered => this == certifications || this == publications;
 }
+
+const referenceFieldLimits = {
+  'name': 200,
+  'relation': 200,
+  'company': 200,
+  'email': 320,
+  'phone': 60,
+};
 
 void _validateProfileEntry(Json row, EntrySection section) {
   final limits = switch (section) {
@@ -28,9 +37,14 @@ void _validateProfileEntry(Json row, EntrySection section) {
       'link': 500,
     },
     EntrySection.publications => const {'citation': 3000, 'link': 500},
+    EntrySection.references => referenceFieldLimits,
   };
   final project = section == EntrySection.projects;
-  final toggle = section.ordered ? 'onResumes' : 'current';
+  final toggle = switch (section) {
+    EntrySection.references => null,
+    EntrySection.certifications || EntrySection.publications => 'onResumes',
+    _ => 'current',
+  };
   final dateFields = switch (section) {
     EntrySection.certifications => const [
       'year',
@@ -38,20 +52,20 @@ void _validateProfileEntry(Json row, EntrySection section) {
       'expiryYear',
       'expiryMonth',
     ],
-    EntrySection.publications => const <String>[],
+    EntrySection.publications || EntrySection.references => const <String>[],
     _ => const ['startYear', 'startMonth', 'endYear', 'endMonth'],
   };
   _expectProjectionFields(row, {
     'id',
     'revision',
-    toggle,
+    ?toggle,
     ...dateFields,
     ...limits.keys,
     if (project) 'skillIds',
   });
   if ((row['id'] as String).isEmpty ||
       !_isRegenerationTimestamp(row['revision'] as String) ||
-      row[toggle] is! bool ||
+      (toggle != null && row[toggle] is! bool) ||
       limits.entries.any((e) => (row[e.key] as String).length > e.value)) {
     throw const FormatException('Invalid profile entry.');
   }

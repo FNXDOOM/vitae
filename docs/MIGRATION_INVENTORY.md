@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 75 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 77 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -8,7 +8,7 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Mobile supports gated editing, creation, removal and Undo for roles, projects, education, certifications and publications. Certifications and publications include resume visibility and manual ordering. Other mobile operations include volunteering, role and project skill links, note deletion, Undo and checklist ticks. Ordering for roles, projects and education and status undo remain gaps. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Mobile supports gated editing, creation, removal and Undo for roles, projects, education, certifications, publications, custom sections and items, and references. Reference edits preserve sharing preferences. Changing an existing custom section's format stays in Next.js. Certifications, publications and custom items include resume visibility and manual ordering. Other mobile operations include volunteering, role and project skill links, note deletion, Undo and checklist ticks. Ordering for roles, projects and education and status undo remain gaps. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of `/api/mobile/v1`; web-only opt-in handlers are shown with their full `/api/web/v1` route and do not imply Flutter support or cutover. Flutter names refer to `mobile/lib/features`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
@@ -167,7 +167,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | createExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | createProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | createPublication | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
-| createReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| createReference | `app/(app)/profile/references-section.tsx` | Migrate | profile/references | profile_entries | TestProfileReferences |
 | deleteCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | discardProfileImport | `app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
 | hideAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
@@ -180,7 +180,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | removePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
 | removeProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | removePublication | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
-| removeReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| removeReference | `app/(app)/profile/references-section.tsx` | Migrate | profile/references | profile_entries | TestProfileReferences |
 | removeSkill | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkills |
 | renameSkillGroup | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkillGroupRename |
 | reorderCertifications | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
@@ -195,7 +195,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | restoreExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | restoreProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | restorePublication | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
-| restoreReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| restoreReference | `app/(app)/profile/references-section.tsx` | Migrate | profile/references | profile_entries | TestProfileReferences |
 | saveBasics | `app/(app)/profile/basics-section.tsx`<br>`app/(app)/profile/summary-section.tsx` | Migrate | profile/basics | profile_basics | TestProfileBasics |
 | saveCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
 | saveCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
@@ -205,7 +205,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | savePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |
 | saveProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | savePublication | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
-| saveReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
+| saveReference | `app/(app)/profile/references-section.tsx` | Migrate | profile/references | profile_entries | TestProfileReferences |
 | setExperienceSkill | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | setLanguageLevel | `app/(app)/profile/skills-section.tsx` | Migrate | profile/languages | profile_languages | TestProfileLanguages |
 | setPhotoOnResumes | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |

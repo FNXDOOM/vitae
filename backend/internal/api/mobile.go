@@ -286,6 +286,10 @@ func (s *Server) handleListProfiles(writer http.ResponseWriter, request *http.Re
 
 func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
+	if s.config.ProfileReferences {
+		allowed["profile.references.read"] = true
+		allowed["profile.references.change"] = !identity.ReadOnly
+	}
 	if s.config.ProfileCustomSections {
 		allowed["profile.customSections.read"] = true
 		allowed["profile.customSections.change"] = !identity.ReadOnly

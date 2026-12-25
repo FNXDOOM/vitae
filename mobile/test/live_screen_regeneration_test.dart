@@ -103,6 +103,7 @@ void main() {
                   'profile.education.read': true,
                   'profile.certifications.read': true,
                   'profile.publications.read': true,
+                  'profile.references.read': true,
                   'profile.customSections.read': true,
                   'profile.photo.read': true,
                   'profile.basics.read': true,
@@ -159,6 +160,7 @@ void main() {
 
       if (mode == 'legacy') {
         expect(find.text('Skills'), findsOneWidget);
+        expect(find.text('References'), findsNothing);
         expect(find.byTooltip('Profile sections'), findsNothing);
         expect(reads, 0);
         return;
@@ -172,6 +174,7 @@ void main() {
         'Education',
         'Certifications',
         'Publications',
+        'References',
         'Custom sections',
         'Languages',
       ]) {

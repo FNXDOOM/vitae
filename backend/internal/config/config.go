@@ -39,6 +39,7 @@ type Config struct {
 	ProfileCertifications bool
 	ProfilePublications   bool
 	ProfileCustomSections bool
+	ProfileReferences     bool
 	MatchSkills           bool
 	ApplicationDetails    bool
 	AgentReview           bool
@@ -123,6 +124,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PROFILE_CERTIFICATIONS":  &configuration.ProfileCertifications,
 		"DOSSIER_GO_PROFILE_PUBLICATIONS":    &configuration.ProfilePublications,
 		"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS": &configuration.ProfileCustomSections,
+		"DOSSIER_GO_PROFILE_REFERENCES":      &configuration.ProfileReferences,
 		"DOSSIER_GO_MATCH_SKILLS":            &configuration.MatchSkills,
 		"DOSSIER_GO_APPLICATION_DETAILS":     &configuration.ApplicationDetails,
 		"DOSSIER_GO_AGENT_REVIEW":            &configuration.AgentReview,

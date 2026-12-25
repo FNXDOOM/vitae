@@ -201,6 +201,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "Publication" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "customSections", "customSectionsRestore":
 			lock = `LOCK TABLE "CustomSection", "CustomItem" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "references", "referencesRestore":
+			lock = `LOCK TABLE "Reference" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		}
 		if lock != "" && s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, lock); err != nil {
@@ -222,7 +224,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			namespace == "projects" || namespace == "projectsRestore" || namespace == "education" || namespace == "educationRestore" ||
 			namespace == "certifications" || namespace == "certificationsRestore" ||
 			namespace == "publications" || namespace == "publicationsRestore" ||
-			namespace == "customSections" || namespace == "customSectionsRestore"
+			namespace == "customSections" || namespace == "customSectionsRestore" ||
+			namespace == "references" || namespace == "referencesRestore"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

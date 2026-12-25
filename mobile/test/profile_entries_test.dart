@@ -96,6 +96,157 @@ Json resumeEntry(EntrySection section, String id) => {
 };
 
 void main() {
+  const reference = <String, dynamic>{
+    'id': 'ref-1',
+    'revision': '2026-12-19T12:00:00Z',
+    'name': 'Robin',
+    'relation': 'Former manager',
+    'company': 'Studio',
+    'email': 'robin+print@example.test',
+    'phone': '+1 555 0100 ext. 9',
+  };
+  const refs = EntrySection.references;
+  final referenceMenu = find.byTooltip('Manage reference');
+  testWidgets('reference list keeps phone and email inside read-only details', (
+    tester,
+  ) async {
+    final calls = <http.Request>[];
+    await open(
+      tester,
+      (r) async {
+        calls.add(r);
+        return page([reference]);
+      },
+      section: refs,
+      writable: false,
+    );
+    expect(find.text('Former manager · Studio'), findsOneWidget);
+    expect(find.text(reference['email']), findsNothing);
+    expect(find.text(reference['phone']), findsNothing);
+    expect(referenceMenu, findsNothing);
+    expect(find.byTooltip('Add reference'), findsNothing);
+    await tap(tester, find.text('Robin'));
+    expect(find.text(reference['email']), findsOneWidget);
+    expect(find.text(reference['phone']), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
+    expect(calls.single.url.path, '/api/mobile/v1/profile/references');
+    expect(calls.single.url.queryParameters, {'profileId': 'p1'});
+  });
+
+  testWidgets('retrying Add opens the appended reference across pages', (
+    tester,
+  ) async {
+    final writes = <http.Request>[];
+    final blank = {
+      ...reference,
+      'id': 'ref-2',
+      for (final key in ['name', 'relation', 'company', 'email', 'phone'])
+        key: '',
+    };
+    await open(tester, (r) async {
+      if (r.method == 'GET') {
+        if (r.url.queryParameters['after'] == 'ref-1') return page([blank]);
+        return page([reference], next: writes.length == 2 ? 'ref-1' : null);
+      }
+      writes.add(r);
+      return writes.length == 1
+          ? http.Response('', 502)
+          : reply({'id': 'ref-2'});
+    }, section: refs);
+    await tap(tester, find.byTooltip('Add reference'));
+    await tap(tester, find.text('Retry change'));
+    expect(writes, hasLength(2));
+    expect(jsonDecode(writes.first.body), {'action': 'CREATE'});
+    expect(writes.first.body, writes.last.body);
+    expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+    expect(
+      writes.last.headers['Idempotency-Key'],
+      writes.first.headers['Idempotency-Key'],
+    );
+    expect(find.byKey(const ValueKey('reference-name')), findsOneWidget);
+    expect(find.text('Robin'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Robin')).dy,
+      lessThan(tester.getTopLeft(find.text('Untitled reference')).dy),
+    );
+  });
+
+  testWidgets(
+    'reference edit and lost removal restore the complete saved row',
+    (tester) async {
+      final writes = <http.Request>[];
+      final edit = {...reference, 'phone': ' 011 123 ext. 8 '};
+      final saved = {...edit, 'revision': '2026-12-19T12:00:01Z'};
+      await open(tester, (r) async {
+        if (r.method == 'GET') {
+          return page([
+            if (writes.isEmpty) reference else if (writes.length != 2) saved,
+          ]);
+        }
+        writes.add(r);
+        return http.Response('', writes.length == 2 ? 503 : 204);
+      }, section: refs);
+      await tap(tester, find.text('Robin'));
+      await tester.enterText(
+        find.byKey(const ValueKey('reference-phone')),
+        edit['phone'],
+      );
+      await tap(tester, find.text('Save'));
+      expect(jsonDecode(writes.single.body), {'action': 'SAVE', 'entry': edit});
+      await tap(tester, referenceMenu);
+      expect(find.text('Move up'), findsNothing);
+      expect(find.text('Manage skills'), findsNothing);
+      await tap(tester, find.text('Remove'));
+      await tap(tester, find.text('Remove'));
+      await tap(tester, find.text('Reload entries'));
+      await tap(tester, find.text('Undo'));
+      expect(writes, hasLength(3));
+      expect(jsonDecode(writes[1].body), {'action': 'REMOVE', 'entry': saved});
+      expect(jsonDecode(writes[2].body), {'action': 'RESTORE', 'entry': saved});
+      expect(
+        writes[1].headers['Idempotency-Key'],
+        writes[2].headers['Idempotency-Key'],
+      );
+      expect(find.text('Robin'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+    },
+  );
+
+  testWidgets('stale reference save keeps a read-only copy after reload', (
+    tester,
+  ) async {
+    var writes = 0;
+    await open(tester, (r) async {
+      if (r.method == 'GET') return page([reference]);
+      writes++;
+      return http.Response('', 409);
+    }, section: refs);
+    await tap(tester, find.text('Robin'));
+    await tester.enterText(
+      find.byKey(const ValueKey('reference-company')),
+      'Unconfirmed company',
+    );
+    await tap(tester, find.text('Save'));
+    expect(find.text('Retry change'), findsNothing);
+    await tap(tester, find.text('Reload entries'));
+    await tap(tester, find.text('Your last edit was not confirmed.'));
+    expect(find.text('Unconfirmed company'), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
+    expect(writes, 1);
+  });
+
+  testWidgets('references reject incomplete rows before showing contacts', (
+    tester,
+  ) async {
+    final incomplete = {...reference}..remove('email');
+    await open(tester, (_) async => page([incomplete]), section: refs);
+    expect(find.text('Reload entries'), findsOneWidget);
+    expect(referenceMenu, findsNothing);
+    expect(find.text('Robin'), findsNothing);
+  });
+
   for (final section in [
     EntrySection.certifications,
     EntrySection.publications,

@@ -202,20 +202,6 @@ func (s *Store) removeCustomSection(ctx context.Context, tx *sql.Tx, w domain.Cu
 	return err
 }
 
-func checkCustomInsert(result sql.Result, err error) error {
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrConflict
-	}
-	return nil
-}
-
 func (s *Store) insertCustomSection(
 	ctx context.Context, tx *sql.Tx, w domain.CustomWrite, section domain.CustomSection,
 ) error {
@@ -234,7 +220,7 @@ func (s *Store) insertCustomSection(
 		}
 		updated = timestampArg(s.dialect, nextEntryRevision(w.Now, time.UnixMilli(int64(previous))))
 	}
-	err := checkCustomInsert(tx.ExecContext(ctx, s.rebind(query), section.ID, w.Profile, section.Title,
+	err := checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), section.ID, w.Profile, section.Title,
 		section.Format, section.CountsAs, stamp, updated))
 	if err != nil {
 		return err
@@ -259,7 +245,7 @@ func (s *Store) insertCustomItem(
 	query := `INSERT INTO "CustomItem" (` + customItemColumns + `,id,"sectionId",sort,"createdAt","updatedAt")
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`
 	values := append(customValues(item), item.ID, section, rank, stamp, stamp)
-	return checkCustomInsert(tx.ExecContext(ctx, s.rebind(query), values...))
+	return checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), values...))
 }
 
 const customScope = ` WHERE "sectionId"=? AND id=?`
