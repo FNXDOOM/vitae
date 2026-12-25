@@ -21,6 +21,7 @@ import 'profile_photo.dart';
 import 'profile_languages.dart';
 import 'profile_experience.dart';
 import 'profile_entries.dart';
+import 'custom_sections.dart';
 import '../data/regeneration_attempt_store.dart';
 import '../design/tokens.dart';
 import '../design/widgets.dart';
@@ -1318,6 +1319,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                 _capabilities['profile.projects.linkSkills'] == true &&
                 _capabilities['profile.skills.change'] == true,
           ),
+      if (_capabilities['profile.customSections.read'] == true)
+        'Custom sections': CustomSectionsScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profile.customSections.change'] == true,
+        ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(
           api: api,

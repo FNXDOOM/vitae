@@ -1,0 +1,493 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/live_api.dart';
+
+const customSectionFormats = <String, String>{
+  'ENTRIES': 'Entries',
+  'LINES': 'Lines',
+  'INLINE': 'Inline',
+};
+
+const _customCountsAs = <String, String>{
+  'EXTRA_ACTIVITIES': 'Extra activities',
+  'EDUCATION': 'Education',
+  'WORK_EXPERIENCE': 'Work experience',
+};
+
+String _knownValue(
+  Object? value,
+  Map<String, String> options,
+  String fallback,
+) => value is String && options.containsKey(value) ? value : fallback;
+
+String? _dateError(String? value, int minimum, int maximum) {
+  final text = value ?? '';
+  if (text.isEmpty) return null;
+  if (!RegExp(r'^\d+$').hasMatch(text)) return 'Enter a whole number.';
+  final number = int.tryParse(text);
+  if (number == null || number < minimum || number > maximum) {
+    return 'Use a value from $minimum to $maximum.';
+  }
+  return null;
+}
+
+class CustomSectionForm extends StatefulWidget {
+  const CustomSectionForm({
+    super.key,
+    required this.section,
+    required this.writable,
+  });
+
+  final Json? section;
+  final bool writable;
+
+  @override
+  State<CustomSectionForm> createState() => _CustomSectionFormState();
+}
+
+class _CustomSectionFormState extends State<CustomSectionForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleController;
+  late final String _initialTitle;
+  late final String _initialFormat;
+  late final String _initialCountsAs;
+  late String _format;
+  late String _countsAs;
+  bool _allowPop = false;
+  bool _confirmingExit = false;
+
+  bool get _isNew => widget.section == null;
+
+  bool get _hasChanges =>
+      _titleController.text != _initialTitle ||
+      _format != _initialFormat ||
+      _countsAs != _initialCountsAs;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialTitle = widget.section?['title']?.toString() ?? '';
+    _initialFormat = _knownValue(
+      widget.section?['format'],
+      customSectionFormats,
+      'ENTRIES',
+    );
+    _initialCountsAs = _knownValue(
+      widget.section?['countsAs'],
+      _customCountsAs,
+      'EXTRA_ACTIVITIES',
+    );
+    _format = _initialFormat;
+    _countsAs = _initialCountsAs;
+    _titleController = TextEditingController(text: _initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!widget.writable ||
+        !_hasChanges ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    _pop({
+      'title': _titleController.text.trim(),
+      'format': _format,
+      'countsAs': _countsAs,
+    });
+  }
+
+  void _pop([Json? result]) {
+    if (_allowPop) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop<Json>(result);
+    });
+  }
+
+  Future<void> _handlePop(bool didPop) async {
+    if (didPop ||
+        !_hasChanges ||
+        !widget.writable ||
+        _allowPop ||
+        _confirmingExit) {
+      return;
+    }
+    _confirmingExit = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('Your unsaved edits will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    _confirmingExit = false;
+    if (discard == true && mounted) _pop();
+  }
+
+  Widget _formatField() {
+    if (!_isNew) {
+      return InputDecorator(
+        key: const ValueKey('custom-format'),
+        decoration: const InputDecoration(labelText: 'How it looks on resumes'),
+        child: Text(customSectionFormats[_format]!),
+      );
+    }
+    return DropdownButtonFormField<String>(
+      key: const ValueKey('custom-format'),
+      initialValue: _format,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'How it looks on resumes'),
+      items: [
+        for (final option in customSectionFormats.entries)
+          DropdownMenuItem(value: option.key, child: Text(option.value)),
+      ],
+      onChanged: widget.writable
+          ? (value) {
+              if (value != null) setState(() => _format = value);
+            }
+          : null,
+    );
+  }
+
+  Widget _countsAsField() => DropdownButtonFormField<String>(
+    key: const ValueKey('custom-countsAs'),
+    initialValue: _countsAs,
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: 'Counts as'),
+    items: [
+      for (final option in _customCountsAs.entries)
+        DropdownMenuItem(value: option.key, child: Text(option.value)),
+    ],
+    onChanged: widget.writable
+        ? (value) {
+            if (value != null) setState(() => _countsAs = value);
+          }
+        : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => PopScope<Json>(
+    canPop: !widget.writable || !_hasChanges || _allowPop,
+    onPopInvokedWithResult: (didPop, _) => unawaited(_handlePop(didPop)),
+    child: Scaffold(
+      appBar: AppBar(title: Text(_isNew ? 'New section' : 'Custom section')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  key: const ValueKey('custom-title'),
+                  controller: _titleController,
+                  readOnly: !widget.writable,
+                  decoration: const InputDecoration(labelText: 'Section name'),
+                  onChanged: (_) => setState(() {}),
+                  validator: (value) {
+                    final title = (value ?? '').trim();
+                    if (title.isEmpty) return 'Enter a section name.';
+                    if (title.length > 100) {
+                      return 'Maximum 100 characters';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                _formatField(),
+                if (!_isNew) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Change the format in the web app. Switching formats updates drafts.',
+                  ),
+                ],
+                const SizedBox(height: 16),
+                _countsAsField(),
+                if (widget.writable)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: FilledButton(
+                        onPressed: _hasChanges ? _save : null,
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class CustomItemForm extends StatefulWidget {
+  const CustomItemForm({
+    super.key,
+    required this.item,
+    required this.format,
+    required this.writable,
+  });
+
+  final Json item;
+  final String format;
+  final bool writable;
+
+  @override
+  State<CustomItemForm> createState() => _CustomItemFormState();
+}
+
+class _CustomItemFormState extends State<CustomItemForm> {
+  static const _dateFields = ['startYear', 'startMonth', 'endYear', 'endMonth'];
+
+  final _formKey = GlobalKey<FormState>();
+  late final List<String> _fields;
+  late final List<String> _visibleDateFields;
+  late final Map<String, TextEditingController> _controllers;
+  bool _current = false;
+  bool _onResumes = true;
+  bool _allowPop = false;
+  bool _confirmingExit = false;
+
+  bool get _entries => widget.format == 'ENTRIES';
+  bool get _lines => widget.format == 'LINES';
+  bool get _initialCurrent => widget.item['current'] as bool? ?? false;
+  bool get _initialOnResumes => widget.item['onResumes'] as bool? ?? true;
+
+  bool get _hasChanges {
+    for (final field in [..._fields, ..._visibleDateFields]) {
+      if (_controllers[field]!.text != _initialValue(field)) return true;
+    }
+    return (_entries && _current != _initialCurrent) ||
+        _onResumes != _initialOnResumes;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _fields = _entries
+        ? const ['title', 'subtitle', 'details', 'link']
+        : _lines
+        ? const ['title', 'link']
+        : const ['title'];
+    _visibleDateFields = _entries ? _dateFields : const <String>[];
+    _controllers = {
+      for (final field in [..._fields, ..._visibleDateFields])
+        field: TextEditingController(text: _initialValue(field)),
+    };
+    _current = _initialCurrent;
+    _onResumes = _initialOnResumes;
+  }
+
+  String _initialValue(String field) => widget.item[field]?.toString() ?? '';
+
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _field(
+    String field,
+    String label,
+    int maximum, {
+    bool multiline = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextFormField(
+      key: ValueKey('custom-$field'),
+      controller: _controllers[field],
+      readOnly: !widget.writable,
+      keyboardType: multiline ? TextInputType.multiline : TextInputType.text,
+      minLines: multiline ? 3 : 1,
+      maxLines: multiline ? null : 1,
+      decoration: InputDecoration(labelText: label),
+      onChanged: (_) => setState(() {}),
+      validator: (value) =>
+          (value ?? '').length > maximum ? 'Maximum $maximum characters' : null,
+    ),
+  );
+
+  Widget _dateField(
+    String field,
+    String label,
+    int minimum,
+    int maximum, {
+    bool disabled = false,
+  }) => Expanded(
+    child: TextFormField(
+      key: ValueKey('custom-$field'),
+      controller: _controllers[field],
+      readOnly: !widget.writable || disabled,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(labelText: label),
+      onChanged: (_) => setState(() {}),
+      validator: (value) => _dateError(value, minimum, maximum),
+    ),
+  );
+
+  int? _dateValue(String field) {
+    final value = _controllers[field]!.text;
+    return value.isEmpty ? null : int.parse(value);
+  }
+
+  void _save() {
+    if (!widget.writable ||
+        !_hasChanges ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    final result = <String, dynamic>{
+      ...widget.item,
+      for (final field in _fields) field: _controllers[field]!.text,
+      for (final field in _visibleDateFields) field: _dateValue(field),
+      if (_entries) 'current': _current,
+      'onResumes': _onResumes,
+    };
+    _pop(result);
+  }
+
+  void _pop([Json? result]) {
+    if (_allowPop) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop<Json>(result);
+    });
+  }
+
+  Future<void> _handlePop(bool didPop) async {
+    if (didPop ||
+        !_hasChanges ||
+        !widget.writable ||
+        _allowPop ||
+        _confirmingExit) {
+      return;
+    }
+    _confirmingExit = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('Your unsaved edits will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    _confirmingExit = false;
+    if (discard == true && mounted) _pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<Json>(
+    canPop: !widget.writable || !_hasChanges || _allowPop,
+    onPopInvokedWithResult: (didPop, _) => unawaited(_handlePop(didPop)),
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Custom item')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_entries) ...[
+                  _field('title', 'Title', 3000),
+                  _field('subtitle', 'Where or with whom', 300),
+                  Row(
+                    children: [
+                      _dateField('startYear', 'Start year', 1900, 2100),
+                      const SizedBox(width: 12),
+                      _dateField('startMonth', 'Start month', 1, 12),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      _dateField(
+                        'endYear',
+                        'End year',
+                        1900,
+                        2100,
+                        disabled: _current,
+                      ),
+                      const SizedBox(width: 12),
+                      _dateField(
+                        'endMonth',
+                        'End month',
+                        1,
+                        12,
+                        disabled: _current,
+                      ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('custom-current'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Still going'),
+                    value: _current,
+                    onChanged: widget.writable
+                        ? (value) => setState(() => _current = value)
+                        : null,
+                  ),
+                  _field('details', 'Details', 10000, multiline: true),
+                  _field('link', 'Link', 500),
+                ] else if (_lines) ...[
+                  _field('title', 'Text', 3000, multiline: true),
+                  _field('link', 'Link', 500),
+                ] else
+                  _field('title', 'Item', 3000),
+                SwitchListTile(
+                  key: const ValueKey('custom-onResumes'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show on resumes'),
+                  value: _onResumes,
+                  onChanged: widget.writable
+                      ? (value) => setState(() => _onResumes = value)
+                      : null,
+                ),
+                if (widget.writable)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: _hasChanges ? _save : null,
+                      child: const Text('Save'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -45,6 +45,12 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+- `DOSSIER_GO_PROFILE_CUSTOM_SECTIONS=true` enables **Profile sections → Custom sections**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/custom-sections` first. `profile.customSections.read` lists headings by `profileId`; add `sectionId` to load one section and its ordered items. Writable devices receive `profile.customSections.change`. Choose Entries, Lines or Inline on creation. You can edit the title and scoring category on mobile. Change an existing format in the web app because that operation also rewrites unsent resume drafts.
+
+  **Add item** immediately appends a blank, visible item. Saving preserves fields hidden by the format. The revision covers the heading and all items in order. **Move up** and **Move down** send every item ID. Deleting a section requires its full unchanged snapshot. Undo restores all child IDs and their order together; Undo for a single item appends it. Only the original device, profile, removal key and snapshot can restore a deletion. Flutter holds the latest removal while Custom sections is open. Retry an uncertain write with the same key and body or reload to check. Copy unconfirmed edits before leaving.
+
+  Mobile supports up to 500 items per section and an 8 MiB POST body. Manage larger sections in the web app. PostgreSQL takes a non-waiting lock on both custom tables. Monitor conflicts and latency in staging. To roll back, resolve pending changes and Undo, disable the flag, restart Go and refresh mobile sessions before reverting the bridge. Browser actions remain in Next.js.
+
 - `DOSSIER_GO_PROFILE_CERTIFICATIONS=true` enables **Profile sections → Certifications** for `profile.certifications.read`. Writable devices receive `profile.certifications.change`. Send all date components, using `null` for unknown issue or expiry dates.
 - `DOSSIER_GO_PROFILE_PUBLICATIONS=true` enables **Profile sections → Publications** for `profile.publications.read`. Writable devices receive `profile.publications.change`. Citation text retains its line breaks and formatting marks.
 

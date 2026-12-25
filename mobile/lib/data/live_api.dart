@@ -14,6 +14,7 @@ import 'position.dart';
 
 part 'experience.dart';
 part 'profile_entries.dart';
+part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
 typedef ProfileSkill = ({String name, String group});

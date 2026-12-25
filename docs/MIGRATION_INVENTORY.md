@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 73 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 75 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -161,19 +161,19 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | attachNewProjectSkill | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | attachNewSkill | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | createCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
-| createCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
-| createCustomSection | `app/(app)/profile/add-section-form.tsx` | Migrate | — | — | Gap |
+| createCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
+| createCustomSection | `app/(app)/profile/add-section-form.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | createEducation | `app/(app)/profile/education-section.tsx` | Migrate | profile/education | profile_entries | TestProfileEntries |
 | createExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | createProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
 | createPublication | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
 | createReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
-| deleteCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| deleteCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | discardProfileImport | `app/(app)/profile/import/profile-import.tsx` | Retain | — | — | Gap |
 | hideAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
 | notHereAskedSkill | `app/(app)/profile/asked-for.tsx` | Migrate | — | — | Gap |
 | removeCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
-| removeCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| removeCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | removeEducation | `app/(app)/profile/education-section.tsx` | Migrate | profile/education | profile_entries | TestProfileEntries |
 | removeExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | removeLanguage | `app/(app)/profile/skills-section.tsx` | Migrate | profile/languages | profile_languages | TestProfileLanguages |
@@ -184,13 +184,13 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | removeSkill | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkills |
 | renameSkillGroup | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills | profile_skills | TestProfileSkillGroupRename |
 | reorderCertifications | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
-| reorderCustomItems | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| reorderCustomItems | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | reorderEntries | `app/(app)/profile/education-section.tsx`<br>`app/(app)/profile/experience-section.tsx`<br>`app/(app)/profile/projects-section.tsx` | Migrate | — | — | Gap |
 | reorderPublications | `app/(app)/profile/publications-section.tsx` | Migrate | profile/publications | profile_entries | TestResumeEntries |
 | reorderSkills | `app/(app)/profile/skills-section.tsx` | Migrate | profile/skills/order | skill_order | TestProfileSkillOrder |
 | restoreCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
-| restoreCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
-| restoreCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| restoreCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
+| restoreCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
 | restoreEducation | `app/(app)/profile/education-section.tsx` | Migrate | profile/education | profile_entries | TestProfileEntries |
 | restoreExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience/manage | profile_experience | TestExperienceManagement |
 | restoreProject | `app/(app)/profile/projects-section.tsx` | Migrate | profile/projects | profile_entries | TestProfileEntries |
@@ -198,8 +198,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | restoreReference | `app/(app)/profile/references-section.tsx` | Migrate | — | — | Gap |
 | saveBasics | `app/(app)/profile/basics-section.tsx`<br>`app/(app)/profile/summary-section.tsx` | Migrate | profile/basics | profile_basics | TestProfileBasics |
 | saveCertification | `app/(app)/profile/certifications-section.tsx` | Migrate | profile/certifications | profile_entries | TestResumeEntries |
-| saveCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
-| saveCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | — | — | Gap |
+| saveCustomItem | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections |
+| saveCustomSection | `app/(app)/profile/custom-section.tsx` | Migrate | profile/custom-sections | custom_sections | TestCustomSections (title and countsAs only; format changes stay in Next.js) |
 | saveEducation | `app/(app)/profile/education-section.tsx` | Migrate | profile/education | profile_entries | TestProfileEntries |
 | saveExperience | `app/(app)/profile/experience-section.tsx` | Migrate | profile/experience | profile_experience | TestProfileExperience |
 | savePhoto | `app/(app)/profile/photo-field.tsx` | Migrate | profile/photo | profile_photo | TestProfilePhoto |

@@ -118,7 +118,9 @@ map(`${app}profile/actions`, "createProject saveProject removeProject restorePro
 map(`${app}profile/actions`, "createEducation saveEducation removeEducation restoreEducation", go, "profile/education", "profile_entries", "TestProfileEntries");
 map(`${app}profile/actions`, "createCertification saveCertification removeCertification restoreCertification reorderCertifications", go, "profile/certifications", "profile_entries", "TestResumeEntries");
 map(`${app}profile/actions`, "createPublication savePublication removePublication restorePublication reorderPublications", go, "profile/publications", "profile_entries", "TestResumeEntries");
-map(`${app}profile/actions`, "createCustomSection deleteCustomSection restoreCustomSection saveCustomSection createCustomItem saveCustomItem removeCustomItem restoreCustomItem reorderCustomItems reorderEntries sortEntriesByDate createReference saveReference removeReference restoreReference addAskedSkill notHereAskedSkill hideAskedSkill", go);
+map(`${app}profile/actions`, "createCustomSection deleteCustomSection restoreCustomSection createCustomItem saveCustomItem removeCustomItem restoreCustomItem reorderCustomItems", go, "profile/custom-sections", "custom_sections", "TestCustomSections");
+map(`${app}profile/actions`, "saveCustomSection", go, "profile/custom-sections", "custom_sections", "TestCustomSections (title and countsAs only; format changes stay in Next.js)");
+map(`${app}profile/actions`, "reorderEntries sortEntriesByDate createReference saveReference removeReference restoreReference addAskedSkill notHereAskedSkill hideAskedSkill", go);
 map("lib/fact-actions", "createFact saveFact removeFact restoreFact", go);
 map("lib/application-actions", "setArchived deleteApplication", go);
 map(`${app}new/actions`, "startReadingPosting startWritingApplication startScoringPosting", next);

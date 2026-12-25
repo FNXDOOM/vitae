@@ -103,6 +103,7 @@ void main() {
                   'profile.education.read': true,
                   'profile.certifications.read': true,
                   'profile.publications.read': true,
+                  'profile.customSections.read': true,
                   'profile.photo.read': true,
                   'profile.basics.read': true,
                 },
@@ -171,6 +172,7 @@ void main() {
         'Education',
         'Certifications',
         'Publications',
+        'Custom sections',
         'Languages',
       ]) {
         expect(find.text(label), findsOneWidget);

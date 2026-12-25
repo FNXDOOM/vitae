@@ -158,6 +158,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		case "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_NOTE_UNDO", "DOSSIER_GO_INTERVIEW_PREP", "DOSSIER_GO_PROFILE_EXPERIENCE", "DOSSIER_GO_EXPERIENCE_MANAGE",
 			"DOSSIER_GO_PROFILE_PROJECTS", "DOSSIER_GO_PROFILE_EDUCATION",
 			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
+			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -389,6 +390,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		testExperienceHTTPS(t, client, publicProxy.URL, requests, scope)
 		testProfileEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testResumeEntriesHTTPS(t, client, publicProxy.URL, requests, scope)
+		testCustomSectionsHTTPS(t, client, publicProxy.URL, requests, scope)
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope
@@ -1037,6 +1039,92 @@ func checkProviderOutcome(t *testing.T, client *http.Client, origin string, h *r
 	}
 	if h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 1 || len(h.mustJobs()) != 1 || len(h.mustBindings(start.JobID)) != 1 {
 		t.Fatal("expected one attempt, job and binding")
+	}
+}
+
+func testCustomSectionsHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, scope string) {
+	t.Helper()
+	path := "/api/mobile/v1/profile/custom-sections" + scope
+	type payload = map[string]any
+	create := func(key string, body payload) string {
+		t.Helper()
+		var id string
+		for _, expected := range []string{"", "true"} {
+			r := fullstackRequest(t, client, origin, requests, "POST", path, body, "custom-https-"+key)
+			var result map[string]string
+			if r.status != 200 || json.Unmarshal(r.body, &result) != nil || result["id"] == "" ||
+				(id != "" && id != result["id"]) || r.header.Get("Idempotency-Replayed") != expected {
+				t.Fatalf("custom %s: HTTP %d", key, r.status)
+			}
+			id = result["id"]
+		}
+		return id
+	}
+	id := create("new", payload{"action": "CREATE", "title": "Mentoring", "format": "ENTRIES", "countsAs": "EXTRA_ACTIVITIES"})
+	list := func() bool {
+		t.Helper()
+		res := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+		var data struct {
+			ProfileID string                 `json:"profileId"`
+			Sections  []domain.CustomHeading `json:"sections"`
+		}
+		if res.status != 200 || json.Unmarshal(res.body, &data) != nil || data.ProfileID != requests.ready.ProfileID {
+			t.Fatalf("custom list: HTTP %d", res.status)
+		}
+		for _, h := range data.Sections {
+			if h.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	read := func(count int) domain.CustomSection {
+		t.Helper()
+		r := fullstackRequest(t, client, origin, requests, "GET", path+"&sectionId="+id, nil, "")
+		var data struct {
+			Section domain.CustomSection `json:"section"`
+		}
+		if r.status != 200 || json.Unmarshal(r.body, &data) != nil || data.Section.ID != id || len(data.Section.Items) != count {
+			t.Fatalf("custom detail: HTTP %d, expected %d items", r.status, count)
+		}
+		return data.Section
+	}
+	change := func(key string, body payload) {
+		t.Helper()
+		replayFullstackWrite(t, client, origin, requests, path, body, "custom-https-"+key)
+	}
+	if !list() {
+		t.Fatal("custom section absent")
+	}
+	change("save", payload{"action": "SAVE", "sectionId": id, "revision": read(0).Revision, "title": "Outreach", "countsAs": "EDUCATION"})
+	first := create("first", payload{"action": "CREATE_ITEM", "sectionId": id, "revision": read(0).Revision, "title": "First"})
+	second := create("second", payload{"action": "CREATE_ITEM", "sectionId": id, "revision": read(1).Revision, "title": "Second"})
+	section := read(2)
+	item := section.Items[1]
+	item.Details, item.OnResumes = "One\nTwo", false
+	change("edit", payload{"action": "SAVE_ITEM", "sectionId": id, "revision": section.Revision, "item": item})
+	change("order", payload{"action": "REORDER", "sectionId": id, "revision": read(2).Revision, "ids": []string{second, first}})
+	section = read(2)
+	if section.Title != "Outreach" || section.CountsAs != "EDUCATION" || !reflect.DeepEqual(section.Items[0], item) {
+		t.Fatal("custom metadata or order changed")
+	}
+	removal := payload{"action": "REMOVE_ITEM", "sectionId": id, "revision": section.Revision, "item": item}
+	change("item-delete", removal)
+	read(1)
+	removal["action"] = "RESTORE_ITEM"
+	change("item-delete", removal)
+	section = read(2)
+	if !reflect.DeepEqual(section.Items[1], item) {
+		t.Fatal("item Undo did not append original item")
+	}
+	change("delete", payload{"action": "REMOVE", "section": section})
+	if list() {
+		t.Fatal("section still visible after removal")
+	}
+	change("delete", payload{"action": "RESTORE", "section": section})
+	restored := read(2)
+	if !reflect.DeepEqual(section.CustomHeading, restored.CustomHeading) || !reflect.DeepEqual(section.Items, restored.Items) {
+		t.Fatal("incomplete custom section Undo")
 	}
 }
 
