@@ -98,6 +98,7 @@ void main() {
                 'profile.skills.read': true,
                 if (mode != 'legacy') ...{
                   'profile.languages.read': true,
+                  'profile.askedSkills.read': true,
                   'profile.languages.change': mode != 'reader',
                   'profile.projects.read': true,
                   'profile.education.read': true,
@@ -161,6 +162,7 @@ void main() {
       if (mode == 'legacy') {
         expect(find.text('Skills'), findsOneWidget);
         expect(find.text('References'), findsNothing);
+        expect(find.text('What employers ask for'), findsNothing);
         expect(find.byTooltip('Profile sections'), findsNothing);
         expect(reads, 0);
         return;
@@ -170,6 +172,7 @@ void main() {
         'Profile basics',
         'Resume photo',
         'Skills',
+        'What employers ask for',
         'Projects',
         'Education',
         'Certifications',

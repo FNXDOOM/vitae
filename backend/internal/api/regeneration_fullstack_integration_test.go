@@ -160,7 +160,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_PROFILE_REFERENCES",
-			"DOSSIER_GO_PROFILE_ENTRY_ORDER",
+			"DOSSIER_GO_PROFILE_ENTRY_ORDER", "DOSSIER_GO_PROFILE_ASKED_SKILLS",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -395,6 +395,31 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		testCustomSectionsHTTPS(t, client, publicProxy.URL, requests, scope)
 		testReferencesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testEntryOrderHTTPS(t, client, publicProxy.URL, requests, scope)
+		for i := 0; i < 5; i++ {
+			database.Exec(`INSERT INTO "Application" (id,"profileId","match","createdAt","updatedAt") VALUES (?,?,`+database.JSONPlaceholder()+`,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+				fmt.Sprintf("asked-https-%d", i), fixture.ProfileID, `{"items":[{"requirement":"Proofing","result":"gap","skill":null,"note":null,"experienceIds":[],"addable":"Proofing"}]}`)
+		}
+		askedPath := "/api/mobile/v1/profile/asked-skills" + scope
+		readAsked := func() domain.AskedSkills {
+			t.Helper()
+			r := fullstackRequest(t, client, publicProxy.URL, requests, "GET", askedPath, nil, "")
+			fullstackCheckHeaders(t, r)
+			var state domain.AskedSkills
+			if r.status != 200 || json.Unmarshal(r.body, &state) != nil || state.ProfileID != fixture.ProfileID || state.Postings < 5 {
+				t.Fatalf("asked skills: %d", r.status)
+			}
+			return state
+		}
+		for i, action := range []string{"HIDE", "HIDE", "ADD"} {
+			body := map[string]any{"revision": readAsked().Revision, "action": action, "key": "proofing"}
+			if action == "HIDE" {
+				body["on"] = i == 0
+			}
+			replayFullstackWrite(t, client, publicProxy.URL, requests, askedPath, body, fmt.Sprintf("https-asked-skills-%d", i))
+		}
+		if saved := readAsked(); len(saved.Items) == 0 || saved.Items[0].Key != "proofing" || !saved.Items[0].Covered {
+			t.Fatal("missing added skill")
+		}
 		database.Exec(`INSERT INTO "Application" (id,"profileId",status,"updatedAt") VALUES ('activity-offer',?,'OFFER',?)`, fixture.ProfileID, offerStamp)
 		database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at","updatedAt") VALUES ('activity-past','activity-offer',1,?,?)`, offerStamp, offerStamp)
 		activityPath := "/api/mobile/v1/applications/activity-offer/activity" + scope

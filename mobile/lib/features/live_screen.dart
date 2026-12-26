@@ -16,6 +16,7 @@ import 'live_details_editor.dart';
 import 'saved_mail.dart';
 import 'agent_review.dart';
 import 'profile_skills.dart';
+import 'asked_skills.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
@@ -1294,6 +1295,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           canOrder: _capabilities['profile.skills.order'] == true,
           canRenameGroup: _capabilities['profile.skills.renameGroup'] == true,
           writable: _capabilities['profile.skills.change'] == true,
+        ),
+      if (_capabilities['profile.askedSkills.read'] == true)
+        'What employers ask for': AskedSkillsScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profile.askedSkills.change'] == true,
         ),
       if (_capabilities['profile.experience.read'] == true)
         'Experience': ProfileExperienceScreen(

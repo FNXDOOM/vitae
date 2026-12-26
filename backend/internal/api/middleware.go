@@ -106,6 +106,9 @@ func (s *Server) disabledApplicationService(path string) bool {
 	if path == "/api/mobile/v1/profile/references" {
 		return !s.config.ProfileReferences
 	}
+	if path == "/api/mobile/v1/profile/asked-skills" {
+		return !s.config.ProfileAskedSkills
+	}
 	if path == "/api/mobile/v1/profile/entry-order" {
 		return !s.entryOrderEnabled()
 	}

@@ -231,7 +231,7 @@ type skillLinkChange struct {
 	attached               bool
 }
 
-func (s *Store) changeSkillLink(ctx context.Context, tx *sql.Tx, profile string, table skillLinkTable, c skillLinkChange, now time.Time) error {
+func (s *Store) resolveProfileSkill(ctx context.Context, tx *sql.Tx, profile string, c skillLinkChange, now time.Time) (string, error) {
 	var id string
 	query, arg := `SELECT id FROM "Skill" WHERE "profileId"=? AND id=?`, c.skillID
 	if c.name != "" {
@@ -242,22 +242,27 @@ func (s *Store) changeSkillLink(ctx context.Context, tx *sql.Tx, profile string,
 	err := tx.QueryRowContext(ctx, s.rebind(query), profile, arg).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		if c.name == "" {
-			return ErrConflict
+			return "", ErrConflict
 		}
 		var count, rank int64
 		err = tx.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*),COALESCE(MAX(sort),-1) FROM "Skill" WHERE "profileId"=?`), profile).Scan(&count, &rank)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if count >= maxProfileSkills || rank >= 2147483647 {
-			return ErrConflict
+			return "", ErrConflict
 		}
 		id, err = randomid.New("skill_")
 		if err != nil {
-			return err
+			return "", err
 		}
 		_, err = tx.ExecContext(ctx, s.rebind(`INSERT INTO "Skill" (id,"profileId",name,"group",sort,"createdAt") VALUES (?,?,?,'',?,?)`), id, profile, c.name, rank+1, timestampArg(s.dialect, now))
 	}
+	return id, err
+}
+
+func (s *Store) changeSkillLink(ctx context.Context, tx *sql.Tx, profile string, table skillLinkTable, c skillLinkChange, now time.Time) error {
+	id, err := s.resolveProfileSkill(ctx, tx, profile, c, now)
 	if err != nil {
 		return err
 	}

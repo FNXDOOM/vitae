@@ -613,6 +613,97 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/asked-skills:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getProfileAskedSkills
+      summary: What employers ask for across recent postings and applications
+      description: Counts each skill once per posting in the last 90 days. From five postings, shows the top eight skills plus any other gaps in the top three gaps. Paid roles are most recent first, each with a prompt key or an empty string.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile demand, current coverage and eligible roles.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, revision, postings, items, roles]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  postings: { type: integer, minimum: 0 }
+                  items:
+                    type: array
+                    maxItems: 11
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, count, covered, companies]
+                      properties:
+                        key: { type: string }
+                        name: { type: string }
+                        count: { type: integer, minimum: 1 }
+                        covered: { type: boolean }
+                        companies: { type: array, maxItems: 3, items: { type: string } }
+                  roles:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, label, promptKey]
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+                        promptKey: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invalid settings or too many roles. }
+    post:
+      operationId: changeProfileAskedSkills
+      summary: Add a suggested skill or change a dismissal
+      description: ADD uses the current suggestion name. A role and optional evidence may be supplied together. HIDE is profile-wide and NOT_HERE addresses one role prompt. Set on to false for Undo.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, action, key]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                action: { type: string, enum: [ADD, HIDE, NOT_HERE] }
+                key: { type: string, minLength: 1, maxLength: 200 }
+                roleId: { type: string, minLength: 1, maxLength: 100 }
+                did: { type: string, maxLength: 500 }
+                'on': { type: boolean }
+              oneOf:
+                - properties: { action: { enum: [ADD] } }
+                  not: { anyOf: [{ required: ['on'] }, { required: [did] }, { required: [roleId] }] }
+                - properties: { action: { enum: [ADD] } }
+                  required: [roleId, did]
+                  not: { required: ['on'] }
+                - properties: { action: { enum: [HIDE] } }
+                  required: ['on']
+                  not: { anyOf: [{ required: [did] }, { required: [roleId] }] }
+                - properties: { action: { enum: [NOT_HERE] } }
+                  required: [roleId, 'on']
+                  not: { required: [did] }
+      responses:
+        '204': { $ref: '#/components/responses/ProfileEntryChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "Stale suggestion, role, dismissal or request key." }
+        '413': { description: Request exceeds 16 KiB. }
   /api/mobile/v1/profile/entry-order:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }

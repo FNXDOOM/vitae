@@ -197,6 +197,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "ProfileField" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "languages":
 			lock = `LOCK TABLE "Language" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "askedSkills":
+			if edit, ok := c.(domain.AskedSkillEdit); ok && edit.Action == "ADD" {
+				lock = `LOCK TABLE "Skill", "Experience", "ExperienceSkill" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+			}
 		case "experienceManage", "experienceRestore":
 			// Web link changes do not advance the role timestamp. Stabilize
 			// membership and sort bounds before opening the write snapshot.
@@ -223,7 +227,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		if err := s.requireProfileAccess(ctx, tx, token, profile, now, namespace == "entryOrder"); err != nil {
+		if err := s.requireProfileAccess(ctx, tx, token, profile, now, namespace == "entryOrder" || namespace == "askedSkills"); err != nil {
 			return err
 		}
 		var a domain.Application
@@ -235,7 +239,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			namespace == "certifications" || namespace == "certificationsRestore" ||
 			namespace == "publications" || namespace == "publicationsRestore" ||
 			namespace == "customSections" || namespace == "customSectionsRestore" ||
-			namespace == "references" || namespace == "referencesRestore" || namespace == "entryOrder"
+			namespace == "references" || namespace == "referencesRestore" || namespace == "entryOrder" || namespace == "askedSkills"
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

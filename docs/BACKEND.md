@@ -45,6 +45,17 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+- `DOSSIER_GO_PROFILE_ASKED_SKILLS=true` enables **Profile sections → What employers ask for**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/asked-skills?profileId=…` first. This independent flag defaults to off. It grants `profile.askedSkills.read` and, for writable devices, `profile.askedSkills.change`. Enabling it allows adding skills and linking evidence to paid roles even when the general skills and experience editors are disabled.
+
+  The read counts saved or applied-for postings scored for this profile and its applications from the last 90 days. A valid posting score takes precedence over the linked application. A known application gap can still hide a suggestion. Profile-less applications belong to the first profile; drafts awaiting review are excluded. Skills are grouped by normalized name, with one vote per posting. Five qualifying postings unlock the top eight skills and up to three priority gaps. The response includes up to three recent companies per skill and up to 1,000 paid roles. Larger role lists or malformed dismissal settings return 409. The most recent paid role gets the question in Flutter.
+
+  POST accepts a 16 KiB JSON body, with `Idempotency-Key` in the headers. Supply the current `revision`, a suggestion `key` and one action:
+
+  - `ADD` adds the skill by its server-provided name. To attach a role, include `roleId` and `did` (empty for no evidence, up to 500 UTF-16 units). The skill, link, optional appended line and receipt commit together. The resulting role text must fit 10,000 units.
+  - `HIDE` with `on: true` dismisses the gap for the profile. `NOT_HERE` with `roleId` and `on: true` skips that question for one role. Undo uses `on: false`, the refreshed revision and a new request key. Flutter offers Undo for the latest confirmed dismissal in the open screen.
+
+  Reload after success or conflict. For uncertain delivery retry the same key and body on the same device. PostgreSQL locks the profile row and, for additions, takes non-waiting locks on `Skill`, `Experience` and `ExperienceSkill`. Measure contention and the cost of recounting 90 days of history before rollout. Resolve outstanding writes before disabling the flag, restarting Go and refreshing mobile sessions. Revert the bridge last. Browser actions, existing application matches and sent documents remain unchanged.
+
 - `DOSSIER_GO_PROFILE_ENTRY_ORDER=true` enables **Change order** for enabled Experience, Projects and Education sections. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/entry-order` first. The default is off. Each section requires its own read flag. Experience includes volunteer roles and does not require role management. Read-only devices receive `profile.entryOrder.read`; writers also receive `profile.entryOrder.change`.
 
   For example, `GET /api/mobile/v1/profile/entry-order?profileId=profile-1&section=projects` returns the mode, section revision and ordered IDs with timestamps. Flutter checks them against all pages of the existing list. The paginated endpoints still return ID order. For more than 1,000 entries, use the web editor to reorder; Flutter keeps the original list available.

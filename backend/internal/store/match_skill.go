@@ -21,6 +21,10 @@ func legacySkills(raw string) []string {
 	if raw == "" || len(raw) > 524288 {
 		return nil
 	}
+	return extractedSkillNames(raw, 100)
+}
+
+func extractedSkillNames(raw string, limit int) []string {
 	var data map[string]any
 	if json.Unmarshal([]byte(raw), &data) != nil {
 		return nil
@@ -49,7 +53,7 @@ func legacySkills(raw string) []string {
 		}
 	}
 	list, ok := data["requirements"].([]any)
-	if !ok || len(list) > 100 {
+	if !ok || (limit > 0 && len(list) > limit) {
 		return nil
 	}
 	names := make([]string, len(list))

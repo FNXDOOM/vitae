@@ -20,12 +20,16 @@ func orderedSection(kind domain.EntryKind) (entrySection, error) {
 
 type entryOrderState struct {
 	domain.EntryOrder
+	profilePreferences
+}
+
+type profilePreferences struct {
 	settings map[string]json.RawMessage
 	updated  timestamp
 }
 
-func (s *Store) loadEntryOrder(ctx context.Context, tx *sql.Tx, profile string, kind domain.EntryKind, section entrySection) (entryOrderState, error) {
-	var state entryOrderState
+func (s *Store) profilePreferences(ctx context.Context, tx *sql.Tx, profile string) (profilePreferences, error) {
+	var state profilePreferences
 	var settings jsonColumn
 	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT settings,"updatedAt" FROM "Profile" WHERE id=?`), profile).Scan(&settings, &state.updated); err != nil {
 		return state, notFoundOrWrap("profile", err)
@@ -35,6 +39,24 @@ func (s *Store) loadEntryOrder(ctx context.Context, tx *sql.Tx, profile string, 
 	}
 	if state.settings == nil {
 		state.settings = make(map[string]json.RawMessage)
+	}
+	return state, nil
+}
+
+func (s *Store) savePreferences(ctx context.Context, tx *sql.Tx, profile string, state profilePreferences, now time.Time) error {
+	settings, err := json.Marshal(state.settings)
+	if err != nil {
+		return err
+	}
+	query := `UPDATE "Profile" SET settings=` + s.jsonPlaceholder() + `,"updatedAt"=? WHERE id=?`
+	return checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), string(settings), timestampArg(s.dialect, nextEntryRevision(now, state.updated.Time)), profile))
+}
+
+func (s *Store) loadEntryOrder(ctx context.Context, tx *sql.Tx, profile string, kind domain.EntryKind, section entrySection) (entryOrderState, error) {
+	prefs, err := s.profilePreferences(ctx, tx, profile)
+	state := entryOrderState{profilePreferences: prefs}
+	if err != nil {
+		return state, err
 	}
 	state.ProfileID, state.Section = profile, kind
 	if json.Unmarshal(state.settings[section.order], &state.Order) != nil || state.Order != "manual" {
@@ -126,11 +148,6 @@ func (s *Store) ChangeEntryOrder(ctx context.Context, token, profile, key string
 		if err != nil {
 			return err
 		}
-		settings, err := json.Marshal(state.settings)
-		if err != nil {
-			return err
-		}
-		query := `UPDATE "Profile" SET settings=` + s.jsonPlaceholder() + `,"updatedAt"=? WHERE id=?`
-		return checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), string(settings), timestampArg(s.dialect, nextEntryRevision(now, state.updated.Time)), profile))
+		return s.savePreferences(ctx, tx, profile, state.profilePreferences, now)
 	})
 }
