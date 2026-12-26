@@ -42,7 +42,7 @@ func (s *Store) CreateTrackedApplication(
 	replayed := false
 	err = s.inApplicationTransaction(ctx, func(transaction *sql.Tx) error {
 		replayed = false
-		if input.PositionID != "" {
+		if input.PositionID != "" || input.LinkRevision != "" {
 			if err := s.requireProfileWriter(ctx, transaction, input.TokenID, input.ProfileID, now); err != nil {
 				return err
 			}
@@ -98,6 +98,22 @@ func (s *Store) CreateTrackedApplication(
 				return err
 			}
 		}
+		// Validate before insertion: the new application's URL can itself
+		// change the applied filter in the posting projection.
+		var linked *workspace
+		if input.LinkRevision != "" {
+			area, id := "postings", input.PostingID
+			if input.StartupID != "" {
+				area, id = "startups", input.StartupID
+			}
+			linked = &workspace{Store: s, WorkspaceScope: domain.WorkspaceScope{Profile: profileID, Area: area}, ctx: ctx, tx: transaction, now: now}
+			if err := linked.load(); err != nil {
+				return err
+			}
+			if input.LinkRevision != linked.view["revision"] || findRow(linked.items, id)["linkable"] != true {
+				return ErrConflict
+			}
+		}
 		title := trackedTitle(input.Role, input.Company)
 		insert := "INSERT INTO \"Application\" (" +
 			"\"id\", \"profileId\", \"origin\", \"title\", \"company\", \"role\", \"location\", \"mode\", " +
@@ -131,6 +147,20 @@ func (s *Store) CreateTrackedApplication(
 				return ErrConflict
 			}
 			if err = s.markPosition(ctx, transaction, input.PositionID, rev, now, applicationID, false); err != nil {
+				return err
+			}
+		}
+		if linked != nil {
+			// Never take over a link. A stale selection rolls back the new
+			// application, its note, history and receipt as one transaction.
+			query := `UPDATE "Posting" SET "applicationId"=?,"updatedAt"=?,"archivedAt"=NULL WHERE id=? AND "applicationId" IS NULL`
+			args := []any{applicationID, timestampArg(s.dialect, now), input.PostingID}
+			if linked.Area == "startups" {
+				query = `UPDATE "Startup" SET "applicationId"=?,"updatedAt"=? WHERE id=? AND "applicationId" IS NULL AND ("profileId" IS NULL OR "profileId"=?)`
+				args[2] = input.StartupID
+				args = append(args, profileID)
+			}
+			if err := linked.one(query, args...); err != nil {
 				return err
 			}
 		}

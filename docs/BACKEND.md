@@ -45,6 +45,14 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+See [Workspace operations](WORKSPACE.md) for the eight default-off areas on `GET` and `POST /api/mobile/v1/workspace`, including exact command fields, deletion permissions, manual tracking, status Undo and rollback. The [inventory](MIGRATION_INVENTORY.md) tracks direct implementations and the [parity review](MIGRATION_PARITY.md) records differences from web actions.
+
+Additional controls for existing services:
+
+- `DOSSIER_GO_INBOX_MOVE=true` adds `inbox.move` to writable devices already allowed to manage saved mail. Flutter confirms the two applications. Send `MOVE` with the message ID and revision, `sourceId`, `sourceRevision`, destination `applicationId` and `applicationRevision`. Both applications must be visible in one profile. Move and unlink refuse unresolved replies and threads over 500 visible messages. A successful move changes the whole visible thread atomically. No Gmail request is made.
+- `profile.photo.restore` allows Undo after removal while the screen retains the original source and visibility. Send `RESTORE` with a fresh revision and key, `confirmShared:true`, `removalKey`, `src` and `onResumes`. Only the original device can consume the removal receipt, and both shared photo fields must still be absent. New uploads retain the crop requirement.
+- Activity history pages contain at most 50 entries **per section**. Pass `historyAfter` from the previous response, alone or with the required scope, never alongside `roleAfter`. On a shifted boundary reload the first page. Only the first page offers `NEXT_ROUND`; omit the round ID and item revision to create round one in an empty history. A future interview or pending calendar reservation blocks creation.
+
 - `DOSSIER_GO_PROFILE_MANAGEMENT=true` enables **Profile sections → Manage profiles**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profiles/manage?profileId=…` and the browser deletion guard first. `profiles.manage.read` returns the selected name, revision, application and agent search counts, and the fallback name. `canDelete` means another profile exists. Writers receive `profiles.manage.change`; permanent deletion also requires `DOSSIER_GO_PROFILE_DELETION=true` and `profiles.manage.delete`. Both flags default to off. This service can copy or delete profile-owned data even when individual section editors are off.
 
   POST accepts up to 4 KiB of JSON, the current `revision`, and an `Idempotency-Key` header. Names are trimmed and limited to 60 UTF-16 units. The actions are:
@@ -299,7 +307,7 @@ Pairing state is PENDING → APPROVED → CONSUMED. Approval codes, pairing secr
 - Mobile requires an existing explicit profile scope. Unknown or orphaned profile IDs return 404 instead of using the web app's first-profile fallback.
 - Mobile status writes require the current expected revision and return 409 on stale writes; the web helper serializes writes without that precondition.
 - Go tracked creation wraps insertion, idempotency, snapshot, and status history in one transaction, which is stronger than the web helper's separate transactions.
-- Mobile has no undo endpoint. Web undo checks the last written position and verifies that the event reproduces the current status, furthest stage and sent date under the application lock. A mismatch returns `superseded` without changing history or the snapshot.
+- Mobile status Undo uses `area=applications` with `action: UNDO`, the current workspace revision, the application ID and confirmation. The transaction checks write order, status, furthest stage and sent date. A stale or ambiguous transition returns 409 without changing history or the snapshot. Web undo reports `superseded`.
 
 ### First send with the web Prisma client
 

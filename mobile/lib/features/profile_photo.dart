@@ -107,12 +107,14 @@ class ProfilePhotoScreen extends StatefulWidget {
     required this.device,
     required this.profile,
     required this.writable,
+    this.canRestore = false,
     this.pick,
   });
   final LiveApi api;
   final Device device;
   final String profile;
   final bool writable;
+  final bool canRestore;
   final Future<Uint8List?> Function()? pick;
   @override
   State<ProfilePhotoScreen> createState() => _PhotoState();
@@ -120,6 +122,7 @@ class ProfilePhotoScreen extends StatefulWidget {
 
 class _PhotoState extends State<ProfilePhotoScreen> {
   ResumePhoto? saved;
+  ({ResumePhoto photo, String key})? undo;
   ui.Image? original, selection;
   bool busy = false, removed = false, show = true, blocked = false;
   double zoom = 1, x = .5, y = .5;
@@ -161,6 +164,7 @@ class _PhotoState extends State<ProfilePhotoScreen> {
       selection?.dispose();
       selection = null;
       saved = photo;
+      if (photo.src.isNotEmpty) undo = null;
       show = photo.onResumes;
       removed = blocked = false;
     } catch (_) {
@@ -208,8 +212,11 @@ class _PhotoState extends State<ProfilePhotoScreen> {
     }
   }
 
-  Future<void> save() async {
-    final action = removed
+  Future<void> save({bool restore = false}) async {
+    if (busy || blocked || !widget.writable || restore && undo == null) return;
+    final action = restore
+        ? 'RESTORE'
+        : removed
         ? 'REMOVE'
         : selection != null
         ? 'SAVE'
@@ -218,7 +225,9 @@ class _PhotoState extends State<ProfilePhotoScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(
-          removed
+          restore
+              ? 'Restore photo for all profiles?'
+              : removed
               ? 'Remove photo from all profiles?'
               : 'Update photo for all profiles?',
         ),
@@ -249,14 +258,26 @@ class _PhotoState extends State<ProfilePhotoScreen> {
           : null;
       if (!mounted) return;
       submitted = true;
+      final key = draftKey();
       await widget.api.savePhoto(
         widget.device,
         widget.profile,
         saved!.revision,
         action,
-        src: src,
-        onResumes: removed ? null : show,
+        key: key,
+        src: restore ? undo!.photo.src : src,
+        removalKey: restore ? undo!.key : null,
+        onResumes: restore
+            ? undo!.photo.onResumes
+            : removed
+            ? null
+            : show,
       );
+      if (mounted && action == 'REMOVE' && widget.canRestore) {
+        undo = (photo: saved!, key: key);
+        await load();
+        return;
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -319,7 +340,7 @@ class _PhotoState extends State<ProfilePhotoScreen> {
               children: [
                 if (busy) const LinearProgressIndicator(),
                 const Text(
-                  'Shared across all profiles. Only the cropped photo is uploaded.',
+                  'Shared across all profiles. New photos are cropped before upload.',
                 ),
                 if (message != null) Text(message!),
                 if (blocked)
@@ -367,6 +388,11 @@ class _PhotoState extends State<ProfilePhotoScreen> {
                           : (v) => setState(() => show = v),
                     ),
                   if (widget.writable) ...[
+                    if (undo != null && !existing && selection == null)
+                      TextButton(
+                        onPressed: busy ? null : () => save(restore: true),
+                        child: const Text('Undo photo removal'),
+                      ),
                     if (!removed)
                       FilledButton(
                         onPressed: busy ? null : pick,

@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 85 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 87 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -8,7 +8,7 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Preference parity: `rememberListView` and `reorderBoard` use the web-only opt-in endpoints `/api/web/v1/applications/view` and `/api/web/v1/applications/order`, covered by `TestWebApplicationPreferences`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and `updatedAt`. Mobile supports gated editing, creation, removal and Undo for roles, projects, education, certifications, publications, custom sections and items, and references. Reference edits preserve sharing preferences. Changing an existing custom section's format stays in Next.js. Certifications, publications and custom items include resume visibility and manual ordering. Roles, projects and education support manual and date ordering for up to 1,000 entries per section. Employer-requested skills support paid-role evidence and separate profile and role dismissals with Undo. Other mobile operations include volunteering, role and project skill links, note deletion, Undo and checklist ticks. Status undo remains a gap. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+All 122 targets have direct mappings. Two application preferences remain web-only delegations covered by `TestWebApplicationPreferences`. The eight [workspace areas](WORKSPACE.md) include Undo for the latest unambiguous status transition. See the [31-operation review](MIGRATION_PARITY.md) for behavioral differences. Existing custom section format changes, profile import and translation stay in Next.js. Confirm usage of the three version actions without static callers before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of `/api/mobile/v1`; web-only opt-in handlers are shown with their full `/api/web/v1` route and do not imply Flutter support or cutover. Flutter names refer to `mobile/lib/features`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 
@@ -19,9 +19,9 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | chooseUsagePing | `app/(app)/settings/about-section.tsx`<br>`app/(app)/usage-ping-dialog.tsx` | Retain | — | — | Gap |
-| hideDailyNote | `app/(app)/daily-note.tsx` | Migrate | — | — | Gap |
-| rememberDashboardPeriod | `app/(app)/period-filter.tsx` | Migrate | — | — | Gap |
-| rememberQuietDays | `app/(app)/quiet-days.tsx` | Migrate | — | — | Gap |
+| hideDailyNote | `app/(app)/daily-note.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
+| rememberDashboardPeriod | `app/(app)/period-filter.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
+| rememberQuietDays | `app/(app)/quiet-days.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
 | writeDailyNoteAction | `app/(app)/daily-note.tsx` | Retain | — | — | Gap |
 
 ## [`src/app/(app)/agent/actions.ts`](<../src/app/(app)/agent/actions.ts>)
@@ -29,15 +29,15 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | approveAgentDraft | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
-| deleteRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| deleteRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
 | dismissAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
-| moveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| moveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
 | prepareAgentDraft | `app/(app)/agent/agent-screen.tsx`<br>`app/(app)/jobs/agent-draft.tsx` | Retain | agent-candidates/{id}/prepare | agent_review | draft.db.test.ts |
 | restoreAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
 | runAgentNow | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
-| saveAgentSettings | `app/(app)/settings/agent-section.tsx` | Migrate | — | — | Gap |
-| saveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
-| setRecurringSearchEnabled | `app/(app)/settings/recurring-searches.tsx` | Migrate | — | — | Gap |
+| saveAgentSettings | `app/(app)/settings/agent-section.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
+| saveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
+| setRecurringSearchEnabled | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
 
 ## [`src/app/(app)/applications/[id]/actions.ts`](<../src/app/(app)/applications/[id]/actions.ts>)
 
@@ -109,24 +109,24 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| acceptArbeitsagenturNote | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
-| addPositionByHand | `app/(app)/jobs/add-position.tsx` | Migrate | — | — | Gap |
-| dismissFoundPosting | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| acceptArbeitsagenturNote | `app/(app)/jobs/jobs-screen.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
+| addPositionByHand | `app/(app)/jobs/add-position.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| dismissFoundPosting | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | loadFullText | `app/(app)/jobs/posting-results.tsx` | Retain | — | — | Gap |
-| loadLibraryPage | `app/(app)/jobs/posting-results.tsx` | Migrate | positions | live_positions | TestPositionsJourney |
-| markAllPostingsSeen | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
-| markPostingsSeen | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
-| moveBackPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
-| removeAllArchived | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
-| removeArchivedPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
-| removeJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Migrate | — | — | Gap |
-| restorePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| loadLibraryPage | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (bounded library, selected and best coverage) |
+| markAllPostingsSeen | `app/(app)/jobs/jobs-screen.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| markPostingsSeen | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| moveBackPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| removeAllArchived | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| removeArchivedPostings | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| removeJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
+| restorePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | retryPortalSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
 | runJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | positions/search | portal_search | TestApplicationReadFullStackHTTPS |
-| saveDismissReason | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| saveDismissReason | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | savePostingForLater | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
 | showMorePostings | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
-| splitSameJob | `app/(app)/jobs/posting-results.tsx` | Migrate | — | — | Gap |
+| splitSameJob | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | startApplicationFrom | `app/(app)/jobs/use-start-application.ts` | Migrate | applications | live_positions | TestPositionsJourney |
 | startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | score-posting.db.test.ts |
 | unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/unsave | live_positions | TestUnsavePosition |
@@ -135,20 +135,20 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| jumpSearch | `app/(app)/jump/jump-to.tsx` | Migrate | — | — | Gap |
+| jumpSearch | `app/(app)/jump/jump-to.tsx` | Migrate | workspace | workspace | TestWorkspaceRecords (profile-scoped) |
 
 ## [`src/app/(app)/new/actions.ts`](<../src/app/(app)/new/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| addGapSkill | `app/(app)/new/new-application.tsx` | Migrate | — | — | Gap |
+| addGapSkill | `app/(app)/new/new-application.tsx` | Migrate | workspace | workspace_preferences | TestWorkspaceRecords |
 | fetchPostingText | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
 | handOffToClaude | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
-| savePostingForLater | `app/(app)/new/new-application.tsx` | Migrate | — | — | Gap |
+| savePostingForLater | `app/(app)/new/new-application.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (pasted text; AI reading stays in Next.js) |
 | startReadingPosting | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
 | startScoringPosting | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
 | startWritingApplication | `app/(app)/new/new-application.tsx` | Retain | — | — | Gap |
-| trackApplication | `app/(app)/new/track-it.tsx` | Migrate | applications | live_screen | TestMobileApplicationJourney |
+| trackApplication | `app/(app)/new/track-it.tsx` | Migrate | applications | workspace_tracking | TestWorkspaceTracking |
 
 ## [`src/app/(app)/profile/actions.ts`](<../src/app/(app)/profile/actions.ts>)
 
@@ -266,7 +266,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | saveApiKey | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
-| saveExcludedEmployers | `app/(app)/settings/job-search-section.tsx` | Migrate | — | — | Gap |
+| saveExcludedEmployers | `app/(app)/settings/job-search-section.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
 | saveGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
 | saveOpenRouterScoringModel | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
 | savePortalField | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
@@ -304,9 +304,9 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 |---|---|---|---|---|---|
 | lookUpStartupAddresses | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
 | refreshStartupsNow | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
-| removeStartupForGood | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
-| saveStartupNotes | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
-| setStartupStatus | `app/(app)/startups/startups-screen.tsx` | Migrate | — | — | Gap |
+| removeStartupForGood | `app/(app)/startups/startups-screen.tsx` | Migrate | workspace | workspace_records | TestWorkspacePreferencesAgentAndStartups |
+| saveStartupNotes | `app/(app)/startups/startups-screen.tsx` | Migrate | workspace | workspace_records | TestWorkspacePreferencesAgentAndStartups |
+| setStartupStatus | `app/(app)/startups/startups-screen.tsx` | Migrate | workspace | workspace_records | TestWorkspacePreferencesAgentAndStartups |
 | startScoringStartup | `app/(app)/startups/startups-screen.tsx` | Retain | — | — | Gap |
 
 ## [`src/app/(setup)/welcome/actions.ts`](<../src/app/(setup)/welcome/actions.ts>)
@@ -526,8 +526,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| deleteApplication | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
-| setArchived | `components/application-lifecycle.tsx` | Migrate | — | — | Gap |
+| deleteApplication | `components/application-lifecycle.tsx` | Migrate | workspace | workspace_records | TestWorkspaceRecords (busy deletes refused) |
+| setArchived | `components/application-lifecycle.tsx` | Migrate | workspace | workspace_records | TestWorkspaceRecords (busy deletes refused) |
 
 ## [`src/lib/auth/actions.ts`](<../src/lib/auth/actions.ts>)
 
@@ -539,10 +539,10 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| createFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
-| removeFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
-| restoreFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
-| saveFact | `components/fact-list.tsx` | Migrate | — | — | Gap |
+| createFact | `components/fact-list.tsx` | Migrate | workspace | workspace_facts | TestWorkspaceFactsAndUndo |
+| removeFact | `components/fact-list.tsx` | Migrate | workspace | workspace_facts | TestWorkspaceFactsAndUndo |
+| restoreFact | `components/fact-list.tsx` | Migrate | workspace | workspace_facts | TestWorkspaceFactsAndUndo |
+| saveFact | `components/fact-list.tsx` | Migrate | workspace | workspace_facts | TestWorkspaceFactsAndUndo |
 
 ## [`src/lib/google/actions.ts`](<../src/lib/google/actions.ts>)
 
@@ -578,7 +578,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | setStatus | `components/change-status.ts` | Migrate | applications/{id}/status | live_screen | TestMobileApplicationJourney |
-| undoStatus | `components/change-status.ts` | Migrate | — | — | Gap |
+| undoStatus | `components/change-status.ts` | Migrate | workspace | workspace_records | TestWorkspaceRecords (latest unambiguous transition) |
 
 ## [`src/lib/update-actions.ts`](<../src/lib/update-actions.ts>)
 

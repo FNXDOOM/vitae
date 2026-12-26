@@ -19,6 +19,7 @@ import 'profile_skills.dart';
 import 'asked_skills.dart';
 import 'profile_target.dart';
 import 'profile_management.dart';
+import 'workspace.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
@@ -658,9 +659,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not open Vitae in the browser.'),
-          ),
+          const SnackBar(content: Text('Could not open Vitae in the browser.')),
         );
       }
     }
@@ -688,6 +687,28 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   'Mark it as sent from the stage menu, or send it from the web app.',
               ].where((text) => text.isNotEmpty).join('\n'),
             ),
+            if (_capabilities['workspace.facts.read'] == true)
+              TextButton.icon(
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Application facts'),
+                onPressed: () {
+                  if (!identical(_detailsScope.value, scope)) return;
+                  Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WorkspaceScreen(
+                        api: scope.api,
+                        device: scope.device,
+                        profile: scope.profile,
+                        area: 'facts',
+                        application: item.id,
+                        subject: '${item.role} · ${item.company}',
+                        capabilities: _capabilities,
+                      ),
+                    ),
+                  );
+                },
+              ),
             if (scope.editDetails)
               TextButton.icon(
                 icon: const Icon(Icons.edit_outlined),
@@ -870,12 +891,45 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         title: const Text('Create a tracked draft?'),
         scrollable: true,
         content: Text(
-          '${job.title} · ${job.company}\n${_profiles[profile]}\n\nDossier will link the posting to this profile. Nothing will be sent.',
+          '${job.title} · ${job.company}\n${_profiles[profile]}\n\nDossier will link the posting to this profile. Nothing will be sent.'
+          '${job.complete ? '' : '\n\nThe saved text may be incomplete. Review it in the browser to fetch or edit the text and check the selected profile before creating an application.'}',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () async {
+              if (_device == null ||
+                  profile != _profile ||
+                  !_currentPosition(job)) {
+                return;
+              }
+              final uri = _device!.origin.replace(
+                path: '/new',
+                queryParameters: {'posting': job.id},
+              );
+              Navigator.pop(ctx, false);
+              try {
+                if (await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                )) {
+                  return;
+                }
+              } catch (_) {
+                // The same posting can still be opened from Positions.
+              }
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not open Vitae in the browser.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Review in browser'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -1086,6 +1140,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     await showDialog<void>(
                       context: context,
                       builder: (_) => SavedMail(
+                        canMove: _capabilities['inbox.move'] == true,
                         api: api,
                         device: device,
                         profile: profile,
@@ -1293,6 +1348,18 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final device = _device!;
     final name = _profiles[profile]!;
     final screens = <String, Widget>{
+      for (final area in workspaceLabels.entries)
+        if (_capabilities['workspace.${area.key}.read'] == true)
+          area.value: WorkspaceScreen(
+            api: api,
+            device: device,
+            profile: profile,
+            area: area.key,
+            capabilities: _capabilities,
+            subject: const {'applications', 'gap', 'jump'}.contains(area.key)
+                ? name
+                : '',
+          ),
       if (_capabilities['profiles.manage.read'] == true)
         'Manage profiles': ProfileManagementScreen(
           api: api,
@@ -1323,6 +1390,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           device: device,
           profile: profile,
           writable: _capabilities['profile.photo.change'] == true,
+          canRestore: _capabilities['profile.photo.restore'] == true,
         ),
       if (_capabilities['profile.skills.read'] == true)
         'Skills': ProfileSkillsScreen(
@@ -1403,10 +1471,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         await _run(_sync);
         return;
       }
-      Navigator.push<void>(
+      await Navigator.push<void>(
         context,
         MaterialPageRoute(builder: (_) => screens[label]!),
       );
+      if (mounted &&
+          _profile == profile &&
+          _device == device &&
+          workspaceLabels.containsValue(label)) {
+        await _run(_sync);
+      }
     }
 
     if (screens.length == 1 && screens.containsKey('Skills')) {
@@ -1444,7 +1518,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   onPressed: () async {
                     final url = _device!.origin.resolve('/vitae-source.zip');
                     try {
-                      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+                      if (await launchUrl(
+                        url,
+                        mode: LaunchMode.externalApplication,
+                      )) {
+                        return;
+                      }
                     } catch (_) {
                       // Offer a copyable URL if the OS has no browser.
                     }
@@ -1629,12 +1708,55 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             }
                             if (_items.contains(item)) {
                               _run(() async {
+                                String? channel;
+                                if (firstSend &&
+                                    _capabilities['workspace.applications.change'] ==
+                                        true) {
+                                  channel = await showDialog<String>(
+                                    context: context,
+                                    builder: (c) => SimpleDialog(
+                                      title: const Text('How did you send it?'),
+                                      children: [
+                                        const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: 24,
+                                          ),
+                                          child: Text(
+                                            'This records the first send and saves a copy of your materials. No email will be sent.',
+                                          ),
+                                        ),
+                                        for (final entry in const {
+                                          'PORTAL': 'Company portal',
+                                          'GMAIL': 'Gmail',
+                                          'EMAIL': 'Other email',
+                                          'OTHER': 'Other',
+                                          '': 'Skip channel',
+                                        }.entries)
+                                          SimpleDialogOption(
+                                            onPressed: () =>
+                                                Navigator.pop(c, entry.key),
+                                            child: Text(entry.value),
+                                          ),
+                                        SimpleDialogOption(
+                                          onPressed: () => Navigator.pop(c),
+                                          child: const Text('Cancel'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (channel == null ||
+                                      !mounted ||
+                                      !_items.contains(item)) {
+                                    return;
+                                  }
+                                }
                                 _replace(
                                   await _api!.move(
                                     _device!,
                                     _profile!,
                                     item,
                                     stage,
+                                    sentVia: channel == '' ? null : channel,
                                   ),
                                 );
                               });

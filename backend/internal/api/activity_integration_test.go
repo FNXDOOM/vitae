@@ -3,10 +3,34 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 )
+
+func TestActivityHistory(t *testing.T) {
+	e := newTestAPI(t)
+	e.server.config.Activity = true
+	h := bearer(e.issueToken(t, true))
+	const path = "/api/mobile/v1/applications/app-sent/activity?profileId=profile-1"
+	for i := 0; i < 51; i++ {
+		e.database.Exec(`INSERT INTO "Note" (id,"applicationId",body,"createdAt","updatedAt") VALUES (?,'app-sent','history',?,?)`, fmt.Sprintf("history-%02d", i), e.database.Now, e.database.Now)
+	}
+	first := decodeBody[map[string]any](t, e.request(t, "GET", path, nil, h))
+	cursor, _ := first["historyAfter"].(string)
+	if len(first["notes"].([]any)) != 50 || cursor == "" {
+		t.Fatal("missing history continuation")
+	}
+	second := decodeBody[map[string]any](t, e.request(t, "GET", path+"&historyAfter="+cursor, nil, h))
+	if rows := second["notes"].([]any); len(rows) != 1 || rows[0].(map[string]any)["id"] != "history-00" || second["historyAfter"] != nil || second["nextRound"] != nil {
+		t.Fatal("wrong older page")
+	}
+	e.database.Exec(`DELETE FROM "Note" WHERE id='history-50'`)
+	if r := e.request(t, "GET", path+"&historyAfter="+cursor, nil, h); r.Code != 409 {
+		t.Fatalf("shifted history: %d", r.Code)
+	}
+}
 
 func TestActivitySkill(t *testing.T) {
 	e := newTestAPI(t)
@@ -203,6 +227,47 @@ func TestActivityOffer(t *testing.T) {
 	post("stage", 409)
 	if read()["offer"] != nil {
 		t.Fatal("offer still visible")
+	}
+}
+
+func TestActivityFirstRound(t *testing.T) {
+	e := newTestAPI(t)
+	e.server.config.Activity = true
+	h := bearer(e.pairDevice(t))
+	const path = "/api/mobile/v1/applications/app-sent/activity?profileId=profile-1"
+	read := func() map[string]any {
+		res := e.request(t, "GET", path, nil, h)
+		var data map[string]any
+		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &data) != nil {
+			t.Fatalf("activity %d: %s", res.Code, res.Body.String())
+		}
+		return data
+	}
+	data := read()
+	if data["nextRound"] != float64(1) {
+		t.Fatalf("expected first round with empty history: %v", data["nextRound"])
+	}
+	body := map[string]any{"revision": data["revision"], "kind": "NEXT_ROUND", "text": "Initial call", "details": map[string]any{"place": "", "people": "", "minutes": 30}}
+	post := func(key string, want int) {
+		t.Helper()
+		h["Idempotency-Key"] = "first-round-test-" + key
+		if res := e.request(t, "POST", path, body, h); res.Code != want {
+			t.Fatalf("first round: %d want %d %s", res.Code, want, res.Body.String())
+		}
+	}
+	e.database.Exec(`UPDATE "Application" SET "interviewEventId"='pending:test' WHERE id='app-sent'`)
+	if read()["nextRound"] != nil {
+		t.Fatal("reserved calendar exposed creation")
+	}
+	post("reserved", 409)
+	e.database.Exec(`UPDATE "Application" SET "interviewEventId"=NULL WHERE id='app-sent'`)
+	post("create", 204)
+	post("create", 204)
+	post("stale", 409)
+	result := read()
+	rounds := result["rounds"].([]any)
+	if len(rounds) != 1 || rounds[0].(map[string]any)["round"] != float64(1) || result["nextRound"] != nil {
+		t.Fatal("incorrect first round or duplicate")
 	}
 }
 

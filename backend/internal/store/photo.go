@@ -66,12 +66,16 @@ func validMobileCrop(src string) bool {
 }
 
 func (s *Store) ChangeProfilePhoto(ctx context.Context, token, profile, key string, edit domain.PhotoEdit, now time.Time) (bool, error) {
-	if !edit.ConfirmShared {
+	if !edit.ConfirmShared || (edit.Action == "RESTORE") != (edit.RemovalKey != "") {
 		return false, ErrValidation
 	}
 	switch edit.Action {
 	case "SAVE":
 		if edit.Src == nil || edit.OnResumes == nil || !validMobileCrop(*edit.Src) {
+			return false, ErrValidation
+		}
+	case "RESTORE":
+		if edit.Src == nil || edit.OnResumes == nil || *edit.Src == "" || !validResumePhoto(*edit.Src) {
 			return false, ErrValidation
 		}
 	case "VISIBILITY":
@@ -90,12 +94,41 @@ func (s *Store) ChangeProfilePhoto(ctx context.Context, token, profile, key stri
 		if err != nil {
 			return err
 		}
-		if current.Revision != edit.Revision || edit.Action != "SAVE" && current.Src == "" {
+		if current.Revision != edit.Revision || (edit.Action == "VISIBILITY" || edit.Action == "REMOVE") && current.Src == "" {
 			return ErrConflict
 		}
+		// A legacy picture may bypass the crop rule only if its exact bytes and
+		// visibility are bound to this device's unconsumed removal receipt.
+		digest := func(source string, visible bool) string {
+			raw, _ := json.Marshal([]any{profile, source, visible})
+			return "photo:" + auth.HashToken(string(raw))
+		}
 		if edit.Action == "REMOVE" {
+			binding, _, err := writeReceipt(token, profile, "", key, "photo", nil)
+			if err != nil {
+				return err
+			}
+			if err = checkProfileInsert(tx.ExecContext(ctx, s.rebind(`UPDATE "MobileRequest" SET "resourceId"=? WHERE "key"=? AND "tokenId"=?`), digest(current.Src, current.OnResumes), binding, token)); err != nil {
+				return err
+			}
 			_, err = tx.ExecContext(ctx, `DELETE FROM "ProfileField" WHERE "key" IN ('photo','photoOnResumes')`)
 			return err
+		}
+		if edit.Action == "RESTORE" {
+			var count int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM "ProfileField" WHERE "key" IN ('photo','photoOnResumes')`).Scan(&count); err != nil {
+				return err
+			}
+			if count != 0 {
+				return ErrConflict
+			}
+			binding, _, err := writeReceipt(token, profile, "", edit.RemovalKey, "photo", nil)
+			if err != nil {
+				return err
+			}
+			if err = checkProfileInsert(tx.ExecContext(ctx, s.rebind(`UPDATE "MobileRequest" SET "resourceId"='undone' WHERE "key"=? AND "tokenId"=? AND "resourceId"=?`), binding, token, digest(*edit.Src, *edit.OnResumes))); err != nil {
+				return err
+			}
 		}
 		upsert := func(field, value string) error {
 			_, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ProfileField" ("key",value,"updatedAt") VALUES (?,?,?)

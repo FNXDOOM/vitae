@@ -1,0 +1,72 @@
+# Migration parity review: 31 related operations
+
+The external `VITAE-MIGRATION-AUDIT.md` records the earlier `457a6e0` baseline: 91 missing direct implementations and 31 related operations. The initial independent source review examined `63b9fb5`, after the first eleven migration commits. This update includes the workspace changes based on that commit, reviewed 27 December 2026. The historical audit remains unchanged outside this repository.
+
+All 31 findings have a disposition below. The [inventory](MIGRATION_INVENTORY.md) maps all 122 targets. A mapping establishes a code path. Replacing a web caller also requires fixture comparisons, operational evidence and a rollback decision. Two web preferences have optional Go delegation; all web entry points remain in place.
+
+## Profile (13)
+
+Compare [web actions](../src/app/%28app%29/profile/actions.ts) with the paired screens and Go transactions below.
+
+| Web export | Current behavior and decision | Evidence |
+|---|---|---|
+| `saveBasics` | Changed fields use a revision. Confirm edits to shared fields; headline and summary remain profile-specific. | [Store](../backend/internal/store/basics.go), [form](../mobile/lib/features/profile_basics.dart) |
+| `addSkill` | Adding an existing match moves it to the chosen group. | [Skill tests](../backend/internal/api/skills_integration_test.go) |
+| `setSkillGroup` | Mobile resolves the skill by name inside the profile and checks the list revision. Web uses the ID. Keep stale-name conflicts. | [Store](../backend/internal/store/skills.go) |
+| `renameSkillGroup` | Merging into another group asks for confirmation in Flutter. | [Editor](../mobile/lib/features/profile_skills.dart) |
+| `removeSkill` | Removal warns about detached role and project links. Keep the profile and revision checks. | [Editor](../mobile/lib/features/profile_skills.dart), [tests](../backend/internal/api/skills_integration_test.go) |
+| `reorderSkills` | Original indices represent a complete, duplicate-free permutation of the current list. Web submits IDs. | [Order tests](../backend/internal/api/skill_order_integration_test.go) |
+| `setSkillOrder` | Manual order and tailored-resume relevance remain distinct. | [Controls](../mobile/lib/features/skill_order.dart) |
+| `savePhoto` | New mobile uploads require a 720 × 960 JPEG. `RESTORE` separately verifies the exact prior image and visibility, including supported legacy formats. | [Store](../backend/internal/store/photo.go), [tests](../backend/internal/api/photo_integration_test.go) |
+| `removePhoto` | Removal clears both shared fields. Undo from the open screen consumes the original device's receipt once. | [Photo tests](../mobile/test/profile_photo_test.dart) |
+| `setPhotoOnResumes` | Shared confirmation and revision required; changing visibility preserves the stored source. | [Editor](../mobile/lib/features/profile_photo.dart) |
+| `addLanguage` | Append new names; update a case-insensitive match's level without changing order. | [Tests](../backend/internal/api/languages_integration_test.go) |
+| `setLanguageLevel` | Change the shared row by ID with explicit confirmation and current revision. | [Store](../backend/internal/store/languages.go) |
+| `removeLanguage` | Removal affects all profiles. Keep the warning and conflict handling. | [Tests](../backend/internal/api/languages_integration_test.go) |
+
+## Library, creation and status (5)
+
+| Web export | Current behavior and decision | Evidence |
+|---|---|---|
+| `loadLibraryPage` | The [library](../mobile/lib/features/workspace_postings.dart) filters by state, portal including merged sources, search or agent, age, coverage, estimate, pay, currency and text. It supports selected-profile or anonymous best coverage, stable sorting and 50-row display pages. [Go](../backend/internal/store/workspace_postings.go) applies employer exclusions. Mobile uses a bounded snapshot and one originating search at a time. Web can group several searches and page larger results. URL-based application matching stays profile-scoped. | [Web](../src/lib/library.ts), [bulk and paging tests](../mobile/test/workspace_postings_test.dart), [store journey](../backend/internal/api/workspace_records_integration_test.go) |
+| `savePostingForLater` (jobs) | [Mobile searches](../src/lib/mobile-search.ts) create a portal job. [The worker](../src/lib/jobs/portal-search.ts) runs [portal searches](../src/lib/posting-searches.ts) that persist results via `keepFound`. Mobile saves an existing position by revision. It does not accept arbitrary unpersisted provider objects. Unsave was added after the audit. | [Web](../src/app/%28app%29/jobs/actions.ts), [positions tests](../backend/internal/api/positions_integration_test.go) |
+| `startApplicationFrom` | Mobile can immediately link a draft using the current stored posting, or open `/new?posting=…` for browser review. The browser can fetch text from a link and choose a profile. Mobile never implicitly fetches an excerpt or sends a provider request. Check the browser's preselected profile. | [Web form](../src/app/%28app%29/new/new-application.tsx), [Go](../backend/internal/store/positions.go), [Flutter](../mobile/lib/features/live_screen.dart) |
+| `trackApplication` | Explicit manual tracking supports later stages, dates, notes, posting details, and an optional current posting or startup. Stale links roll back all inserts. Simple draft creation remains available. | [Web](../src/app/%28app%29/new/actions.ts), [tracker](../mobile/lib/features/workspace_tracking.dart), [tests](../backend/internal/api/workspace_records_integration_test.go) |
+| `setStatus` | First send supports `sentVia`. [Undo](../backend/internal/store/workspace_records.go) verifies the latest unambiguous event and resulting state. Web can implicitly approve pending agent drafts. Mobile requires a separate [review decision](../mobile/lib/features/agent_review.dart) before a draft appears in Track. Retain explicit approval. | [Web](../src/lib/status-actions.ts), [store](../backend/internal/store/status.go), [API tests](../mobile/test/live_api_test.dart) |
+
+The separate `savePostingForLater` export in **new application** belongs to the original 91. Mobile `PASTE` deduplicates text and saves the posting. The optional score from a completed Next.js reading stays in the web workflow; no mobile command imports a reading by job ID. Mobile agent search defaults use profile settings when permitted. Portal coverage hints and full multilingual country-name recognition remain web features.
+
+## Activity, match and offer (8)
+
+Compare [web actions](../src/app/%28app%29/applications/%5Bid%5D/actions.ts), [activity reads](../backend/internal/store/activity.go), the [mobile timeline](../mobile/lib/features/live_activity.dart) and [integration tests](../backend/internal/api/activity_integration_test.go).
+
+| Web export | Current behavior and decision |
+|---|---|
+| `addNote` | A nonempty trimmed note uses the application revision and an idempotency key. History continues beyond 50 notes. |
+| `updateNote` | Verify the application and note revisions. A shifted history boundary forces a reload. |
+| `updateInterview` | Place, people, duration and notes use application and round revisions. Older rounds are reachable. Scheduling remains a separate calendar action. |
+| `addInterviewRound` | `NEXT_ROUND` can create round one in an empty history. A future date, a pending calendar reservation or an ineligible prior round prevents duplicates. |
+| `addMatchSkill` | [Saved-match suggestions](../backend/internal/store/match_skill.go) must match exactly. Optional role evidence must belong to this profile. Use `area=gap` for a pre-application skill. |
+| `markKnownGap` | [Go](../backend/internal/store/match.go) requires a current saved gap and revision. |
+| `forgetKnownGap` | Verify the known-gap row and requirement to prevent a stale removal from deleting its replacement. |
+| `saveOffer` | [Go](../backend/internal/store/offer.go) requires OFFER and both revisions. The web action allows a broader upsert. Keep the stage restriction; confirm product intent before substituting the web writer. |
+
+## Versions and saved mail (5)
+
+| Web export | Current behavior and decision | Evidence |
+|---|---|---|
+| `listVersions` | Newest-first metadata for a visible application and document kind. Pending, archived and cross-profile records are excluded. Confirm actual web usage before retirement. | [Document store](../backend/internal/store/document.go), [history](../mobile/lib/features/live_documents_view.dart) |
+| `loadVersion` | Load one version under the same application, kind and profile. Restore is a separate operation. | [Scope tests](../backend/internal/api/documents_integration_test.go) |
+| `linkEmail` | `LINK` and `UNLINK` enforce unanimous ownership. `inbox.move` allows an explicitly confirmed atomic reassignment between current applications in one profile. Both revisions must match. Mixed threads and unresolved replies block reassignment. | [Web](../src/lib/google/actions.ts), [Go](../backend/internal/store/inbox.go), [Flutter](../mobile/lib/features/saved_mail.dart) |
+| `markHandled` | Handle or reopen a linked message with the application's current revision. | [Widget tests](../mobile/test/saved_mail_test.dart) |
+| `dismissEmail` | Dismiss an unlinked message and clear its content. Require unlinking first for linked mail. | [HTTPS journey](../backend/internal/api/regeneration_fullstack_integration_test.go) |
+
+## Verification and release boundary
+
+The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.
+
+- The full SQLite Go integration suite and integration vet passed. Focused race runs on SQLite and PostgreSQL covered workspace, activity, photo, capability checks, loopback HTTPS and writer rollback. PostgreSQL also covered profile basics, skill grouping/order, languages, agent review, version scope and positions.
+- The HTTPS journey checked stale-source and pending-delivery rejections, mail reassignment and replay. Downgrade and re-upgrade preserved a preference receipt bound to its original device and profile. These were local standalone builds.
+- Flutter analysis and 329 tests passed. The UTC web run passed 3,449 tests with 36 skipped. The 14 bridge tests passed again against the expanded API contract.
+
+Device accessibility, live providers, deployed HTTPS, production-volume contention, coordinated service rollback and web replacement remain [release gates](MIGRATION_CHECKLIST.md). No route is approved for removal.

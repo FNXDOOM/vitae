@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
@@ -161,13 +162,16 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_PROFILE_REFERENCES",
 			"DOSSIER_GO_PROFILE_ENTRY_ORDER", "DOSSIER_GO_PROFILE_ASKED_SKILLS", "DOSSIER_GO_PROFILE_TARGET",
-			"DOSSIER_GO_PROFILE_DELETION",
+			"DOSSIER_GO_PROFILE_DELETION", "DOSSIER_GO_INBOX_MOVE",
+			"DOSSIER_GO_WORKSPACE_FACTS", "DOSSIER_GO_WORKSPACE_AGENT",
+			"DOSSIER_GO_WORKSPACE_GAP", "DOSSIER_GO_WORKSPACE_POSTINGS", "DOSSIER_GO_WORKSPACE_APPLICATIONS",
+			"DOSSIER_GO_WORKSPACE_STARTUPS", "DOSSIER_GO_WORKSPACE_JUMP",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
 			}
 			return "false"
-		case "DOSSIER_GO_PROFILE_MANAGEMENT":
+		case "DOSSIER_GO_PROFILE_MANAGEMENT", "DOSSIER_GO_WORKSPACE_PREFERENCES":
 			if scenario == "reads" || rollbackRoot != root {
 				return "true"
 			}
@@ -219,6 +223,8 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	t.Cleanup(client.CloseIdleConnections)
 	var rollbackCopyID string
 	var rollbackCopy map[string]string
+	var rollbackPreference map[string]any
+	preferencePath := "/api/mobile/v1/workspace?area=preferences&profileId=" + url.QueryEscape(fixture.ProfileID)
 	managePath := "/api/mobile/v1/profiles/manage?profileId=" + url.QueryEscape(fixture.ProfileID)
 	if rollbackRoot != root {
 		session := fullstackRequest(t, client, publicProxy.URL, requests, http.MethodGet, "/api/mobile/v1/session", nil, "")
@@ -244,6 +250,16 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			t.Fatalf("copy before rollback: HTTP %d", created.status)
 		}
 		rollbackCopyID = result["profileId"]
+		before := fullstackRequest(t, client, publicProxy.URL, requests, "GET", preferencePath, nil, "")
+		var prefs map[string]any
+		if before.status != 200 || json.Unmarshal(before.body, &prefs) != nil {
+			t.Fatalf("preference before rollback: HTTP %d", before.status)
+		}
+		rollbackPreference = map[string]any{"action": "DAYS", "days": 19, "revision": prefs["revision"]}
+		saved := fullstackRequest(t, client, publicProxy.URL, requests, "POST", preferencePath, rollbackPreference, "rollback-preference")
+		if saved.status != 200 || saved.header.Get("Idempotency-Replayed") != "" {
+			t.Fatalf("save preference before rollback: HTTP %d", saved.status)
+		}
 	}
 	if scenario == "reads" {
 		base := "/api/mobile/v1/applications/" + fixture.ApplicationID
@@ -526,7 +542,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId",direction,body,"sentAt") VALUES ('mail-demo','demo-gmail','demo-thread','INCOMING','Private example',?)`, offerStamp)
 		mailPath := "/api/mobile/v1/inbox/messages" + scope
-		for _, action := range []string{"LINK", "HANDLE", "REOPEN", "UNLINK", "DISMISS"} {
+		for _, action := range []string{"LINK", "HANDLE", "REOPEN", "MOVE", "UNLINK", "DISMISS"} {
 			view := "linked"
 			if action == "LINK" || action == "DISMISS" {
 				view = "unlinked"
@@ -558,6 +574,29 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			if action != "DISMISS" {
 				cmd["applicationId"] = "activity-offer"
 				cmd["applicationRevision"] = details.UpdatedAt
+			}
+			if action == "MOVE" || action == "UNLINK" {
+				destination, err := database.Store.GetApplication(t.Context(), fixture.ApplicationID, fixture.ProfileID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd["applicationId"], cmd["applicationRevision"] = fixture.ApplicationID, destination.UpdatedAt
+				if action == "MOVE" {
+					cmd["sourceId"], cmd["sourceRevision"] = "activity-offer", details.UpdatedAt.Add(-time.Hour)
+					rejected, err := regenerationMixedDo(client, publicProxy.URL, "POST", mailPath, cmd, requests.publicHeaders("inbox-operation-MOVE"))
+					if err != nil || rejected.status != 409 {
+						t.Fatalf("stale source: %d %v", rejected.status, err)
+					}
+					cmd["sourceRevision"] = details.UpdatedAt
+					database.Exec(`INSERT INTO "GmailReplyDelivery" ("incomingHash","bodyHash") VALUES (?,'blocked-inbox-move')`, auth.HashToken("demo-gmail"))
+					rejected, err = regenerationMixedDo(client, publicProxy.URL, "POST", mailPath, cmd, requests.publicHeaders("inbox-operation-MOVE"))
+					if err != nil || rejected.status != 409 || requests.mustCount(`SELECT COUNT(*) FROM "EmailMessage" WHERE id='mail-demo' AND "applicationId"='activity-offer'`) != 1 {
+						t.Fatalf("pending delivery must block move: %d %v", rejected.status, err)
+					}
+					database.Exec(`DELETE FROM "GmailReplyDelivery" WHERE "bodyHash"='blocked-inbox-move'`)
+				} else if message.ApplicationID != fixture.ApplicationID {
+					t.Fatal("mail not moved")
+				}
 			}
 			if action == "LINK" {
 				database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId",direction,"applicationId","sentAt") VALUES ('mixed','mixed-gmail','demo-thread','OUTGOING','activity-offer',?)`, offerStamp)
@@ -765,6 +804,23 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			}
 		}
 		testProfileManagementHTTPS(t, client, publicProxy.URL, requests, fixture.ProfileID)
+		for _, area := range []string{"facts", "preferences", "agent", "gap", "postings", "applications", "startups", "jump"} {
+			path := "/api/mobile/v1/workspace" + scope + "&area=" + area
+			response := fullstackRequest(t, client, publicProxy.URL, requests, "GET", path, nil, "")
+			var state map[string]any
+			if response.status != 200 || json.Unmarshal(response.body, &state) != nil || state["area"] != area {
+				t.Fatalf("workspace %s read: HTTP %d", area, response.status)
+			}
+			if area == "facts" {
+				command := map[string]any{"revision": state["revision"], "action": "ADD", "text": "From the HTTPS fixture", "confirmShared": true}
+				for _, replay := range []string{"", "true"} {
+					res := fullstackRequest(t, client, publicProxy.URL, requests, "POST", path, command, "workspace-https-facts")
+					if res.status != 200 || res.header.Get("Idempotency-Replayed") != replay {
+						t.Fatalf("workspace facts write/replay: HTTP %d", res.status)
+					}
+				}
+			}
+		}
 		return
 	}
 	if scenario == "ai" || scenario == "ai-restart" {
@@ -945,6 +1001,10 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		var result map[string]string
 		if res.status != 200 || res.header.Get("Idempotency-Replayed") != "true" || json.Unmarshal(res.body, &result) != nil || result["profileId"] != rollbackCopyID || requests.mustCount(`SELECT COUNT(*) FROM "Profile" WHERE name='Rollback copy'`) != 1 {
 			t.Fatal("re-upgrade lost the profile copy receipt or created another copy")
+		}
+		retry := fullstackRequest(t, client, publicProxy.URL, requests, "POST", preferencePath, rollbackPreference, "rollback-preference")
+		if retry.status != 200 || retry.header.Get("Idempotency-Replayed") != "true" || requests.mustCount(`SELECT COUNT(*) FROM "Setting" WHERE "key"='quietDays' AND value='19'`) != 1 {
+			t.Fatal("re-upgrade lost the workspace preference or its receipt")
 		}
 		again, _ := fullstackStart(t, client, publicProxy.URL, requests, fixture, secondKey, secondRevision, http.StatusOK, true)
 		if !reflect.DeepEqual(again, recovered) || fakeAI.calls.Load() != 2 ||

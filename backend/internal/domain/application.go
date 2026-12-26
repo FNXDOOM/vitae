@@ -127,6 +127,9 @@ type ApplicationFilter struct {
 
 // TrackedApplication is a manual "Just track it" creation command.
 type TrackedApplication struct {
+	PostingID        string `json:",omitempty"`
+	StartupID        string `json:",omitempty"`
+	LinkRevision     string `json:",omitempty"`
 	PositionID       string `json:",omitempty"`
 	PositionRevision string `json:",omitempty"`
 	TokenID          string

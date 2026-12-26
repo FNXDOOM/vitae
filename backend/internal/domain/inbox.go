@@ -14,6 +14,8 @@ type InboxMessage struct {
 }
 
 type MailChange struct {
+	SourceID            string     `json:"sourceId,omitempty"`
+	SourceRevision      *time.Time `json:"sourceRevision,omitempty"`
 	ID                  string     `json:"id"`
 	ApplicationID       string     `json:"applicationId,omitempty"`
 	ApplicationRevision *time.Time `json:"applicationRevision,omitempty"`

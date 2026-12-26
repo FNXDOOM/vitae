@@ -48,13 +48,15 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after := q.Get("roleAfter")
+	history := q.Get("historyAfter")
+	older := len(q) == 2 && r.Method == http.MethodGet && len(q["historyAfter"]) == 1 && history != "" && len(history) <= 80
 	page := len(q) == 2 && r.Method == http.MethodGet && s.config.MatchSkills && !identityFrom(r).ReadOnly && len(q["roleAfter"]) == 1 && draftRevision.MatchString(after)
-	if err != nil || (len(q) != 1 && !page) || len(q["profileId"]) != 1 || !validID(app) || !validID(profile) {
+	if err != nil || (len(q) != 1 && !page && !older) || len(q["profileId"]) != 1 || !validID(app) || !validID(profile) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Choose an application and profile."})
 		return
 	}
 	if r.Method == http.MethodGet {
-		data, err := s.store.Activity(r.Context(), app, profile, s.now().UTC(), s.config.InterviewPrep)
+		data, err := s.store.Activity(r.Context(), app, profile, s.now().UTC(), s.config.InterviewPrep, history)
 		if err != nil {
 			s.storeError(w, r, err)
 			return
@@ -158,7 +160,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	case "ROUND":
 		validTarget = edit
 	case "NEXT_ROUND":
-		validTarget = edit && change.Details != nil
+		validTarget = (create || edit) && change.Details != nil
 	}
 	if !validTarget || len(r.Header.Values("Idempotency-Key")) != 1 || !validIdempotencyKey(key) || change.Revision.IsZero() ||
 		(!tick && change.Text == "" && change.Details == nil && change.Offer == nil) || strings.ContainsRune(change.Text, 0) ||

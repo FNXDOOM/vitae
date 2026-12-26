@@ -45,6 +45,17 @@ type Config struct {
 	ProfileTarget         bool
 	ProfileManagement     bool
 	ProfileDeletion       bool
+	WorkspaceFacts        bool
+	WorkspacePreferences  bool
+	DisableArbeitsagentur bool
+	JobSource             string
+	WorkspaceAgent        bool
+	WorkspaceApplications bool
+	WorkspaceStartups     bool
+	WorkspaceGap          bool
+	WorkspacePostings     bool
+	WorkspaceJump         bool
+	WorkspaceDeletion     bool
 	MatchSkills           bool
 	ApplicationDetails    bool
 	AgentReview           bool
@@ -56,6 +67,7 @@ type Config struct {
 	ProfileLanguages      bool
 	GmailRead             bool
 	InboxManage           bool
+	InboxMove             bool
 	GmailDrafts           bool
 	GmailReply            bool
 	GmailDelivery         bool
@@ -75,14 +87,16 @@ func FromEnv() (Config, error) {
 // Parse reads configuration through getenv, which keeps tests hermetic.
 func Parse(getenv func(string) string) (Config, error) {
 	configuration := Config{
-		Addr:            valueOr(getenv("DOSSIER_GO_ADDR"), "127.0.0.1:8081"),
-		DatabaseURL:     getenv("DATABASE_URL"),
-		Secret:          getenv("DOSSIER_SECRET"),
-		PasswordHash:    getenv("DOSSIER_PASSWORD"),
-		Version:         valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
-		NextInternalURL: getenv("DOSSIER_NEXT_INTERNAL_URL"),
-		PairingTTL:      5 * time.Minute,
-		DeviceTokenTTL:  30 * 24 * time.Hour,
+		Addr:                  valueOr(getenv("DOSSIER_GO_ADDR"), "127.0.0.1:8081"),
+		DatabaseURL:           getenv("DATABASE_URL"),
+		Secret:                getenv("DOSSIER_SECRET"),
+		PasswordHash:          getenv("DOSSIER_PASSWORD"),
+		Version:               valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
+		NextInternalURL:       getenv("DOSSIER_NEXT_INTERNAL_URL"),
+		DisableArbeitsagentur: strings.EqualFold(strings.TrimSpace(getenv("DOSSIER_JOBS_ARBEITSAGENTUR")), "off"),
+		JobSource:             strings.ToUpper(strings.TrimSpace(getenv("DOSSIER_JOBS_SOURCE"))),
+		PairingTTL:            5 * time.Minute,
+		DeviceTokenTTL:        30 * 24 * time.Hour,
 	}
 	var problems []string
 	if configuration.DatabaseURL == "" {
@@ -135,6 +149,15 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PROFILE_TARGET":          &configuration.ProfileTarget,
 		"DOSSIER_GO_PROFILE_MANAGEMENT":      &configuration.ProfileManagement,
 		"DOSSIER_GO_PROFILE_DELETION":        &configuration.ProfileDeletion,
+		"DOSSIER_GO_WORKSPACE_FACTS":         &configuration.WorkspaceFacts,
+		"DOSSIER_GO_WORKSPACE_PREFERENCES":   &configuration.WorkspacePreferences,
+		"DOSSIER_GO_WORKSPACE_AGENT":         &configuration.WorkspaceAgent,
+		"DOSSIER_GO_WORKSPACE_APPLICATIONS":  &configuration.WorkspaceApplications,
+		"DOSSIER_GO_WORKSPACE_STARTUPS":      &configuration.WorkspaceStartups,
+		"DOSSIER_GO_WORKSPACE_GAP":           &configuration.WorkspaceGap,
+		"DOSSIER_GO_WORKSPACE_POSTINGS":      &configuration.WorkspacePostings,
+		"DOSSIER_GO_WORKSPACE_JUMP":          &configuration.WorkspaceJump,
+		"DOSSIER_GO_WORKSPACE_DELETION":      &configuration.WorkspaceDeletion,
 		"DOSSIER_GO_MATCH_SKILLS":            &configuration.MatchSkills,
 		"DOSSIER_GO_APPLICATION_DETAILS":     &configuration.ApplicationDetails,
 		"DOSSIER_GO_AGENT_REVIEW":            &configuration.AgentReview,
@@ -146,6 +169,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PROFILE_LANGUAGES":       &configuration.ProfileLanguages,
 		"DOSSIER_GO_GMAIL_READ":              &configuration.GmailRead,
 		"DOSSIER_GO_INBOX_MANAGE":            &configuration.InboxManage,
+		"DOSSIER_GO_INBOX_MOVE":              &configuration.InboxMove,
 		"DOSSIER_GO_GMAIL_DRAFTS":            &configuration.GmailDrafts,
 		"DOSSIER_GO_GMAIL_REPLY":             &configuration.GmailReply,
 		"DOSSIER_GO_GMAIL_DELIVERY":          &configuration.GmailDelivery,

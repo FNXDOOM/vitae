@@ -96,6 +96,31 @@ Future<void> _show(
 }
 
 void main() {
+  testWidgets('older activity is separate from the first round action', (
+    tester,
+  ) async {
+    final cursor = '50.${'a' * 64}';
+    final api = LiveApi(
+      _origin,
+      client: MockClient((r) async {
+        final older = r.url.queryParameters['historyAfter'];
+        if (older != null) expect(older, cursor);
+        return _json({
+          ..._activity(includeNote: older != null),
+          'rounds': [],
+          if (older == null) ...{'historyAfter': cursor, 'nextRound': 1},
+        });
+      }),
+    );
+    addTearDown(api.close);
+    await _show(tester, api);
+    expect(find.text('Add the first round'), findsOneWidget);
+    await tester.tap(find.text('Older activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add the first round'), findsNothing);
+    expect(find.text('Newer activity'), findsOneWidget);
+    expect(find.text('Edit note'), findsOneWidget);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('ticking prep posts the scoped item and reloads its state', (

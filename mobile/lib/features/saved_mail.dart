@@ -9,11 +9,13 @@ class SavedMail extends StatefulWidget {
     required this.device,
     required this.profile,
     required this.applications,
+    this.canMove = false,
   });
   final LiveApi api;
   final Device device;
   final String profile;
   final List<ApplicationItem> applications;
+  final bool canMove;
   @override
   State<SavedMail> createState() => _SavedMailState();
 }
@@ -64,9 +66,13 @@ class _SavedMailState extends State<SavedMail> {
     }
   }
 
-  Future<void> change(String action, String prompt) async {
+  Future<void> change(
+    String action,
+    String prompt, {
+    ApplicationItem? destination,
+  }) async {
     final message = selected!;
-    final app = action == 'DISMISS' ? null : target;
+    final app = action == 'DISMISS' ? null : destination ?? target;
     final approved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -95,6 +101,7 @@ class _SavedMailState extends State<SavedMail> {
         action,
         app,
         draftKey(),
+        source: action == 'MOVE' ? target : null,
       );
       if (mounted) await load();
     } catch (e) {
@@ -255,6 +262,36 @@ class _SavedMailState extends State<SavedMail> {
                   ),
                 ] else if (target?.revision != null) ...[
                   Text(label(target!)),
+                  if (widget.canMove &&
+                      apps.values.any(
+                        (a) => a.id != target!.id && a.revision != null,
+                      ))
+                    TextButton(
+                      onPressed: () async {
+                        final choice = await showDialog<ApplicationItem>(
+                          context: context,
+                          builder: (c) => SimpleDialog(
+                            title: const Text('Move thread to'),
+                            children: [
+                              for (final app in apps.values)
+                                if (app.id != target!.id &&
+                                    app.revision != null)
+                                  SimpleDialogOption(
+                                    onPressed: () => Navigator.pop(c, app),
+                                    child: Text(label(app)),
+                                  ),
+                            ],
+                          ),
+                        );
+                        if (!mounted || choice == null) return;
+                        await change(
+                          'MOVE',
+                          'Move all visible messages from ${label(target!)} to ${label(choice)}?',
+                          destination: choice,
+                        );
+                      },
+                      child: const Text('Move thread'),
+                    ),
                   if (row['handled'] == true)
                     FilledButton(
                       onPressed: () => change(

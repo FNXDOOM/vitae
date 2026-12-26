@@ -351,6 +351,7 @@ void main() {
               'profileId': 'p1',
               'expectedUpdatedAt': row('a')['revision'],
               'status': 'SENT',
+              'sentVia': 'PORTAL',
             });
             return json(row('a'));
           }
@@ -370,11 +371,51 @@ void main() {
         'p1',
         items.single,
         DossierStage.sent,
+        sentVia: 'PORTAL',
       );
       expect(sent.stage, DossierStage.sent);
       expect(sent.sentAt, isNotNull);
     },
   );
+
+  test('the first interview round omits an invented previous round', () async {
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.method == 'GET') {
+          return json({
+            'profileId': 'p1',
+            'applicationId': 'a',
+            'revision': row('a')['revision'],
+            'notes': [],
+            'events': [],
+            'rounds': [],
+            'nextRound': 1,
+          });
+        }
+        final body = jsonDecode(r.body) as Json;
+        expect(body['kind'], 'NEXT_ROUND');
+        expect(
+          body.containsKey('id') || body.containsKey('itemRevision'),
+          isFalse,
+        );
+        return http.Response('', 204);
+      }),
+    );
+    addTearDown(api.close);
+    final data = await api.activity(device, 'p1', 'a');
+    expect(data.nextRound?.title, 'Round 1');
+    await api.saveActivity(
+      device,
+      'p1',
+      'a',
+      data.revision,
+      data.nextRound,
+      '',
+      'first-interview-round',
+      {'place': '', 'people': '', 'minutes': 0},
+    );
+  });
 
   group('read-only document API', () {
     test('document list scopes profile and decodes summaries', () async {

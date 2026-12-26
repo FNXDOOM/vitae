@@ -59,9 +59,9 @@ const detail = `${app}applications/[id]/actions`;
 const go = "Migrate", next = "Retain", pending = "Decide";
 const full = "TestApplicationReadFullStackHTTPS";
 map(`${app}profile/actions`, "addSkill setSkillGroup removeSkill", go, "profile/skills", "profile_skills", "TestProfileSkills");
-map(`${app}new/actions`, "trackApplication", go, "applications", "live_screen", "TestMobileApplicationJourney");
+map(`${app}new/actions`, "trackApplication", go, "applications", "workspace_tracking", "TestWorkspaceTracking");
 map("lib/status-actions", "setStatus", go, "applications/{id}/status", "live_screen", "TestMobileApplicationJourney");
-map("lib/status-actions", "undoStatus", go);
+map("lib/status-actions", "undoStatus", go, "workspace", "workspace_records", "TestWorkspaceRecords (latest unambiguous transition)");
 map(detail, "addMatchSkill", go, "activity", "live_match", "TestActivitySkill");
 map(detail, "markKnownGap forgetKnownGap", go, "activity", "live_match", "TestActivityMatch");
 map(detail, "addNote updateNote updateInterview addInterviewRound", go, "activity", "live_activity", "TestActivityJourney");
@@ -71,7 +71,7 @@ map(detail, "listVersions", go, "documents/{kind}/versions", "live_documents_vie
 map(detail, "loadVersion", go, "documents/{kind}/versions/{versionId}", "live_documents_view", "TestDocumentHTTPScopeAndReadOnly");
 map(detail, "startRegenerating", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
 map(detail, "startWritingDocument rewriteLetter", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
-map(`${app}jobs/actions`, "loadLibraryPage", go, "positions", "live_positions", "TestPositionsJourney");
+map(`${app}jobs/actions`, "loadLibraryPage", go, "workspace", "workspace_postings", "TestWorkspaceRecords (bounded library, selected and best coverage)");
 map(`${app}jobs/actions`, "savePostingForLater", go, "positions/{id}/save", "live_positions", "TestPositionsJourney");
 map(`${app}jobs/actions`, "unsavePosting", go, "positions/{id}/unsave", "live_positions", "TestUnsavePosition");
 map(`${app}jobs/actions`, "startApplicationFrom", go, "applications", "live_positions", "TestPositionsJourney");
@@ -104,7 +104,7 @@ map(`${app}applications/actions`, "rememberListView", go, "/api/web/v1/applicati
 map(`${app}applications/actions`, "reorderBoard", go, "/api/web/v1/applications/order", undefined, "TestWebApplicationPreferences");
 map(detail, "deleteNote restoreNote tickPrep", go, "activity", "live_activity", "TestActivityNoteUndoAndPrep");
 map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingEmail startWritingMessage", next);
-map(`${app}jump/actions`, "jumpSearch", go);
+map(`${app}jump/actions`, "jumpSearch", go, "workspace", "workspace", "TestWorkspaceRecords (profile-scoped)");
 map(`${app}profile/profiles-actions`, "newProfile", go, "profiles/manage", "profile_management", "TestProfileManagement + TestProfileCopy (empty and plain copies only; imports and translation stay in Next.js)");
 map(`${app}profile/profiles-actions`, "renameProfileAction deleteProfileAction", go, "profiles/manage", "profile_management", "TestProfileManagement + TestConcurrentProfileRemoval");
 map(`${app}profile/profiles-actions`, "setProfileLevels setProfileWorkplace sawProfileWorkplace", go, "profile/target", "profile_target", "TestProfileTarget");
@@ -125,33 +125,35 @@ map(`${app}profile/actions`, "saveCustomSection", go, "profile/custom-sections",
 map(`${app}profile/actions`, "createReference saveReference removeReference restoreReference", go, "profile/references", "profile_entries", "TestProfileReferences");
 map(`${app}profile/actions`, "reorderEntries sortEntriesByDate", go, "profile/entry-order", "entry_order_dialog", "TestProfileEntryOrder");
 map(`${app}profile/actions`, "addAskedSkill notHereAskedSkill hideAskedSkill", go, "profile/asked-skills", "asked_skills", "TestProfileAskedSkills");
-map("lib/fact-actions", "createFact saveFact removeFact restoreFact", go);
-map("lib/application-actions", "setArchived deleteApplication", go);
+map("lib/fact-actions", "createFact saveFact removeFact restoreFact", go, "workspace", "workspace_facts", "TestWorkspaceFactsAndUndo");
+map("lib/application-actions", "setArchived deleteApplication", go, "workspace", "workspace_records", "TestWorkspaceRecords (busy deletes refused)");
 map(`${app}new/actions`, "startReadingPosting startWritingApplication startScoringPosting", next);
 map(`${app}startups/actions`, "startScoringStartup", next);
 map(`${app}actions`, "writeDailyNoteAction", next);
 map(`${app}settings/actions`, "startZippingPdfs", next);
 // Shared persistent preferences and library edits can move independently.
 // Keep writer groups that share external reservations or rendering together.
-map(`${app}actions`, "rememberDashboardPeriod rememberQuietDays hideDailyNote", go);
+map(`${app}actions`, "rememberDashboardPeriod rememberQuietDays hideDailyNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}actions`, "chooseUsagePing", next);
-map(`${app}agent/actions`, "deleteRecurringSearch moveRecurringSearch saveAgentSettings saveRecurringSearch setRecurringSearchEnabled", go);
+map(`${app}agent/actions`, "deleteRecurringSearch moveRecurringSearch saveAgentSettings saveRecurringSearch setRecurringSearchEnabled", go, "workspace", "workspace_agent", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}agent/actions`, "runAgentNow restoreAgentCandidate", next);
 map(`${app}agent/actions`, "dismissAgentCandidate", next, "agent-drafts/{id}", "agent_review", "TestAgentReviewQueue");
 map(detail, "addApplicationSection addLetterParagraph editEntryDetails editResumeHeader followBaseSections goBackTo leaveOutUnit moveUnit putBackTrimmed restoreUnit setApplicationSections setApplicationTheme setFollowThemeLayout setShowPhoto updateFromProfile undoEmailRewrite", next);
 map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage undoMessage setInterviewDate", next);
 map(`${app}applications/[id]/part-actions`, "addEntryFromProfile addPartToProfile addResumeEntry addResumeSection", next);
-map(`${app}jobs/actions`, "acceptArbeitsagenturNote addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go);
+map(`${app}jobs/actions`, "acceptArbeitsagenturNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
+map(`${app}jobs/actions`, "addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go, "workspace", "workspace_postings", "TestWorkspaceRecords (stored results; explicit filtered IDs)");
 map(`${app}jobs/actions`, "loadFullText retryPortalSearch showMorePostings", next);
-map(`${app}new/actions`, "addGapSkill savePostingForLater", go);
+map(`${app}new/actions`, "addGapSkill", go, "workspace", "workspace_preferences", "TestWorkspaceRecords");
+map(`${app}new/actions`, "savePostingForLater", go, "workspace", "workspace_postings", "TestWorkspaceRecords (pasted text; AI reading stays in Next.js)");
 map(`${app}new/actions`, "fetchPostingText handOffToClaude", next);
 map(`${app}profile/actions`, "applyProfileImport discardProfileImport", next);
 map(`${app}resume/actions`, "deleteTheme duplicateTheme importTheme saveResumeSections saveTheme setBaseResumeLanguage setBaseTheme setFitBaseResume setTailoringCaps", next);
-map(`${app}settings/actions`, "saveExcludedEmployers", go);
+map(`${app}settings/actions`, "saveExcludedEmployers", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}settings/actions`, "addConnectorRedirect addDocumentLanguage browsePortals checkUpdates deleteEverything disconnectApps installFromCatalog installPortalConfig keepWithdrawnPortal listAiModels listScoringAiModels makePersonalToken previewPortal removeConnectorRedirect removePortal restoreGuidanceText revokeToken saveAiProvider saveAiThinking saveAiTimeout saveApiKey saveGuidanceText saveOpenRouterScoringModel savePortalField savePortalKey saveScorer saveScoringAiProvider saveScoringApiKey saveScoringKey setConnector setPortalOn testAiConnection testPortal testScoringAiConnection testScoringModel updatePortal updateSettings", next);
 map(`${app}settings/notifications-actions`, "copyWebhookSecret deleteNotificationChannel regenerateNotificationSecret resumeNotificationChannel saveNotificationChannel setNotificationEvent setNotificationOnlyNew testNotificationChannel", next);
 map(`${app}startups/actions`, "lookUpStartupAddresses refreshStartupsNow", next);
-map(`${app}startups/actions`, "removeStartupForGood saveStartupNotes setStartupStatus", go);
+map(`${app}startups/actions`, "removeStartupForGood saveStartupNotes setStartupStatus", go, "workspace", "workspace_records", "TestWorkspacePreferencesAgentAndStartups");
 map("lib/announcements/actions", "dismissAnnouncement", next);
 map("lib/update-actions", "dismissUpdate", next);
 map("lib/auth/actions", "signOut", next);
@@ -215,6 +217,7 @@ for (const item of ordered) {
   const [owner, endpoint, screen, test] = mappings.get(key) ?? [pending];
   mappings.delete(key);
   const web = endpoint?.startsWith("/api/web/v1/");
+  if (owner === go && (!endpoint || (!web && !screen) || !test)) throw Error(`Incomplete migration mapping: ${key}`);
   if (endpoint && (web ? !registered.has(`POST ${endpoint}`) : !openapi.includes(`/${endpoint}:`))) throw Error(`Check path ${endpoint}`);
   if (screen) read(`mobile/lib/features/${screen}.dart`);
   const client = callers ? [...callers].sort().map(p => `\`${p.slice(4)}\``).join("<br>") : clients[path.split("/")[3]];
@@ -234,7 +237,7 @@ Current entry owner: Next.js for every module. The mobile catch-all forwards to 
 
 Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
-Preference parity: \`rememberListView\` and \`reorderBoard\` use the web-only opt-in endpoints \`/api/web/v1/applications/view\` and \`/api/web/v1/applications/order\`, covered by \`TestWebApplicationPreferences\`; neither has a Flutter equivalent yet. Preserve shared-settings behavior, hidden board positions and \`updatedAt\`. Mobile supports gated editing, creation, removal and Undo for roles, projects, education, certifications, publications, custom sections and items, and references. Reference edits preserve sharing preferences. Changing an existing custom section's format stays in Next.js. Certifications, publications and custom items include resume visibility and manual ordering. Roles, projects and education support manual and date ordering for up to 1,000 entries per section. Employer-requested skills support paid-role evidence and separate profile and role dismissals with Undo. Other mobile operations include volunteering, role and project skill links, note deletion, Undo and checklist ticks. Status undo remains a gap. The three version actions without static callers have database tests; confirm usage before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
+All ${counts.Migrate} targets have direct mappings. Two application preferences remain web-only delegations covered by \`TestWebApplicationPreferences\`. The eight [workspace areas](WORKSPACE.md) include Undo for the latest unambiguous status transition. See the [31-operation review](MIGRATION_PARITY.md) for behavioral differences. Existing custom section format changes, profile import and translation stay in Next.js. Confirm usage of the three version actions without static callers before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
 **Migrate** proposes moving eligible domain logic to Go. **Retain** keeps the Next boundary, including AI and rendering. **Decide** needs review. These are planning defaults, never cutover approval. A dash means no direct equivalent mapped. Mobile Go paths are suffixes of \`/api/mobile/v1\`; web-only opt-in handlers are shown with their full \`/api/web/v1\` route and do not imply Flutter support or cutover. Flutter names refer to \`mobile/lib/features\`, and test leads are related coverage only. Gap means cross-runtime parity evidence is still needed.
 

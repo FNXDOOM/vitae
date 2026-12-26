@@ -33,6 +33,63 @@ void main() {
       expect(decoded.getPixel(30, 480).r, lessThan(10));
     },
   );
+  testWidgets('photo Undo submits the original visibility and removal key', (
+    tester,
+  ) async {
+    const source = 'data:image/png;base64,iVBORwAAA';
+    final writes = <http.Request>[];
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'profileId': 'p1',
+              'revision': (writes.isEmpty ? 'a' : 'b') * 64,
+              'src': writes.isEmpty ? source : '',
+              'onResumes': writes.isNotEmpty,
+            }),
+            200,
+          );
+        }
+        writes.add(r);
+        return http.Response('', 204);
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfilePhotoScreen(
+          api: api,
+          device: Device(Uri.parse(server), 'token'),
+          profile: 'p1',
+          writable: true,
+          canRestore: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Remove photo',
+      'Save',
+      'Confirm',
+      'Undo photo removal',
+      'Confirm',
+    ]) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(writes.length, 2);
+    expect(jsonDecode(writes.last.body), {
+      'action': 'RESTORE',
+      'revision': 'b' * 64,
+      'src': source,
+      'onResumes': false,
+      'confirmShared': true,
+      'removalKey': writes.first.headers['idempotency-key'],
+    });
+  });
   for (final mode in ['reader', 'visibility', 'remove']) {
     testWidgets('shared photo $mode', (tester) async {
       final writes = <Json>[];

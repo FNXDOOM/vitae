@@ -286,6 +286,20 @@ func (s *Server) handleListProfiles(writer http.ResponseWriter, request *http.Re
 
 func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
+	for area, enabled := range s.workspaceAreas() {
+		if !enabled {
+			continue
+		}
+		prefix := "workspace." + area + "."
+		allowed[prefix+"read"] = true
+		if area != "jump" {
+			allowed[prefix+"change"] = !identity.ReadOnly
+		}
+		switch area {
+		case "applications", "agent", "postings", "startups":
+			allowed[prefix+"delete"] = !identity.ReadOnly && s.config.WorkspaceDeletion
+		}
+	}
 	if s.config.ProfileManagement {
 		allowed["profiles.manage.read"] = true
 		allowed["profiles.manage.change"] = !identity.ReadOnly
@@ -343,6 +357,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.ProfilePhoto {
 		allowed["profile.photo.read"] = true
 		allowed["profile.photo.change"] = !identity.ReadOnly
+		allowed["profile.photo.restore"] = !identity.ReadOnly
 	}
 	if s.config.ApplicationDetails && !identity.ReadOnly {
 		allowed["applications.edit"] = true
@@ -410,6 +425,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 			allowed["inbox.read"] = true
 			if s.config.InboxManage && !identity.ReadOnly {
 				allowed["inbox.manage"] = true
+				if s.config.InboxMove {
+					allowed["inbox.move"] = true
+				}
 			}
 			if s.config.GmailDrafts && !identity.ReadOnly {
 				allowed["gmail.drafts"] = true

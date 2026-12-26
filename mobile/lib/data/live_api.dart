@@ -18,6 +18,7 @@ part 'entry_order.dart';
 part 'asked_skills.dart';
 part 'profile_target.dart';
 part 'profile_management.dart';
+part 'workspace.dart';
 part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -107,6 +108,7 @@ typedef ActivityEntry = ({
 });
 typedef ActivityPrep = ({String text, String why, bool done, String? doneAt});
 typedef ActivityData = ({
+  String? historyAfter,
   String revision,
   List<ActivityEntry> entries,
   ActivityEntry? nextRound,
@@ -1086,8 +1088,9 @@ class LiveApi {
     Json message,
     String action,
     ApplicationItem? app,
-    String key,
-  ) async {
+    String key, {
+    ApplicationItem? source,
+  }) async {
     await _request(
       'POST',
       'inbox/messages',
@@ -1101,6 +1104,8 @@ class LiveApi {
         'action': action,
         'applicationId': ?app?.id,
         'applicationRevision': ?app?.revision,
+        'sourceId': ?source?.id,
+        'sourceRevision': ?source?.revision,
       },
     );
   }
@@ -1203,12 +1208,17 @@ class LiveApi {
     String profile,
     String app, {
     String? roleAfter,
+    String? historyAfter,
   }) async {
     final data = await _request(
       'GET',
       'applications/${Uri.encodeComponent(app)}/activity',
       device: device,
-      query: {'profileId': profile, 'roleAfter': ?roleAfter},
+      query: {
+        'profileId': profile,
+        'roleAfter': ?roleAfter,
+        'historyAfter': ?historyAfter,
+      },
     );
     if (data['profileId'] != profile || data['applicationId'] != app) {
       throw const LiveError(
@@ -1220,12 +1230,33 @@ class LiveApi {
       return '${formatLongDate(date)} · ${formatClock(date)}';
     }
 
+    final continuation = data['historyAfter'] as String?;
+    if (continuation != null &&
+        (!RegExp(r'^[1-9][0-9]{0,9}\.[a-f0-9]{64}$').hasMatch(continuation) ||
+            continuation == historyAfter)) {
+      throw const FormatException('Invalid history continuation.');
+    }
     final entries = <ActivityEntry>[];
     ActivityEntry? nextRound;
     for (final group in ['notes', 'rounds', 'events']) {
       final rows = data[group] as List;
       if (rows.length > 50) {
         throw const FormatException('Too many activity entries.');
+      }
+      if (group == 'rounds' && rows.isEmpty && data['nextRound'] != null) {
+        if (data['nextRound'] != 1) {
+          throw const FormatException('Invalid first interview round.');
+        }
+        nextRound = (
+          kind: 'NEXT_ROUND',
+          title: 'Round 1',
+          text: '',
+          id: null,
+          revision: null,
+          details: (place: '', people: '', minutes: null),
+          created: null,
+          prep: const [],
+        );
       }
       for (final row in rows.cast<Json>()) {
         if (group == 'events') {
@@ -1320,6 +1351,7 @@ class LiveApi {
     return (
       revision: data['revision'] as String,
       entries: entries,
+      historyAfter: continuation,
       nextRound: nextRound,
       skillRoles: {
         for (final role in (data['skillRoles'] as List? ?? const []))
@@ -1684,13 +1716,15 @@ class LiveApi {
     String action, {
     String? src,
     bool? onResumes,
+    String? key,
+    String? removalKey,
   }) async {
     await _request(
       'POST',
       'profile/photo',
       device: device,
       query: {'profileId': profile},
-      headers: {'Idempotency-Key': draftKey()},
+      headers: {'Idempotency-Key': key ?? draftKey()},
       expectedStatuses: {204},
       body: {
         'revision': revision,
@@ -1698,6 +1732,7 @@ class LiveApi {
         'action': action,
         'src': ?src,
         'onResumes': ?onResumes,
+        'removalKey': ?removalKey,
       },
     );
   }
@@ -2029,8 +2064,9 @@ class LiveApi {
     Device device,
     String profile,
     ApplicationItem item,
-    DossierStage stage,
-  ) async => _application(
+    DossierStage stage, {
+    String? sentVia,
+  }) async => _application(
     await _request(
       'PATCH',
       'applications/${Uri.encodeComponent(item.id)}/status',
@@ -2039,6 +2075,7 @@ class LiveApi {
         'profileId': profile,
         'expectedUpdatedAt': item.revision,
         'status': stage.name.toUpperCase(),
+        'sentVia': ?sentVia,
       },
     ),
     profile,

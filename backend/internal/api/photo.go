@@ -28,7 +28,8 @@ func (s *Server) photo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys := r.Header.Values("Idempotency-Key")
-	if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !draftRevision.MatchString(edit.Revision) {
+	if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !draftRevision.MatchString(edit.Revision) ||
+		edit.Action == "RESTORE" && !validIdempotencyKey(edit.RemovalKey) {
 		s.writeValidationError(w, r, map[string]string{"revision": "Refresh the photo and use a new request key."})
 		return
 	}

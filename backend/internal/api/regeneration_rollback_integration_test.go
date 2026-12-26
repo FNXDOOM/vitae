@@ -48,8 +48,11 @@ func checkRollbackReservations(h *regenerationMixedHarness) {
 		WHERE r.operation LIKE 'profileManagement:%' AND p.name='Rollback copy' AND r."tokenId"=?`, h.ready.TokenID) != 1 {
 		h.t.Fatal("rollback lost the device-bound profile copy receipt")
 	}
-	// Two regeneration requests, two reservations and one profile copy.
-	if h.mustCount(`SELECT COUNT(*) FROM "Job"`) != 3 || h.mustCount(`SELECT COUNT(*) FROM "MobileRequest"`) != 5 ||
+	if h.mustCount(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'workspace.preferences:%' AND "tokenId"=? AND "resourceId"=?`, h.ready.TokenID, h.ready.ProfileID) != 1 {
+		h.t.Fatal("rollback lost the workspace preference receipt")
+	}
+	// Two regeneration requests, two reservations, a profile copy and a preference.
+	if h.mustCount(`SELECT COUNT(*) FROM "Job"`) != 3 || h.mustCount(`SELECT COUNT(*) FROM "MobileRequest"`) != 6 ||
 		h.mustCount(`SELECT COUNT(*) FROM "MobileRegenerationAttempt"`) != 3 {
 		h.t.Fatal("rollback changed job, binding or attempt counts")
 	}

@@ -99,11 +99,23 @@ func (s *Store) ManageMessage(ctx context.Context, token, profile, key string, c
 				stamp = timestampArg(s.dialect, now)
 			}
 			_, err = tx.ExecContext(ctx, s.rebind(`UPDATE "EmailMessage" SET "handledAt"=? WHERE id=?`), stamp, c.ID)
-		case "LINK", "UNLINK":
+		case "LINK", "UNLINK", "MOVE":
 			if a.ID == "" || c.Action == "LINK" && m.ApplicationID != "" || c.Action == "UNLINK" && m.ApplicationID != a.ID {
 				return ErrConflict
 			}
-			// Refuse mixed threads instead of moving another application's mail.
+			if c.Action == "MOVE" {
+				if c.SourceID == "" || m.ApplicationID != c.SourceID || a.ID == c.SourceID || c.SourceRevision == nil {
+					return ErrConflict
+				}
+				source, e := s.queryApplication(ctx, tx, c.SourceID, profile, true)
+				if e != nil {
+					return e
+				}
+				if !source.UpdatedAt.Equal(*c.SourceRevision) {
+					return ErrConflict
+				}
+			}
+			// Refuse mixed threads and unresolved sends before changing ownership.
 			var total, eligible int
 			err = tx.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*),COUNT(CASE WHEN COALESCE("applicationId",'')=? THEN 1 END) FROM "EmailMessage" WHERE "threadId"=? AND "dismissedAt" IS NULL`), m.ApplicationID, thread).Scan(&total, &eligible)
 			if err != nil {
@@ -112,8 +124,40 @@ func (s *Store) ManageMessage(ctx context.Context, token, profile, key string, c
 			if total != eligible || total == 0 {
 				return ErrConflict
 			}
+			if c.Action != "LINK" {
+				rows, e := tx.QueryContext(ctx, s.rebind(`SELECT "gmailId" FROM "EmailMessage" WHERE "threadId"=? AND "dismissedAt" IS NULL`), thread)
+				if e != nil {
+					return e
+				}
+				hashes := []string{}
+				for rows.Next() {
+					var gmail string
+					if err := rows.Scan(&gmail); err != nil {
+						rows.Close()
+						return err
+					}
+					if len(hashes) >= 500 {
+						rows.Close()
+						return ErrConflict
+					}
+					hashes = append(hashes, auth.HashToken(gmail))
+				}
+				rows.Close()
+				if err := rows.Err(); err != nil {
+					return err
+				}
+				for _, hash := range hashes {
+					var pending int
+					if err := tx.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*) FROM "GmailReplyDelivery" WHERE "incomingHash"=? AND "sentId" IS NULL`), hash).Scan(&pending); err != nil {
+						return err
+					}
+					if pending != 0 {
+						return ErrConflict
+					}
+				}
+			}
 			var target any
-			if c.Action == "LINK" {
+			if c.Action == "LINK" || c.Action == "MOVE" {
 				target = a.ID
 			}
 			result, e := tx.ExecContext(ctx, s.rebind(`UPDATE "EmailMessage" SET "applicationId"=? WHERE "threadId"=? AND "dismissedAt" IS NULL AND COALESCE("applicationId",'')=?`), target, thread, m.ApplicationID)

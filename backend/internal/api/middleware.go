@@ -222,7 +222,7 @@ func (s *Server) disabledApplicationService(path string) bool {
 
 func (s *Server) requireTransport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if s.disabledApplicationService(request.URL.Path) ||
+		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request.URL.Path) ||
 			(isRegenerationRequest(request) && !s.regenerationReady()) ||
 			(!s.documentWritesReady() && isDocumentChangeRequest(request)) {
 			writer.WriteHeader(http.StatusNotFound)

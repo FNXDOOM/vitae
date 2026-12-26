@@ -13,4 +13,5 @@ type PhotoEdit struct {
 	ConfirmShared bool    `json:"confirmShared"`
 	Src           *string `json:"src,omitempty"`
 	OnResumes     *bool   `json:"onResumes,omitempty"`
+	RemovalKey    string  `json:"removalKey,omitempty"`
 }

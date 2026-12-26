@@ -13,6 +13,8 @@ const deviceRoutes = [
   { method: "GET", pattern: /^(?:session|profiles)$/ },
   { method: "GET", pattern: /^profiles\/manage$/ },
   { method: "POST", pattern: /^profiles\/manage$/ },
+  { method: "GET", pattern: /^workspace$/ },
+  { method: "POST", pattern: /^workspace$/ },
   { method: "DELETE", pattern: /^session$/ },
   { method: "GET", pattern: new RegExp(`^applications(?:/${resourceId}(?:${documentRoutes})?)?$`) },
   { method: "POST", pattern: /^applications$/ },

@@ -59,6 +59,9 @@ type applicationListResponse struct {
 }
 
 type createApplicationRequest struct {
+	PostingID        string  `json:"postingId"`
+	StartupID        string  `json:"startupId"`
+	LinkRevision     string  `json:"linkRevision"`
 	PositionID       string  `json:"positionId"`
 	PositionRevision string  `json:"positionRevision"`
 	Posting          string  `json:"posting"`
@@ -173,6 +176,16 @@ func (s *Server) handleCreateApplication(writer http.ResponseWriter, request *ht
 		return
 	}
 	command, fields := parseCreateApplication(input, s.now().UTC())
+	if input.PostingID != "" || input.StartupID != "" || input.LinkRevision != "" {
+		if !s.config.WorkspaceApplications || input.PostingID != "" && !s.config.WorkspacePostings || input.StartupID != "" && !s.config.WorkspaceStartups {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if (input.PostingID == "") == (input.StartupID == "") || input.PositionID != "" || input.PositionRevision != "" || !customID(command.ProfileID) || !customID(input.PostingID+input.StartupID) || !draftRevision.MatchString(input.LinkRevision) {
+			fields["linkRevision"] = "Choose one current posting or startup."
+		}
+		command.PostingID, command.StartupID, command.LinkRevision = input.PostingID, input.StartupID, input.LinkRevision
+	}
 	if input.PositionID != "" || input.PositionRevision != "" {
 		if !s.config.Positions {
 			writer.WriteHeader(http.StatusNotFound)

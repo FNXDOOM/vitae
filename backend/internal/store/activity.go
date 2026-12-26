@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
@@ -13,8 +15,17 @@ import (
 )
 
 // Read each section from the same snapshot as the profile and visibility check.
-func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time, includePrep bool) (domain.Activity, error) {
+func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time, includePrep bool, history string) (domain.Activity, error) {
 	var data domain.Activity
+	offset := 0
+	if history != "" {
+		raw, hash, ok := strings.Cut(history, ".")
+		n, err := strconv.Atoi(raw)
+		if !ok || err != nil || n < 50 || n > 2147483600 || n%50 != 0 || len(hash) != 64 {
+			return data, ErrValidation
+		}
+		offset = n
+	}
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		a, err := s.queryApplication(ctx, tx, app, profile, false)
 		if err != nil {
@@ -31,24 +42,46 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 				return err
 			}
 		}
-		read := func(query string, scan func(*sql.Rows) error) error {
-			rows, err := tx.QueryContext(ctx, s.rebind(query), app)
+		// Include the previous boundary row in each section. An insert or
+		// deletion that shifts a page forces a fresh read instead of skipping rows.
+		var previous, next [3]string
+		more := false
+		read := func(section int, query string, scan func(*sql.Rows, *string) error) error {
+			start, limit := offset, 51
+			if offset > 0 {
+				start--
+				limit++
+			}
+			rows, err := tx.QueryContext(ctx, s.rebind(query+` LIMIT ? OFFSET ?`), app, limit, start)
 			if err != nil {
 				return err
 			}
 			defer rows.Close()
+			i := start
 			for rows.Next() {
-				if err := scan(rows); err != nil {
+				if i == offset+50 {
+					more = true
+					break
+				}
+				var id string
+				if err := scan(rows, &id); err != nil {
 					return err
 				}
+				if i < offset {
+					previous[section] = id
+				}
+				if i == offset+49 {
+					next[section] = id
+				}
+				i++
 			}
 			return rows.Err()
 		}
 		// This timeline shows occurrence dates. Undo uses the separate write order.
-		err = read(`SELECT "from","to","at" FROM "StatusEvent" WHERE "applicationId"=? ORDER BY "at" DESC,id DESC LIMIT 50`, func(rows *sql.Rows) error {
+		err = read(0, `SELECT id,"from","to","at" FROM "StatusEvent" WHERE "applicationId"=? ORDER BY "at" DESC,id DESC`, func(rows *sql.Rows, id *string) error {
 			var event domain.StageEvent
 			var at timestamp
-			if err := rows.Scan(&event.From, &event.To, &at); err != nil {
+			if err := rows.Scan(id, &event.From, &event.To, &at); err != nil {
 				return err
 			}
 			event.At = at.Time
@@ -58,13 +91,14 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 		if err != nil {
 			return err
 		}
-		err = read(`SELECT id,body,"createdAt","updatedAt" FROM "Note" WHERE "applicationId"=? ORDER BY "createdAt" DESC,id DESC LIMIT 50`, func(rows *sql.Rows) error {
+		err = read(1, `SELECT id,body,"createdAt","updatedAt" FROM "Note" WHERE "applicationId"=? ORDER BY "createdAt" DESC,id DESC`, func(rows *sql.Rows, id *string) error {
 			var n domain.PrivateNote
 			var created, revision timestamp
 			if err := rows.Scan(&n.ID, &n.Text, &created, &revision); err != nil {
 				return err
 			}
 			n.Created, n.Revision = created.Time, revision.Time
+			*id = n.ID
 			data.Notes = append(data.Notes, n)
 			return nil
 		})
@@ -75,7 +109,7 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 		if includePrep {
 			prepColumn = `prep`
 		}
-		err = read(`SELECT id,round,"at",minutes,place,people,notes,"updatedAt",`+prepColumn+` FROM "Interview" WHERE "applicationId"=? ORDER BY round DESC LIMIT 50`, func(rows *sql.Rows) error {
+		err = read(2, `SELECT id,round,"at",minutes,place,people,notes,"updatedAt",`+prepColumn+` FROM "Interview" WHERE "applicationId"=? ORDER BY round DESC,id DESC`, func(rows *sql.Rows, id *string) error {
 			var r domain.InterviewRound
 			var prep []byte
 			var at nullTimestamp
@@ -84,14 +118,41 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 				return err
 			}
 			r.At, r.Revision = at.Pointer(), revision.Time
+			*id = r.ID
 			r.Prep, _ = parsePrep(prep)
 			data.Rounds = append(data.Rounds, r)
 			return nil
 		})
-		if err != nil || len(data.Rounds) == 0 {
+		if err != nil {
 			return err
 		}
-		data.NextRound, err = s.nextRoundNumber(ctx, tx, a, data.Rounds[0], now)
+		cursor := func(n int, ids [3]string) string {
+			raw, _ := json.Marshal([]any{app, profile, a.UpdatedAt, n, ids})
+			return strconv.Itoa(n) + "." + auth.HashToken(string(raw))
+		}
+		if more {
+			data.HistoryAfter = cursor(offset+50, next)
+		}
+		if offset > 0 {
+			if history != cursor(offset, previous) {
+				return ErrConflict
+			}
+			if previous[0] != "" {
+				data.Events = data.Events[1:]
+			}
+			if previous[1] != "" {
+				data.Notes = data.Notes[1:]
+			}
+			if previous[2] != "" {
+				data.Rounds = data.Rounds[1:]
+			}
+			return nil
+		}
+		var last *domain.InterviewRound
+		if len(data.Rounds) > 0 {
+			last = &data.Rounds[0]
+		}
+		data.NextRound, err = s.nextRoundNumber(ctx, tx, a, last, now)
 		return err
 	})
 	return data, err
@@ -99,39 +160,48 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 
 // Mirror upcomingRound in interview-rounds.ts. Also fail closed while a
 // Calendar reservation or future dashboard date could occupy the new round.
-func (s *Store) nextRoundNumber(ctx context.Context, tx *sql.Tx, a domain.Application, last domain.InterviewRound, now time.Time) (int, error) {
-	if last.Round < 1 || last.Round >= 2147483647 || last.At == nil || last.At.After(now) || (a.NextInterviewAt != nil && a.NextInterviewAt.After(now)) {
+func (s *Store) nextRoundNumber(ctx context.Context, tx *sql.Tx, a domain.Application, last *domain.InterviewRound, now time.Time) (int, error) {
+	if a.NextInterviewAt != nil && a.NextInterviewAt.After(now) {
+		return 0, nil
+	}
+	if last != nil && (last.Round < 1 || last.Round >= 2147483647 || last.At == nil || last.At.After(now)) {
 		return 0, nil
 	}
 	var pending bool
 	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT COALESCE("interviewEventId",'') LIKE 'pending:%' FROM "Application" WHERE id=?`), a.ID).Scan(&pending); err != nil || pending {
 		return 0, err
 	}
+	if last == nil {
+		return 1, nil
+	}
 	return last.Round + 1, nil
 }
 
 func (s *Store) addNextRound(ctx context.Context, tx *sql.Tx, a domain.Application, c domain.ActivityChange, now time.Time) error {
-	if c.Details == nil || c.ItemRevision == nil {
+	if c.Details == nil || (c.ID == "") != (c.ItemRevision == nil) {
 		return ErrValidation
 	}
 	query := `SELECT id,round,"at","updatedAt" FROM "Interview" WHERE "applicationId"=? ORDER BY round DESC LIMIT 1`
 	if s.dialect == DialectPostgres {
 		query += ` FOR UPDATE`
 	}
-	var last domain.InterviewRound
+	last := &domain.InterviewRound{}
 	var at nullTimestamp
 	var revision timestamp
 	err := tx.QueryRowContext(ctx, s.rebind(query), a.ID).Scan(&last.ID, &last.Round, &at, &revision)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrConflict
-	}
-	if err != nil {
+		if c.ID != "" {
+			return ErrConflict
+		}
+		last = nil
+	} else if err != nil {
 		return err
+	} else {
+		if c.ItemRevision == nil || last.ID != c.ID || !revision.Time.Equal(*c.ItemRevision) {
+			return ErrConflict
+		}
+		last.At = at.Pointer()
 	}
-	if last.ID != c.ID || !revision.Time.Equal(*c.ItemRevision) {
-		return ErrConflict
-	}
-	last.At = at.Pointer()
 	number, err := s.nextRoundNumber(ctx, tx, a, last, now)
 	if err != nil {
 		return err
@@ -181,6 +251,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 		// insert would otherwise escape the whole-list revision check.
 		var lock string
 		switch namespace {
+		case "inbox":
+			if edit, ok := c.(domain.MailChange); ok && (edit.Action == "MOVE" || edit.Action == "LINK" || edit.Action == "UNLINK") {
+				lock = `LOCK TABLE "EmailMessage","GmailReplyDelivery" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+			}
 		case "entryOrder":
 			edit, ok := c.(domain.EntryOrderEdit)
 			if !ok {

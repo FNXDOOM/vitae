@@ -49,13 +49,15 @@ func (s *Server) handleInboxMessages(w http.ResponseWriter, r *http.Request) {
 	keys := r.Header.Values("Idempotency-Key")
 	target := mobileResourceID.MatchString(c.ApplicationID) && c.ApplicationRevision != nil && !c.ApplicationRevision.IsZero()
 	switch c.Action {
+	case "MOVE":
+		target = target && s.config.InboxMove && mobileResourceID.MatchString(c.SourceID) && c.SourceID != c.ApplicationID && c.SourceRevision != nil && !c.SourceRevision.IsZero()
 	case "LINK", "UNLINK", "HANDLE", "REOPEN":
 	case "DISMISS":
 		target = c.ApplicationID == "" && c.ApplicationRevision == nil
 	default:
 		target = false
 	}
-	if !target || len(keys) != 1 || !validIdempotencyKey(keys[0]) || !mobileResourceID.MatchString(c.ID) || len(c.Revision) != 64 {
+	if c.Action != "MOVE" && (c.SourceID != "" || c.SourceRevision != nil) || !target || len(keys) != 1 || !validIdempotencyKey(keys[0]) || !mobileResourceID.MatchString(c.ID) || len(c.Revision) != 64 {
 		s.writeValidationError(w, r, map[string]string{"action": "Review the message and try again."})
 		return
 	}

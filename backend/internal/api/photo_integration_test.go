@@ -106,4 +106,17 @@ func TestProfilePhoto(t *testing.T) {
 	if read("profile-2").Src != "" {
 		t.Fatal("photo survived removal")
 	}
+	body = map[string]any{"revision": read("profile-1").Revision, "action": "RESTORE", "src": legacy.Src, "onResumes": false, "confirmShared": true, "removalKey": "photo-command-test-remove"}
+	post("changed-visibility", 409, false)
+	body["onResumes"] = true
+	body["src"] = src
+	post("wrong-source", 409, false)
+	body["src"] = legacy.Src
+	post("undo", 204, false)
+	post("undo", 204, true)
+	if got := read("profile-2"); got.Src != legacy.Src || !got.OnResumes {
+		t.Fatal("legacy source or visibility not restored")
+	}
+	db.Exec(`DELETE FROM "ProfileField" WHERE "key"='photo'`)
+	post("consumed", 409, false)
 }

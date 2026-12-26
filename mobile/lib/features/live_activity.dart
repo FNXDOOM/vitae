@@ -45,6 +45,7 @@ class LiveActivity extends StatefulWidget {
 
 class _LiveActivityState extends State<LiveActivity> {
   ActivityData? data;
+  final pages = <String?>[null];
   bool busy = true, editing = false, conflict = false;
   String? error, key;
   ActivityEntry? selected;
@@ -92,6 +93,7 @@ class _LiveActivityState extends State<LiveActivity> {
         widget.device,
         widget.profile,
         widget.app,
+        historyAfter: pages.last,
       );
       if (mounted) {
         setState(() {
@@ -129,11 +131,14 @@ class _LiveActivityState extends State<LiveActivity> {
           }
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           busy = false;
-          error = 'Could not load activity. Close and reopen this view.';
+          conflict = pages.length > 1;
+          error = conflict
+              ? 'History changed or could not load. Reload from the newest page.'
+              : 'Could not load activity. Close and reopen this view.';
         });
       }
     }
@@ -141,6 +146,7 @@ class _LiveActivityState extends State<LiveActivity> {
 
   Future<void> reload() async {
     setState(() {
+      if (conflict && pendingAction == null) pages.removeRange(1, pages.length);
       if (conflict) pendingAction = null;
       conflict = false;
       error = null;
@@ -608,7 +614,31 @@ class _LiveActivityState extends State<LiveActivity> {
                       : () => setState(() => viewingMatch = true),
                   label: Text(coverageLabel(activity.match)),
                 ),
-              const Text('Up to 50 recent entries per section.'),
+              if (pages.length > 1 || activity.historyAfter != null)
+                Wrap(
+                  children: [
+                    if (pages.length > 1)
+                      TextButton(
+                        onPressed: actionBlocked
+                            ? null
+                            : () {
+                                pages.removeLast();
+                                reload();
+                              },
+                        child: const Text('Newer activity'),
+                      ),
+                    if (activity.historyAfter != null)
+                      TextButton(
+                        onPressed: actionBlocked
+                            ? null
+                            : () {
+                                pages.add(activity.historyAfter);
+                                reload();
+                              },
+                        child: const Text('Older activity'),
+                      ),
+                  ],
+                ),
               if (widget.canChange)
                 TextButton.icon(
                   onPressed: actionBlocked ? null : () => edit(null),
@@ -621,7 +651,11 @@ class _LiveActivityState extends State<LiveActivity> {
                       ? null
                       : () => edit(activity.nextRound),
                   icon: const Icon(Icons.add),
-                  label: const Text('Add the next round'),
+                  label: Text(
+                    activity.nextRound!.id == null
+                        ? 'Add the first round'
+                        : 'Add the next round',
+                  ),
                 ),
               if (activity.entries.isEmpty) const Text('No activity yet.'),
               for (final entry in activity.entries) ...[
