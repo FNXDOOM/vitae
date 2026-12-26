@@ -286,6 +286,10 @@ func (s *Server) handleListProfiles(writer http.ResponseWriter, request *http.Re
 
 func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
+	if s.config.ProfileTarget {
+		allowed["profile.target.read"] = true
+		allowed["profile.target.change"] = !identity.ReadOnly
+	}
 	if s.config.ProfileAskedSkills {
 		allowed["profile.askedSkills.read"] = true
 		allowed["profile.askedSkills.change"] = !identity.ReadOnly

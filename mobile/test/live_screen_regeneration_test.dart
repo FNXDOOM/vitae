@@ -99,6 +99,7 @@ void main() {
                 if (mode != 'legacy') ...{
                   'profile.languages.read': true,
                   'profile.askedSkills.read': true,
+                  'profile.target.read': true,
                   'profile.languages.change': mode != 'reader',
                   'profile.projects.read': true,
                   'profile.education.read': true,
@@ -163,6 +164,7 @@ void main() {
         expect(find.text('Skills'), findsOneWidget);
         expect(find.text('References'), findsNothing);
         expect(find.text('What employers ask for'), findsNothing);
+        expect(find.text('Job preferences'), findsNothing);
         expect(find.byTooltip('Profile sections'), findsNothing);
         expect(reads, 0);
         return;
@@ -170,6 +172,7 @@ void main() {
       await tap(find.byTooltip('Profile sections'));
       for (final label in [
         'Profile basics',
+        'Job preferences',
         'Resume photo',
         'Skills',
         'What employers ask for',
@@ -183,6 +186,8 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+      await tester.ensureVisible(find.text('Languages'));
+      await tester.pumpAndSettle();
       await tap(find.text('Languages'));
       expect(find.text('Intermediate (B1)'), findsOneWidget);
       if (mode == 'reader') {

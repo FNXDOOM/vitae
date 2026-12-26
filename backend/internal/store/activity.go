@@ -227,7 +227,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		if err := s.requireProfileAccess(ctx, tx, token, profile, now, namespace == "entryOrder" || namespace == "askedSkills"); err != nil {
+		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget"
+		if err := s.requireProfileAccess(ctx, tx, token, profile, now, profileWriter); err != nil {
 			return err
 		}
 		var a domain.Application
@@ -239,7 +240,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			namespace == "certifications" || namespace == "certificationsRestore" ||
 			namespace == "publications" || namespace == "publicationsRestore" ||
 			namespace == "customSections" || namespace == "customSectionsRestore" ||
-			namespace == "references" || namespace == "referencesRestore" || namespace == "entryOrder" || namespace == "askedSkills"
+			namespace == "references" || namespace == "referencesRestore" || profileWriter
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
 			if err != nil {

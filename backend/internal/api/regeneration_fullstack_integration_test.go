@@ -160,7 +160,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_CERTIFICATIONS", "DOSSIER_GO_PROFILE_PUBLICATIONS",
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_PROFILE_REFERENCES",
-			"DOSSIER_GO_PROFILE_ENTRY_ORDER", "DOSSIER_GO_PROFILE_ASKED_SKILLS",
+			"DOSSIER_GO_PROFILE_ENTRY_ORDER", "DOSSIER_GO_PROFILE_ASKED_SKILLS", "DOSSIER_GO_PROFILE_TARGET",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
 				return "true"
@@ -395,6 +395,35 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		testCustomSectionsHTTPS(t, client, publicProxy.URL, requests, scope)
 		testReferencesHTTPS(t, client, publicProxy.URL, requests, scope)
 		testEntryOrderHTTPS(t, client, publicProxy.URL, requests, scope)
+		targetPath := "/api/mobile/v1/profile/target" + scope
+		readTarget := func() domain.ProfileTarget {
+			t.Helper()
+			r := fullstackRequest(t, client, publicProxy.URL, requests, "GET", targetPath, nil, "")
+			fullstackCheckHeaders(t, r)
+			var state domain.ProfileTarget
+			if r.status != 200 || json.Unmarshal(r.body, &state) != nil || state.ProfileID != fixture.ProfileID {
+				t.Fatalf("profile target: %d", r.status)
+			}
+			return state
+		}
+		target := readTarget()
+		replayFullstackWrite(t, client, publicProxy.URL, requests, targetPath, map[string]string{
+			"revision": target.Revision, "action": "SEEN",
+		}, "https-target-seen")
+		target = readTarget()
+		if !target.Seen {
+			t.Fatal("unacknowledged workplace reminder")
+		}
+		target.Workplace.RadiusKM = 25
+		replayFullstackWrite(t, client, publicProxy.URL, requests, targetPath, map[string]any{
+			"revision": target.Revision, "action": "WORKPLACE", "workplace": target.Workplace,
+		}, "https-target-workplace")
+		replayFullstackWrite(t, client, publicProxy.URL, requests, targetPath, map[string]any{
+			"revision": readTarget().Revision, "action": "LEVELS", "levels": domain.ProfileLevels{From: "lead", To: "mid"},
+		}, "https-target-levels")
+		if saved := readTarget(); !saved.Seen || saved.Workplace.RadiusKM != 25 || saved.Levels == nil || saved.Levels.From != "mid" || saved.Levels.To != "lead" {
+			t.Fatal("missing HTTPS profile preferences")
+		}
 		for i := 0; i < 5; i++ {
 			database.Exec(`INSERT INTO "Application" (id,"profileId","match","createdAt","updatedAt") VALUES (?,?,`+database.JSONPlaceholder()+`,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
 				fmt.Sprintf("asked-https-%d", i), fixture.ProfileID, `{"items":[{"requirement":"Proofing","result":"gap","skill":null,"note":null,"experienceIds":[],"addable":"Proofing"}]}`)

@@ -17,6 +17,7 @@ import 'saved_mail.dart';
 import 'agent_review.dart';
 import 'profile_skills.dart';
 import 'asked_skills.dart';
+import 'profile_target.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
@@ -1278,6 +1279,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           profile: profile,
           name: name,
           writable: _capabilities['profile.basics.change'] == true,
+        ),
+      if (_capabilities['profile.target.read'] == true)
+        'Job preferences': ProfileTargetScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          name: name,
+          writable: _capabilities['profile.target.change'] == true,
         ),
       if (_capabilities['profile.photo.read'] == true)
         'Resume photo': ProfilePhotoScreen(

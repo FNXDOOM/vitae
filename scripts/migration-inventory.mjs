@@ -105,7 +105,8 @@ map(`${app}applications/actions`, "reorderBoard", go, "/api/web/v1/applications/
 map(detail, "deleteNote restoreNote tickPrep", go, "activity", "live_activity", "TestActivityNoteUndoAndPrep");
 map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingEmail startWritingMessage", next);
 map(`${app}jump/actions`, "jumpSearch", go);
-map(`${app}profile/profiles-actions`, "newProfile renameProfileAction deleteProfileAction setProfileLevels setProfileWorkplace sawProfileWorkplace", go);
+map(`${app}profile/profiles-actions`, "newProfile renameProfileAction deleteProfileAction", go);
+map(`${app}profile/profiles-actions`, "setProfileLevels setProfileWorkplace sawProfileWorkplace", go, "profile/target", "profile_target", "TestProfileTarget");
 map(`${app}profile/profiles-actions`, "guessProfileLevels", next);
 map(`${app}profile/actions`, "renameSkillGroup", go, "profile/skills", "profile_skills", "TestProfileSkillGroupRename");
 map(`${app}profile/actions`, "reorderSkills setSkillOrder", go, "profile/skills/order", "skill_order", "TestProfileSkillOrder");

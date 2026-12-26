@@ -45,6 +45,16 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+- `DOSSIER_GO_PROFILE_TARGET=true` enables **Profile sections → Job preferences**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/target?profileId=…` first. The flag defaults to off. `profile.target.read` lets a device inspect levels, workplace answers and the reminder state without changing them. Only writable devices receive `profile.target.change`.
+
+  POST takes a 32 KiB maximum JSON body with the current `revision`, an `Idempotency-Key` header and one action:
+
+  - `LEVELS` takes `levels.from` and `levels.to` from `intern`, `junior`, `mid`, `senior`, `lead`. Go orders the range. Levels remain null until chosen. Scoring and AI suggestions stay in Next.js.
+  - `SEEN` marks the workplace reminder once. Flutter sends it when a writer first opens Workplace and reloads before editing. Viewing the overview or opening Workplace on a read-only device never acknowledges it.
+  - `WORKPLACE` replaces all seven [workplace fields](../backend/openapi.yaml) and marks the profile seen. The form uses an explicit save. Hidden choices survive changes to work modes and relocation. Home city and country still come from shared basics.
+
+  A successful write and its receipt commit together. Reload after a 204. For uncertain delivery, retry the identical submission and key or reload to check the current answers. A 409 requires comparison with the current profile. Flutter keeps the last rejected or unconfirmed submission for review in the open screen. To roll back, turn off the flag and refresh device capabilities. The browser keeps using the same profile fields; no database migration or data reversal is required.
+
 - `DOSSIER_GO_PROFILE_ASKED_SKILLS=true` enables **Profile sections → What employers ask for**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/asked-skills?profileId=…` first. This independent flag defaults to off. It grants `profile.askedSkills.read` and, for writable devices, `profile.askedSkills.change`. Enabling it allows adding skills and linking evidence to paid roles even when the general skills and experience editors are disabled.
 
   The read counts saved or applied-for postings scored for this profile and its applications from the last 90 days. A valid posting score takes precedence over the linked application. A known application gap can still hide a suggestion. Profile-less applications belong to the first profile; drafts awaiting review are excluded. Skills are grouped by normalized name, with one vote per posting. Five qualifying postings unlock the top eight skills and up to three priority gaps. The response includes up to three recent companies per skill and up to 1,000 paid roles. Larger role lists or malformed dismissal settings return 409. The most recent paid role gets the question in Flutter.

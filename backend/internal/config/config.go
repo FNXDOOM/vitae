@@ -42,6 +42,7 @@ type Config struct {
 	ProfileReferences     bool
 	ProfileEntryOrder     bool
 	ProfileAskedSkills    bool
+	ProfileTarget         bool
 	MatchSkills           bool
 	ApplicationDetails    bool
 	AgentReview           bool
@@ -129,6 +130,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PROFILE_REFERENCES":      &configuration.ProfileReferences,
 		"DOSSIER_GO_PROFILE_ENTRY_ORDER":     &configuration.ProfileEntryOrder,
 		"DOSSIER_GO_PROFILE_ASKED_SKILLS":    &configuration.ProfileAskedSkills,
+		"DOSSIER_GO_PROFILE_TARGET":          &configuration.ProfileTarget,
 		"DOSSIER_GO_MATCH_SKILLS":            &configuration.MatchSkills,
 		"DOSSIER_GO_APPLICATION_DETAILS":     &configuration.ApplicationDetails,
 		"DOSSIER_GO_AGENT_REVIEW":            &configuration.AgentReview,

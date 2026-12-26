@@ -16,6 +16,7 @@ part 'experience.dart';
 part 'profile_entries.dart';
 part 'entry_order.dart';
 part 'asked_skills.dart';
+part 'profile_target.dart';
 part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;

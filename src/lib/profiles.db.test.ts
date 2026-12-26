@@ -14,6 +14,7 @@ const {
   copyProfile,
   deleteProfile,
   listProfiles,
+  loadProfileLevels,
   loadProfileSettings,
   loadSidebarProfiles,
   loadProfileWorkplace,
@@ -21,9 +22,11 @@ const {
   openProfileId,
   profileNamed,
   profileSearchDefaults,
+  saveProfileLevels,
   saveProfileSettings,
   saveProfileTranslation,
   saveProfileWorkplace,
+  scoreLevelsProblem,
 } = await import("./profiles");
 const { DEFAULT_WORKPLACE } = await import("./profile-workplace");
 const { loadProfile } = await import("./profile-data");
@@ -127,8 +130,23 @@ describe("profiles (E24-2)", () => {
     expect(copy.customSections[0].items.map((item) => item.title)).toEqual(["Winner", "Finalist"]);
   });
 
+  it("requires a level range for scoring independently of the workplace reminder", async () => {
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { levelFrom: null, levelTo: null } });
+    const other = await prisma().profile.create({ data: { name: "Backend", sort: 1 } });
+    await markWorkplaceSeen(other.id);
+    expect(await scoreLevelsProblem("all")).toMatchObject({ profileId: TEST_PROFILE_ID });
+    const range = { from: "mid", to: "lead" } as const;
+    expect(await saveProfileLevels(TEST_PROFILE_ID, range)).toBe(true);
+    expect(await loadProfileWorkplace(TEST_PROFILE_ID)).toEqual({ workplace: DEFAULT_WORKPLACE, seen: false });
+    expect(await scoreLevelsProblem(TEST_PROFILE_ID)).toBeNull();
+    expect(await scoreLevelsProblem("all")).toBeNull();
+    expect(await scoreLevelsProblem(other.id)).toMatchObject({ profileId: other.id });
+    await saveProfileWorkplace(TEST_PROFILE_ID, { ...DEFAULT_WORKPLACE, radiusKm: 25 });
+    expect(await loadProfileLevels(TEST_PROFILE_ID)).toEqual(range);
+    expect(await profileSearchDefaults(TEST_PROFILE_ID)).toMatchObject({ experience: "mid", experienceTo: "lead", radiusKm: 25 });
+  });
+
   it("starts where to work at the defaults, unseen, and keeps the answers and that they were seen (E24-4)", async () => {
-    const { DEFAULT_WORKPLACE } = await import("./profile-workplace");
     expect(await loadProfileWorkplace(TEST_PROFILE_ID)).toEqual({ workplace: DEFAULT_WORKPLACE, seen: false });
     await markWorkplaceSeen(TEST_PROFILE_ID);
     expect((await loadProfileWorkplace(TEST_PROFILE_ID)).seen).toBe(true);
