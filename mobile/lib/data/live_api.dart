@@ -17,6 +17,7 @@ part 'profile_entries.dart';
 part 'entry_order.dart';
 part 'asked_skills.dart';
 part 'profile_target.dart';
+part 'profile_management.dart';
 part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -914,7 +915,10 @@ class Device {
       'token': token,
     }),
   );
-  static Future<void> forget() => _storage.delete(key: _key);
+  static Future<void> forget() async {
+    await _storage.delete(key: _key);
+    await _storage.delete(key: ProfileSelection._selection);
+  }
 }
 
 class Pairing {

@@ -11,6 +11,8 @@ const pairingCommand = /^pairings(?:\/pair_[a-f0-9]{32}\/(?:approve|exchange))?$
 const regenerationCollection = `applications/${resourceId}/documents/(?:${regenerationKinds})/regenerations`;
 const deviceRoutes = [
   { method: "GET", pattern: /^(?:session|profiles)$/ },
+  { method: "GET", pattern: /^profiles\/manage$/ },
+  { method: "POST", pattern: /^profiles\/manage$/ },
   { method: "DELETE", pattern: /^session$/ },
   { method: "GET", pattern: new RegExp(`^applications(?:/${resourceId}(?:${documentRoutes})?)?$`) },
   { method: "POST", pattern: /^applications$/ },

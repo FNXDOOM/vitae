@@ -18,6 +18,7 @@ import 'agent_review.dart';
 import 'profile_skills.dart';
 import 'asked_skills.dart';
 import 'profile_target.dart';
+import 'profile_management.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
@@ -56,6 +57,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   Timer? _timer;
   bool _busy = false, _ready = false, _active = true;
   String? _error, _profile;
+  String? _pendingSelection;
   Map<String, String> _profiles = {};
   Json _capabilities = {};
   List<ApplicationItem> _items = [];
@@ -216,6 +218,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _device = null;
     _pairing = null;
     _profile = null;
+    _pendingSelection = null;
     _profiles = {};
     _items = [];
     _positionKeys.clear();
@@ -270,12 +273,20 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (profiles.isEmpty) {
       throw const LiveError('Create a profile in Vitae, then refresh.');
     }
-    final requested = selected ?? _profile;
+    final capabilities = session['capabilities'] as Json;
+    final remember = capabilities['profiles.manage.read'] == true;
+    String? requested = selected ?? _pendingSelection ?? _profile;
+    if (requested == null && remember) {
+      try {
+        requested = await device.selectedProfile();
+      } catch (_) {
+        // A missing local preference must not prevent access to the account.
+      }
+    }
     final profile = profiles.containsKey(requested)
         ? requested!
         : profiles.keys.first;
     final items = await api.applications(device, profile);
-    final capabilities = session['capabilities'] as Json;
     final after = _profile == profile ? _after : null;
     final positions =
         _section == _Section.find && capabilities['positions.read'] == true
@@ -322,12 +333,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       ]);
     }
     _dashboard = dashboard;
+    final saveSelection =
+        remember && (_profile != profile || _pendingSelection != null);
     _profiles = profiles;
     _profile = profile;
+    _pendingSelection = null;
     _capabilities = capabilities;
     if (!_sections.contains(_section)) _section = _Section.track;
     _items = items;
     _refreshDetailsScope();
+    if (saveSelection) {
+      try {
+        await device.rememberProfile(profile);
+      } catch (_) {
+        _error ??= 'Could not remember this profile on this device.';
+      }
+    }
   }
 
   Future<void> _disconnect() async {
@@ -1272,6 +1293,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final device = _device!;
     final name = _profiles[profile]!;
     final screens = <String, Widget>{
+      if (_capabilities['profiles.manage.read'] == true)
+        'Manage profiles': ProfileManagementScreen(
+          api: api,
+          device: device,
+          profile: profile,
+          writable: _capabilities['profiles.manage.change'] == true,
+          deletion: _capabilities['profiles.manage.delete'] == true,
+        ),
       if (_capabilities['profile.basics.read'] == true)
         'Profile basics': ProfileBasicsScreen(
           api: api,
@@ -1356,8 +1385,24 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         ),
     };
     if (screens.isEmpty) return const SizedBox.shrink();
-    void open(String label) {
+    Future<void> open(String label) async {
       if (!mounted || _busy || _profile != profile || _device != device) return;
+      if (label == 'Manage profiles') {
+        final selected = await Navigator.push<String>(
+          context,
+          MaterialPageRoute(builder: (_) => screens[label]!),
+        );
+        if (!mounted || _profile != profile || _device != device) return;
+        // A failed refresh retries only reads, never the confirmed write.
+        _pendingSelection = selected;
+        if (selected != null && selected != profile) {
+          _profile = null;
+          _items = [];
+          _refreshDetailsScope();
+        }
+        await _run(_sync);
+        return;
+      }
       Navigator.push<void>(
         context,
         MaterialPageRoute(builder: (_) => screens[label]!),

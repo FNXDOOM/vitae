@@ -105,7 +105,8 @@ map(`${app}applications/actions`, "reorderBoard", go, "/api/web/v1/applications/
 map(detail, "deleteNote restoreNote tickPrep", go, "activity", "live_activity", "TestActivityNoteUndoAndPrep");
 map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingEmail startWritingMessage", next);
 map(`${app}jump/actions`, "jumpSearch", go);
-map(`${app}profile/profiles-actions`, "newProfile renameProfileAction deleteProfileAction", go);
+map(`${app}profile/profiles-actions`, "newProfile", go, "profiles/manage", "profile_management", "TestProfileManagement + TestProfileCopy (empty and plain copies only; imports and translation stay in Next.js)");
+map(`${app}profile/profiles-actions`, "renameProfileAction deleteProfileAction", go, "profiles/manage", "profile_management", "TestProfileManagement + TestConcurrentProfileRemoval");
 map(`${app}profile/profiles-actions`, "setProfileLevels setProfileWorkplace sawProfileWorkplace", go, "profile/target", "profile_target", "TestProfileTarget");
 map(`${app}profile/profiles-actions`, "guessProfileLevels", next);
 map(`${app}profile/actions`, "renameSkillGroup", go, "profile/skills", "profile_skills", "TestProfileSkillGroupRename");

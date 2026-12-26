@@ -165,6 +165,13 @@ describe("profiles (E24-2)", () => {
     expect(await prisma().skill.count()).toBe(0);
   });
 
+  it("keeps one profile when both are deleted concurrently", async () => {
+    const second = await prisma().profile.create({ data: { name: "Second", sort: 1 } });
+    const outcomes = await Promise.all([deleteProfile(TEST_PROFILE_ID), deleteProfile(second.id)]);
+    expect(outcomes.sort()).toEqual(["deleted", "last"]);
+    expect(await prisma().profile.count()).toBe(1);
+  });
+
   it("opens the profile asked for and remembers it, else the last one opened, else the first", async () => {
     const other = await prisma().profile.create({ data: { name: "Backend", sort: 1 } });
     expect(await openProfileId()).toBe(TEST_PROFILE_ID);

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { TranslatedProfile } from "@/lib/ai/tasks/translate-profile";
+import { usesSqlite } from "@/lib/database";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import { prisma } from "@/lib/prisma";
 import { countryCodeFor } from "@/lib/job-search/countries";
@@ -306,6 +307,9 @@ export async function renameProfile(id: string, name: string, db: Db = prisma): 
  */
 export async function deleteProfile(id: string, db: PrismaClient = prisma): Promise<"deleted" | "last" | "gone"> {
   return db.$transaction(async (tx) => {
+    // Serialize with other browser and mobile deletions before counting.
+    // Otherwise two writers can each decide the other profile will survive.
+    if (!usesSqlite()) await tx.$executeRaw`LOCK TABLE "Profile" IN SHARE ROW EXCLUSIVE MODE`;
     if (!(await tx.profile.findUnique({ where: { id }, select: { id: true } }))) return "gone";
     if ((await tx.profile.count()) <= 1) return "last";
     // Its agent searches go on with the first of the others (E24-6); its applications keep their documents.

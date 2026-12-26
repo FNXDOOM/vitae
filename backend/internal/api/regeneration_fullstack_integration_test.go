@@ -161,8 +161,14 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS",
 			"DOSSIER_GO_PROFILE_REFERENCES",
 			"DOSSIER_GO_PROFILE_ENTRY_ORDER", "DOSSIER_GO_PROFILE_ASKED_SKILLS", "DOSSIER_GO_PROFILE_TARGET",
+			"DOSSIER_GO_PROFILE_DELETION",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" {
+				return "true"
+			}
+			return "false"
+		case "DOSSIER_GO_PROFILE_MANAGEMENT":
+			if scenario == "reads" || rollbackRoot != root {
 				return "true"
 			}
 			return "false"
@@ -211,6 +217,9 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	client.Timeout = 25 * time.Second
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	t.Cleanup(client.CloseIdleConnections)
+	var rollbackCopyID string
+	var rollbackCopy map[string]string
+	managePath := "/api/mobile/v1/profiles/manage?profileId=" + url.QueryEscape(fixture.ProfileID)
 	if rollbackRoot != root {
 		session := fullstackRequest(t, client, publicProxy.URL, requests, http.MethodGet, "/api/mobile/v1/session", nil, "")
 		if session.status != http.StatusOK || fakeAI.calls.Load() != 0 {
@@ -223,6 +232,18 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		next = launchNext(root)
 		nextTarget.Store(nextURL)
+		read := fullstackRequest(t, client, publicProxy.URL, requests, "GET", managePath, nil, "")
+		var state domain.ProfileManagement
+		if read.status != 200 || json.Unmarshal(read.body, &state) != nil {
+			t.Fatalf("profile before rollback: HTTP %d", read.status)
+		}
+		rollbackCopy = map[string]string{"action": "COPY", "name": "Rollback copy", "revision": state.Revision}
+		created := fullstackRequest(t, client, publicProxy.URL, requests, "POST", managePath, rollbackCopy, "rollback-profile-copy")
+		var result map[string]string
+		if created.status != 200 || json.Unmarshal(created.body, &result) != nil || result["profileId"] == "" {
+			t.Fatalf("copy before rollback: HTTP %d", created.status)
+		}
+		rollbackCopyID = result["profileId"]
 	}
 	if scenario == "reads" {
 		base := "/api/mobile/v1/applications/" + fixture.ApplicationID
@@ -743,6 +764,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 				t.Fatalf("language save/replay: HTTP %d", save.status)
 			}
 		}
+		testProfileManagementHTTPS(t, client, publicProxy.URL, requests, fixture.ProfileID)
 		return
 	}
 	if scenario == "ai" || scenario == "ai-restart" {
@@ -907,6 +929,11 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	}
 	if rollbackRoot != root {
 		checkRollbackReservations(requests)
+		list := fullstackRequest(t, client, publicProxy.URL, requests, "GET", "/api/mobile/v1/profiles", nil, "")
+		var profiles profileListResponse
+		if list.status != 200 || json.Unmarshal(list.body, &profiles) != nil || len(profiles.Items) == 0 || profiles.Items[len(profiles.Items)-1].ID != rollbackCopyID {
+			t.Fatal("previous bridge did not list the copied profile")
+		}
 		nextTarget.Store("")
 		restarted.stop(t)
 		if !restarted.exited() {
@@ -914,6 +941,11 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		launchNext(root)
 		nextTarget.Store(nextURL)
+		res := fullstackRequest(t, client, publicProxy.URL, requests, "POST", managePath, rollbackCopy, "rollback-profile-copy")
+		var result map[string]string
+		if res.status != 200 || res.header.Get("Idempotency-Replayed") != "true" || json.Unmarshal(res.body, &result) != nil || result["profileId"] != rollbackCopyID || requests.mustCount(`SELECT COUNT(*) FROM "Profile" WHERE name='Rollback copy'`) != 1 {
+			t.Fatal("re-upgrade lost the profile copy receipt or created another copy")
+		}
 		again, _ := fullstackStart(t, client, publicProxy.URL, requests, fixture, secondKey, secondRevision, http.StatusOK, true)
 		if !reflect.DeepEqual(again, recovered) || fakeAI.calls.Load() != 2 ||
 			!reflect.DeepEqual(requests.mustDocument(), afterFirstDocument) || !reflect.DeepEqual(requests.mustVersions(), afterFirstVersions) {
@@ -1487,6 +1519,41 @@ func testExperienceHTTPS(t *testing.T, client *http.Client, origin string, reque
 	after := read()
 	if !after.Entry.Volunteering || len(after.SkillIDs) != 1 || after.SkillIDs[0] != skill {
 		t.Fatal("missing restored evidence")
+	}
+}
+
+func testProfileManagementHTTPS(t *testing.T, client *http.Client, origin string, requests *regenerationMixedHarness, source string) {
+	t.Helper()
+	change := func(id, key string, body map[string]any) string {
+		t.Helper()
+		path := "/api/mobile/v1/profiles/manage?profileId=" + id
+		r := fullstackRequest(t, client, origin, requests, "GET", path, nil, "")
+		fullstackCheckHeaders(t, r)
+		var view domain.ProfileManagement
+		if r.status != 200 || json.Unmarshal(r.body, &view) != nil || view.ProfileID != id {
+			t.Fatalf("management read %s: %d", key, r.status)
+		}
+		body["revision"] = view.Revision
+		var selected string
+		for _, expected := range []string{"", "true"} {
+			r := fullstackRequest(t, client, origin, requests, "POST", path, body, "https-profile-"+key)
+			var result map[string]string
+			if r.status != 200 || r.header.Get("Idempotency-Replayed") != expected || json.Unmarshal(r.body, &result) != nil || result["profileId"] == "" || selected != "" && result["profileId"] != selected {
+				t.Fatalf("management %s replay %q: %d", key, expected, r.status)
+			}
+			selected = result["profileId"]
+		}
+		return selected
+	}
+	empty := change(source, "empty", map[string]any{"action": "CREATE", "name": "Empty", "levels": domain.ProfileLevels{From: "mid", To: "lead"}})
+	copyID := change(source, "copy", map[string]any{"action": "COPY", "name": "Copy"})
+	if empty == source || copyID == source || copyID == empty || change(copyID, "rename", map[string]any{"action": "RENAME", "name": "New copy"}) != copyID {
+		t.Fatal("unexpected profile selection")
+	}
+	for i, id := range []string{empty, copyID} {
+		if change(id, fmt.Sprintf("delete-%d", i), map[string]any{"action": "DELETE", "confirm": true}) == id {
+			t.Fatal("deleted profile selected")
+		}
 	}
 }
 

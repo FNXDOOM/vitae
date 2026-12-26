@@ -45,6 +45,19 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 ## Optional mobile services in 0.8.0
 
+- `DOSSIER_GO_PROFILE_MANAGEMENT=true` enables **Profile sections → Manage profiles**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profiles/manage?profileId=…` and the browser deletion guard first. `profiles.manage.read` returns the selected name, revision, application and agent search counts, and the fallback name. `canDelete` means another profile exists. Writers receive `profiles.manage.change`; permanent deletion also requires `DOSSIER_GO_PROFILE_DELETION=true` and `profiles.manage.delete`. Both flags default to off. This service can copy or delete profile-owned data even when individual section editors are off.
+
+  POST accepts up to 4 KiB of JSON, the current `revision`, and an `Idempotency-Key` header. Names are trimmed and limited to 60 UTF-16 units. The actions are:
+
+  - `CREATE`: `name` and `levels` (`from` and `to`). Appends an empty profile with the ordered range. Basics, languages and facts remain shared.
+  - `COPY`: `name`. Appends a plain copy of the selected profile, including references, preferences, workplace answers and owned sections. New IDs preserve links within the copy, including skill assignments and custom résumé layout keys. Applications, scores, agent searches and startups stay with their original profile. File import and translation remain in Next.js.
+  - `RENAME`: `name`. Leaves the remembered browser selection unchanged.
+  - `DELETE`: `confirm: true`. Removes sections, settings and posting scores, moves searches to the first remaining profile, and clears the profile link on applications and startups. Documents and frozen snapshots stay with their applications. The last profile cannot be deleted.
+
+  A 200 returns the `profileId` to select. Creation, copying and deletion also update `openProfileId` in the write transaction. Flutter remembers its own selection per pairing. If delivery is uncertain, retry the identical body and key in the open screen. A replay returns the original ID, even after deletion, without changing selection on the server. Refreshing the list after a confirmed write only issues reads. If the ID no longer exists, Flutter falls back to the first profile.
+
+  On 409, reload before making another change. A revision covers profile order, owned data, links and affected records. Management refuses inconsistent cross-profile skill links and snapshots exceeding 20,000 rows total; copy also refuses unreadable custom layout JSON. PostgreSQL uses non-waiting exclusive table locks on `Profile` and, for deletion, its affected tables. Check contention before rollout. To roll back, disable deletion first, then management, and refresh sessions before reverting the bridge. Keep the browser deletion guard while mobile deletion is enabled. No schema changes are required. Turning off a flag cannot restore deleted profiles; verify backups before enabling deletion.
+
 - `DOSSIER_GO_PROFILE_TARGET=true` enables **Profile sections → Job preferences**. Deploy the bridge for `GET` and `POST /api/mobile/v1/profile/target?profileId=…` first. The flag defaults to off. `profile.target.read` lets a device inspect levels, workplace answers and the reminder state without changing them. Only writable devices receive `profile.target.change`.
 
   POST takes a 32 KiB maximum JSON body with the current `revision`, an `Idempotency-Key` header and one action:

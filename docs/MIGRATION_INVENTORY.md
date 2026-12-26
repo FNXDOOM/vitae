@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 83 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 85 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -219,10 +219,10 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| deleteProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
+| deleteProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | profiles/manage | profile_management | TestProfileManagement + TestConcurrentProfileRemoval |
 | guessProfileLevels | `app/(app)/profile/levels-field.tsx` | Retain | — | — | Gap |
-| newProfile | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
-| renameProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | — | — | Gap |
+| newProfile | `app/(app)/profile/profile-switcher.tsx` | Migrate | profiles/manage | profile_management | TestProfileManagement + TestProfileCopy (empty and plain copies only; imports and translation stay in Next.js) |
+| renameProfileAction | `app/(app)/profile/profile-switcher.tsx` | Migrate | profiles/manage | profile_management | TestProfileManagement + TestConcurrentProfileRemoval |
 | sawProfileWorkplace | `app/(app)/profile/workplace-field.tsx` | Migrate | profile/target | profile_target | TestProfileTarget |
 | setProfileLevels | `app/(app)/profile/levels-field.tsx` | Migrate | profile/target | profile_target | TestProfileTarget |
 | setProfileWorkplace | `app/(app)/profile/workplace-field.tsx` | Migrate | profile/target | profile_target | TestProfileTarget |

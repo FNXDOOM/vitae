@@ -54,6 +54,13 @@ func (s *Store) requireProfileWriter(ctx context.Context, tx *sql.Tx, token, pro
 }
 
 func (s *Store) requireProfileAccess(ctx context.Context, tx *sql.Tx, token, profile string, now time.Time, updateProfile bool) error {
+	if err := s.requireWritableToken(ctx, tx, token, now); err != nil {
+		return err
+	}
+	return s.lockProfile(ctx, tx, profile, updateProfile)
+}
+
+func (s *Store) requireWritableToken(ctx context.Context, tx *sql.Tx, token string, now time.Time) error {
 	query := `SELECT t."expiresAt" FROM "PersonalToken" t WHERE t.id=? AND t."readOnly"=false`
 	if s.dialect == DialectPostgres {
 		query += ` FOR SHARE`
@@ -69,6 +76,10 @@ func (s *Store) requireProfileAccess(ctx context.Context, tx *sql.Tx, token, pro
 	if expiry.Valid && !expiry.Time.After(now) {
 		return ErrUnauthorized
 	}
+	return nil
+}
+
+func (s *Store) lockProfile(ctx context.Context, tx *sql.Tx, profile string, updateProfile bool) error {
 	var id string
 	profileQuery := `SELECT id FROM "Profile" WHERE id=?`
 	if s.dialect == DialectPostgres {

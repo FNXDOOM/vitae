@@ -1926,6 +1926,94 @@ paths:
                         at: { type: string, format: date-time }
         '400': { description: Missing or invalid profile }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/mobile/v1/profiles/manage:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getProfileManagement
+      summary: Inspect one profile and the effects of deleting it
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: canDelete reflects the presence of another profile. Deletion also requires profiles.manage.delete.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, name, revision, applications, searches, fallbackName, canDelete]
+                properties:
+                  profileId: { type: string }
+                  name: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  applications: { type: integer, minimum: 0 }
+                  searches: { type: integer, minimum: 0 }
+                  fallbackName: { type: string }
+                  canDelete: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Profile exceeds the management limits or contains inconsistent links. }
+    post:
+      operationId: manageProfile
+      summary: Create an empty profile, copy the selected profile, rename or delete it
+      description: Creates require a level range. Copies use the original language. Names are trimmed and limited to 60 UTF-16 units. DELETE requires separate permission and cannot remove the last profile.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, name, levels]
+                  properties:
+                    action: { type: string, enum: [CREATE] }
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    name: { type: string, minLength: 1 }
+                    levels:
+                      type: object
+                      additionalProperties: false
+                      required: [from, to]
+                      properties:
+                        from: { $ref: '#/components/schemas/ProfileLevel' }
+                        to: { $ref: '#/components/schemas/ProfileLevel' }
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, name]
+                  properties:
+                    action: { type: string, enum: [COPY, RENAME] }
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    name: { type: string, minLength: 1 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, confirm]
+                  properties:
+                    action: { type: string, enum: [DELETE] }
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    confirm: { type: boolean, enum: [true] }
+      responses:
+        '200':
+          description: ID to select after refreshing. Exact retries return the original ID even if later removed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId]
+                properties:
+                  profileId: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale revision, request key conflict, last profile or unsafe operation.' }
+        '413': { description: Request exceeds 4 KiB. }
   /api/mobile/v1/profiles:
     get:
       tags: [Mobile]
