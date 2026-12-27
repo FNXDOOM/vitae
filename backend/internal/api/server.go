@@ -10,6 +10,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
@@ -89,6 +90,7 @@ type Store interface {
 	UnitRegenerationStatus(context.Context, domain.UnitRegenerationScope, time.Time) (domain.UnitRegenerationStatus, error)
 	DocumentAIStatus(context.Context, domain.DocumentJobScope, time.Time) (string, error)
 	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
+	StartUnitRegeneration(context.Context, store.UnitStartRequest) (store.UnitStartResult, error)
 	CreatePairing(ctx context.Context, pairing domain.Pairing) error
 	PairingByID(ctx context.Context, id string) (domain.Pairing, error)
 	ApprovePairing(ctx context.Context, id, codeHash string, now time.Time) (domain.Pairing, error)
@@ -111,6 +113,7 @@ type Server struct {
 	limiter        *rateLimiter
 	internalClient *http.Client
 	pdfRenderer    func(context.Context, store.DocumentRenderContext) ([]byte, error)
+	unitWorker     *jobs.UnitWorker
 	handler        http.Handler
 }
 
@@ -130,6 +133,24 @@ func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error))
 				return renderer(ctx, html)
 			}
 		}
+		return nil
+	}
+}
+
+// WithUnitWorker enables independently executing Go unit jobs only when
+// standalone regeneration and the real provider dispatcher are configured.
+func WithUnitWorker(worker *jobs.UnitWorker) Option {
+	return func(server *Server) error {
+		if !server.config.Standalone || !server.config.DocumentRegeneration || !server.config.GoRegenerationEnabled {
+			return nil
+		}
+		if worker == nil {
+			return fmt.Errorf("standalone regeneration requires the provider dispatcher")
+		}
+		if err := worker.Start(context.Background()); err != nil {
+			return err
+		}
+		server.unitWorker = worker
 		return nil
 	}
 }

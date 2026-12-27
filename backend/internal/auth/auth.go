@@ -158,6 +158,12 @@ func HashToken(raw string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// DeriveKey returns the purpose-separated HKDF key used by the existing
+// JavaScript runtime. It exposes key material only to in-process adapters.
+func DeriveKey(secret, purpose string) ([]byte, error) {
+	return deriveKey(secret, purpose)
+}
+
 func deriveKey(secret, purpose string) ([]byte, error) {
 	key, err := hkdf.Key(
 		sha256.New,

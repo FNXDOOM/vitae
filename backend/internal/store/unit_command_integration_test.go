@@ -1,0 +1,253 @@
+//go:build integration
+
+package store_test
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
+	"github.com/FNXDOOM/vitae/backend/internal/storetest"
+)
+
+func unitFixture(t *testing.T) (*storetest.Env, store.UnitStartRequest, domain.Document) {
+	e := storetest.New(t)
+	e.SeedDocuments()
+	e.Exec(`INSERT INTO "PersonalToken" (id,name,hash,"passwordFingerprint","readOnly","createdAt") VALUES
+		('token-1','Unit fixture','0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef','fixture-fingerprint',FALSE,?)`, e.Now.Add(-time.Hour))
+	doc, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := store.UnitStartRequest{
+		Scope:            domain.UnitRegenerationScope{ProfileID: "profile-1", ApplicationID: "app-sent", TokenID: "token-1", UnitID: "summary", Kind: domain.DocumentKindResume},
+		ExpectedRevision: doc.UpdatedAt.UTC().Format(time.RFC3339Nano), IdempotencyKey: "test-request-123456", Now: e.Now,
+	}
+	return e, request, doc
+}
+
+func startUnit(t *testing.T, e *storetest.Env, request store.UnitStartRequest) store.UnitStartResult {
+	t.Helper()
+	started, err := e.Store.StartUnitRegeneration(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return started
+}
+
+func claimUnit(t *testing.T, e *storetest.Env, job string) store.UnitExecution {
+	t.Helper()
+	execution, claimed, err := e.Store.ClaimUnit(t.Context(), job, e.Now.Add(time.Second))
+	if err != nil || !claimed {
+		t.Fatalf("ClaimUnit() claimed = %v, error = %v", claimed, err)
+	}
+	return execution
+}
+
+func TestGoUnitStartReplaysAndClaimsOnce(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	started := startUnit(t, e, request)
+	if !started.Created || started.Replayed || started.JobID == "" {
+		t.Fatalf("start = %+v", started)
+	}
+	replayed := startUnit(t, e, request)
+	if replayed.JobID != started.JobID || replayed.Created || !replayed.Replayed {
+		t.Fatalf("replay = %+v", replayed)
+	}
+	otherKey := request
+	otherKey.IdempotencyKey += "-other"
+	followed, followErr := e.Store.StartUnitRegeneration(t.Context(), otherKey)
+	if followErr != nil {
+		t.Fatal(followErr)
+	}
+	if followed.JobID != started.JobID || followed.Created || followed.Replayed {
+		t.Fatalf("follow = %+v", followed)
+	}
+	execution := claimUnit(t, e, followed.JobID)
+	if execution.From != "Current summary" || execution.ProfileID != "profile-1" {
+		t.Fatalf("scope = %+v", execution)
+	}
+	_, second, err := e.Store.ClaimUnit(t.Context(), followed.JobID, e.Now.Add(2*time.Second))
+	if err != nil || second {
+		t.Fatalf("second claim = %v, %v", second, err)
+	}
+	ids, err := e.Store.QueuedUnitIDs(t.Context(), 10)
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("claimed job remained queued: %v, %v", ids, err)
+	}
+	e.Exec(`INSERT INTO "Job" (id,type,key,"applicationId",input,status,"createdAt","updatedAt")
+		VALUES ('legacy-worker','regenerate-unit','units:app-sent','app-sent',
+		'{"applicationId":"app-sent","document":"RESUME","unitId":"summary","from":"legacy"}','QUEUED',?,?)`, e.Now, e.Now)
+	ids, err = e.Store.QueuedUnitIDs(t.Context(), 10)
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("legacy job adopted: %v, %v", ids, err)
+	}
+}
+
+func TestGoUnitStartGuardsIdentityFreshnessAndScope(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	startUnit(t, e, request)
+	changedKey := request
+	changedKey.Scope.UnitID = "experience:1"
+	if _, err := e.Store.StartUnitRegeneration(t.Context(), changedKey); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("payload error = %v", err)
+	}
+	stale := request
+	stale.IdempotencyKey += "-stale"
+	stale.ExpectedRevision = "2026-12-20T10:15:30.123Z"
+	if _, err := e.Store.StartUnitRegeneration(t.Context(), stale); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("stale error = %v", err)
+	}
+	wrongProfile := request
+	wrongProfile.Scope.ProfileID = "profile-2"
+	wrongProfile.IdempotencyKey += "-profile"
+	if _, err := e.Store.StartUnitRegeneration(t.Context(), wrongProfile); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("profile error = %v", err)
+	}
+	unauthorized := request
+	unauthorized.Scope.TokenID = "no-such-token"
+	unauthorized.IdempotencyKey += "-token"
+	if _, err := e.Store.StartUnitRegeneration(t.Context(), unauthorized); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatalf("token error = %v", err)
+	}
+}
+
+func TestGoUnitCommitWritesDocumentVersionResultAndAttemptAtomically(t *testing.T) {
+	e, request, before := unitFixture(t)
+	started := startUnit(t, e, request)
+	execution := claimUnit(t, e, started.JobID)
+	if execution.Changed {
+		t.Fatal("unchanged fixture was marked changed")
+	}
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now.Add(2*time.Second)); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("second reservation = %v", err)
+	}
+	execution.ProviderStarted = true
+	unverified := []string{"Check this"}
+	answer := store.UnitAnswer{Text: "Rewritten summary", Unverified: &unverified, PromptVersion: "regenerate-unit@7+own"}
+	outcome, err := e.Store.CompleteUnit(t.Context(), execution, answer, e.Now.Add(3*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.Outcome != "rewritten" || outcome.Previous.Text != "Current summary" || outcome.Unit.Text != answer.Text {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	document, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if document.Units[0].Text != answer.Text || document.VersionCount != before.VersionCount+1 {
+		t.Fatalf("saved doc = %+v", document)
+	}
+	versions, err := e.Store.ListDocumentVersions(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil || len(versions) == 0 {
+		t.Fatalf("versions = %v, %v", versions, err)
+	}
+	latest, err := e.Store.GetDocumentVersion(t.Context(), domain.DocumentVersionScope{ApplicationID: "app-sent", ProfileID: "profile-1", Kind: domain.DocumentKindResume, VersionID: versions[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Cause != domain.VersionCauseRegenerated || latest.Detail != "Summary" || *latest.WrittenWith != answer.PromptVersion {
+		t.Fatalf("metadata = %+v", latest)
+	}
+	status, err := e.Store.UnitRegenerationStatus(t.Context(), domain.UnitRegenerationScope{JobID: started.JobID, ProfileID: "profile-1", ApplicationID: "app-sent", TokenID: "token-1", Kind: domain.DocumentKindResume, UnitID: "summary"}, e.Now.Add(4*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != "DONE" || status.Outcome == nil || *status.Outcome != "rewritten" || status.OutcomeUnknown {
+		t.Fatalf("status = %+v", status)
+	}
+	if _, err := e.Store.CompleteUnit(t.Context(), execution, answer, e.Now.Add(4*time.Second)); err == nil {
+		t.Fatal("duplicate completion permitted")
+	}
+}
+
+func TestGoUnitChangedBeforeCommitNeverOverwrites(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	started := startUnit(t, e, request)
+	execution := claimUnit(t, e, started.JobID)
+	units := `[{"id":"summary","label":"Summary","text":"A user edit","serves":[{"line":"Current summary","requirements":["Go"]}]},{"id":"experience:1","label":"Role","text":"Led Go projects"}]`
+	e.Exec(`UPDATE "Document" SET units=? WHERE id='doc-resume'`, units)
+	outcome, err := e.Store.CompleteUnit(t.Context(), execution, store.UnitAnswer{}, e.Now.Add(time.Second))
+	if err != nil || outcome.Outcome != "changed" {
+		t.Fatalf("outcome = %+v, error = %v", outcome, err)
+	}
+	doc, _ := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if doc.Units[0].Text != "A user edit" {
+		t.Fatalf("user edit overwritten: %+v", doc.Units[0])
+	}
+}
+
+func TestGoUnitUnknownAndPreProviderOutcomeCannotBeOverwritten(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	stopped, err := e.Store.StopUnit(t.Context(), startUnit(t, e, request).JobID, "QUEUED", e.Now.Add(time.Second))
+	if err != nil || !stopped {
+		t.Fatalf("queued stop = %v, %v", stopped, err)
+	}
+	var phase string
+	if err := e.DB.QueryRow(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "applicationId"='app-sent'`).Scan(&phase); err != nil {
+		t.Fatal(err)
+	}
+	if phase != "FAILED_PRE_PROVIDER" {
+		t.Fatalf("pre-provider phase = %q", phase)
+	}
+
+	other, nextRequest, _ := unitFixture(t)
+	nextRequest.IdempotencyKey = "second-test-request-123456"
+	execution := claimUnit(t, other, startUnit(t, other, nextRequest).JobID)
+	if err := other.Store.ReserveUnitProvider(t.Context(), execution, other.Now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	execution.ProviderStarted = true
+	stopped, err = other.Store.StopUnit(t.Context(), execution.Scope.JobID, "RUNNING", other.Now.Add(3*time.Second))
+	if err != nil || !stopped {
+		t.Fatalf("provider stop = %v, %v", stopped, err)
+	}
+	if _, err := other.Store.CompleteUnit(t.Context(), execution, store.UnitAnswer{Text: "Late output", PromptVersion: "regenerate-unit@7"}, other.Now.Add(4*time.Second)); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("stale completion error = %v", err)
+	}
+	if err := other.DB.QueryRow(unitSQLParam(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "jobId"=?`), execution.Scope.JobID).Scan(&phase); err != nil {
+		t.Fatal(err)
+	}
+	if phase != "QUARANTINED" {
+		t.Fatalf("phase = %q, want QUARANTINED", phase)
+	}
+	status, err := other.Store.UnitRegenerationStatus(t.Context(), execution.Scope, other.Now.Add(5*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.OutcomeUnknown || status.Status != "FAILED" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestGoUnitRecoveryLeavesPreparedAndQueuedJobsCorrect(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	request.IdempotencyKey = "queued-request-123456"
+	first := startUnit(t, e, request)
+	if err := e.Store.RecoverGoUnits(t.Context(), e.Now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	execution := claimUnit(t, e, first.JobID)
+	if err := e.Store.RecoverGoUnits(t.Context(), e.Now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	status, err := e.Store.UnitRegenerationStatus(t.Context(), execution.Scope, e.Now.Add(3*time.Second))
+	if err != nil || status.Status != "FAILED" || status.OutcomeUnknown {
+		t.Fatalf("recovery status = %+v, %v", status, err)
+	}
+}
+
+func unitSQLParam(query string) string {
+	if os.Getenv("DOSSIER_TEST_POSTGRES_URL") != "" {
+		return strings.Replace(query, "?", "$1", 1)
+	}
+	return query
+}

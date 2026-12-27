@@ -1,6 +1,6 @@
 # Vitae Go backend
 
-The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. AI jobs still require bridge mode.
+The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. Other AI jobs require bridge mode; standalone native unit regeneration is separately opt-in.
 
 ## Current state
 
@@ -16,7 +16,7 @@ Implemented in the current worktree:
 - First-send snapshots matching the web app's frozen-copy contract: profile data without the photo, existing edited/added marks, document or base themes, paper/date settings, references and entry-skills choices, and base sections. Existing copies and section layouts are schema-validated before normalization. Non-draft creation and draft-to-sent transitions write the snapshot and status event atomically; sentVia is optional and remains readable after later transitions.
 - Scoped document summaries/details and newest-first version metadata/detail for RESUME, COVER_LETTER, and EMAIL. Reads preserve valid empty arrays, return null for unreadable legacy JSON, omit version bodies from lists, and never expose archived, review-pending, orphaned, or cross-profile records.
 - Internal `GetDocumentLayout` resolves the resume or cover letter theme, section layout, paper, date format, reference and entry-skill settings. It returns presentation settings only. The mobile v1 responses are unchanged.
-- Default-disabled public unit-regeneration start/status routes for persisted RESUME and COVER_LETTER units. Go validates current scope/revision/eligibility and durable replay state, signs exact internal requests, and relays only the strict safe job projection. Next.js remains the sole provider caller and AI document writer.
+- Default-disabled public unit-regeneration start/status routes for persisted RESUME and COVER_LETTER units. Legacy bridge requests use the sole signed provider boundary. An independent standalone provider-backed unit worker is separately gated and does not authorize whole-document generation/refinement or other AI jobs.
 - A Flutter viewer with lazy document and version reads. Manual edits and restoration share the optional `documents.change` capability. Unit regeneration is independently gated.
 - Bounded HTTP/server pools, strict JSON decoding, security headers, same-origin browser approval, optional HTTPS enforcement, and graceful shutdown.
 
@@ -42,6 +42,14 @@ This is a migration foundation, not a production cutover.
 3. Enable `DOSSIER_WEB_GO_VIEW=true` on Next for `POST /api/web/v1/applications/view`. Verify global view, per-status board choices and shared sort after reload. Enable `DOSSIER_WEB_GO_ORDER=true` independently for `POST /api/web/v1/applications/order`. Verify hidden cards keep their slots and `updatedAt` stays unchanged.
 
 Next forwards only `dossier_session` as a credential and sets the upstream Origin. Go validates both. A non-204 or lost response reports failure without a retry or a second write. Refresh before retrying. If the stored results differ or errors increase, turn off the affected Next flag and restart Next. Drain in-flight requests before disabling the Go handlers. Both writers use the same data; no schema rollback is needed. Neither operation is exposed to Flutter.
+
+## Native unit-generation execution
+
+`DOSSIER_GO_DOCUMENT_REGENERATION=true`, with standalone and `DOSSIER_GO_REGENERATION_ENABLED`, uses the real configured Go provider client. The web unit command remains the legacy signed bridge path. A configured factory is required; adapter liveness is not inferred from a flag. Go starts no provider request at startup.
+
+Every start commits the durable request/job/attempt before the worker wake. Claims are restricted to `GoJobExecution`, which prevents legacy job adoption. An attempt goes `QUEUED → PREPARING → PROVIDER_STARTED → COMMITTED → SUCCEEDED`; only fenced compare-and-swap transitions are valid. Provider calls begin after the provider-start reservation commits. Final document mutation, version history, prompt attribution, job result and terminal phase commit atomically. Provider failures remain unknown; pre-provider failures are distinct. Caller cancellation does not transfer the worker to the HTTP request's limited lifetime.
+
+Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and pre-existing structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, errors, provider protocols and cancelled HTTP clients. These are not live-service or physical-device assurances. Whole-document AI, refinement, translations, searches and Google jobs retain their original execution paths until separately migrated.
 
 ## Optional mobile services in 0.8.0
 

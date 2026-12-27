@@ -429,7 +429,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["applications.status"] = false
 		allowed["applications.firstSend"] = false
 	}
-	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly
+	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly && !(s.config.Standalone && identity.Web)
 	allowed["documents.regenerationStatus"] = s.regenerationAllowed(http.MethodGet) && !identity.Web
 	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly
 	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && !identity.Web

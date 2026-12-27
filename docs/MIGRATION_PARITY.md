@@ -69,6 +69,14 @@ Compare [web actions](../src/app/%28app%29/applications/%5Bid%5D/actions.ts), [a
 
 At `ded2f0a` plus the migration branch, the real disposable standalone API test passed without Next, and the legacy comparison produced identical screenshots, text and page counts for all six reference documents (Arabic resume/letter, Japanese sidebar resume/letter and long resume/letter). The long letter has three pages. Cancellation, wrong-profile access and revision/revocation changes return no partial document. PostgreSQL and physical-device evidence remain separately recorded in the agent report; native sharing and deployed operation are not implied by the local reference result.
 
+## Independent unit generation (opt-in)
+
+`DOSSIER_GO_DOCUMENT_REGENERATION` selects only the new standalone unit executor, with provider settings/model and standalone `DOSSIER_GO_REGENERATION_ENABLED`. `GoJobExecution` is the ownership registry, not a replacement for existing jobs. The Go command commits replay scope, application snapshot and attempt atomically; provider reservation precedes local discovery as well as remote API calls. A competing unit edit yields `changed`. Failures after provider start stay quarantined/UNKNOWN, with credentials and provider answers excluded from durable public errors. There is no accidental queue adoption from Next records with unrelated `type` values or weak `findLatest` matching.
+
+The API passes the real HTTPS boundary and keeps the worker alive after its initiating request is cancelled. Unit result and version writes share the database transaction. PostgreSQL uses conditional/row-lock transitions; SQLite keeps its serial write behavior. No provider-artificial “successful” fixture replaces the actual durable journey tests. The real configured factory is opt-in at startup. Typed model and schema validation is mandatory for any later whole-document refactor, and typed SlotGenerations support is not implied by unit code.
+
+Disabled-by-default flags remain independent for rollback. The original browser command, Next legacy jobs and Prisma history are retained. Disable unit writes before switching executors; drain and reconcile every unknown outcome first. Full-document AI, translations, job search/scoring, Google work, backups and administration remain unreleased follow-up work.
+
 ## Verification and release boundary
 
 The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.

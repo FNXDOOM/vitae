@@ -29,6 +29,7 @@ type Config struct {
 	FlutterDir            string
 	SourceArchive         string
 	GoRegenerationEnabled bool
+	DocumentRegeneration  bool
 	RegenerationStatus    bool
 	DocumentAIStatus      bool
 	GoDocumentWrites      bool
@@ -146,6 +147,11 @@ func Parse(getenv func(string) string) (Config, error) {
 	if configuration.GoDocumentAI, err = boolValue(getenv("DOSSIER_GO_DOCUMENT_AI")); err != nil {
 		problems = append(problems, err.Error())
 	}
+	goRegenerationFlag, err := boolValue(getenv("DOSSIER_GO_DOCUMENT_REGENERATION"))
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+	configuration.DocumentRegeneration = goRegenerationFlag
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
@@ -223,6 +229,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.Retention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if configuration.DocumentRegeneration && (!configuration.Standalone || !configuration.GoRegenerationEnabled) {
+		problems = append(problems, "DOSSIER_GO_DOCUMENT_REGENERATION requires standalone mode and DOSSIER_GO_REGENERATION_ENABLED")
 	}
 	if configuration.RegenerationStatus && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_REGENERATION_STATUS requires standalone mode")

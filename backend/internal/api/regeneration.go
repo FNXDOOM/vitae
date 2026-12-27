@@ -34,7 +34,8 @@ type regenerationStartCommand struct {
 }
 
 func (s *Server) regenerationReady() bool {
-	return !s.config.Standalone && s.config.GoRegenerationEnabled && s.config.NextInternalURL != ""
+	return !s.config.Standalone && s.config.GoRegenerationEnabled && s.config.NextInternalURL != "" ||
+		s.config.Standalone && s.config.GoRegenerationEnabled && s.config.DocumentRegeneration && s.unitWorker != nil
 }
 
 func (s *Server) regenerationAllowed(method string) bool {
@@ -78,7 +79,7 @@ func (s *Server) regenerationRoute(next http.HandlerFunc, write bool) http.Handl
 }
 
 func (s *Server) handleStartRegeneration(writer http.ResponseWriter, request *http.Request) {
-	if !s.regenerationReady() {
+	if !s.regenerationReady() || (s.config.Standalone && identityFrom(request).Web) {
 		writer.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -123,6 +124,10 @@ func (s *Server) handleStartRegeneration(writer http.ResponseWriter, request *ht
 			code:    "unauthorized",
 			message: "This device session is invalid, expired or revoked.",
 		})
+		return
+	}
+	if s.config.Standalone {
+		s.startStandaloneRegeneration(writer, request, command)
 		return
 	}
 	replay, err := s.durableRegenerationReplay(request.Context(), command)
@@ -296,8 +301,70 @@ func (s *Server) handleRegenerationStatus(writer http.ResponseWriter, request *h
 	s.writeJSON(writer, request, http.StatusOK, result.projection)
 }
 
+func (s *Server) startStandaloneRegeneration(w http.ResponseWriter, r *http.Request, command regenerationStartCommand) {
+	scope := command.scope
+	started, err := s.store.StartUnitRegeneration(r.Context(), store.UnitStartRequest{
+		Scope: domain.UnitRegenerationScope{
+			ProfileID: scope.profileID, ApplicationID: scope.applicationID, TokenID: command.tokenID,
+			UnitID: scope.unitID, Kind: scope.kind,
+		},
+		ExpectedRevision: command.expectedDocumentRevision, IdempotencyKey: command.idempotencyKey, Now: s.now().UTC(),
+	})
+	if errors.Is(err, store.ErrRegenerationExpired) {
+		s.writeAPIError(w, r, apiError{status: http.StatusGone, code: "expired", message: "This regeneration request no longer has a job. Start a new request."})
+		return
+	}
+	if errors.Is(err, store.ErrLegacyExecution) {
+		s.writeAPIError(w, r, apiError{status: http.StatusConflict, code: "conflict", message: "This job belongs to the original worker. Let it finish before changing workers."})
+		return
+	}
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	if started.Created || !started.Replayed {
+		s.unitWorker.Wake()
+	}
+	statusCode := http.StatusAccepted
+	if started.Replayed {
+		statusCode = http.StatusOK
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	projection, err := s.savedRegenerationProjection(r.Context(), domain.UnitRegenerationScope{
+		JobID: started.JobID, ProfileID: scope.profileID, ApplicationID: scope.applicationID,
+		TokenID: command.tokenID, Kind: scope.kind, UnitID: scope.unitID,
+	}, s.now().UTC())
+	if err != nil {
+		s.writeRegenerationInternalError(w, r, errRegenerationUnavailable)
+		return
+	}
+	w.Header().Set("Location", publicRegenerationLocation(scope, started.JobID))
+	s.writeJSON(w, r, statusCode, projection)
+}
+
+func (s *Server) savedRegenerationProjection(ctx context.Context, scope domain.UnitRegenerationScope, now time.Time) (regenerationProjection, error) {
+	result, err := s.store.UnitRegenerationStatus(ctx, scope, now)
+	if err != nil {
+		return regenerationProjection{}, err
+	}
+	revision := func(t time.Time) regenerationTimestamp {
+		return regenerationTimestamp(t.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano))
+	}
+	retryable := false
+	projection := regenerationProjection{JobID: scope.JobID, Status: result.Status, Step: result.Step, Error: result.Failure,
+		JobRevision: revision(result.JobRevision), DocumentRevision: revision(result.DocumentRevision),
+		Retryable: &retryable, OutcomeUnknown: &result.OutcomeUnknown, Outcome: result.Outcome}
+	if result.LatestVersionID != "" {
+		projection.CurrentLatestVersion = &regenerationVersion{ID: result.LatestVersionID, CreatedAt: revision(result.LatestVersionTime)}
+	}
+	if !projection.valid() {
+		return regenerationProjection{}, store.ErrRewriteResult
+	}
+	return projection, nil
+}
+
 func (s *Server) writeSavedRegeneration(w http.ResponseWriter, r *http.Request, scope domain.UnitRegenerationScope) {
-	result, err := s.store.UnitRegenerationStatus(r.Context(), scope, s.now().UTC())
+	projection, err := s.savedRegenerationProjection(r.Context(), scope, s.now().UTC())
 	if errors.Is(err, store.ErrRewriteResult) {
 		s.writeRegenerationInternalError(w, r, errRegenerationUnavailable)
 		return
@@ -306,21 +373,7 @@ func (s *Server) writeSavedRegeneration(w http.ResponseWriter, r *http.Request, 
 		s.storeError(w, r, err)
 		return
 	}
-	revision := func(t time.Time) regenerationTimestamp {
-		return regenerationTimestamp(t.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano))
-	}
-	retryable := false
-	p := regenerationProjection{JobID: scope.JobID, Status: result.Status, Step: result.Step, Error: result.Failure,
-		JobRevision: revision(result.JobRevision), DocumentRevision: revision(result.DocumentRevision),
-		Retryable: &retryable, OutcomeUnknown: &result.OutcomeUnknown, Outcome: result.Outcome}
-	if result.LatestVersionID != "" {
-		p.CurrentLatestVersion = &regenerationVersion{ID: result.LatestVersionID, CreatedAt: revision(result.LatestVersionTime)}
-	}
-	if !p.valid() {
-		s.writeRegenerationInternalError(w, r, errRegenerationUnavailable)
-		return
-	}
-	s.writeJSON(w, r, http.StatusOK, p)
+	s.writeJSON(w, r, http.StatusOK, projection)
 }
 
 func regenerationScope(request *http.Request, unitID string) (regenerationPublicScope, map[string]string) {

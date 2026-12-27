@@ -13,9 +13,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/FNXDOOM/vitae/backend/internal/ai"
 	"github.com/FNXDOOM/vitae/backend/internal/api"
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -85,6 +87,33 @@ func run() (err error) {
 			return fmt.Errorf("initialize PDF renderer: %w", renderErr)
 		}
 		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
+	}
+	var worker *jobs.UnitWorker
+	if configuration.Standalone && configuration.DocumentRegeneration {
+		factory, factoryErr := ai.NewUnitFactory(database, configuration.Secret, configuration.Version)
+		if factoryErr != nil {
+			return fmt.Errorf("initialize unit generation: %w", factoryErr)
+		}
+		provider, providerErr := factory.Ready(startupContext)
+		if providerErr != nil {
+			return fmt.Errorf("configure unit generation: %w", providerErr)
+		}
+		concurrency := 3
+		if provider.Kind == ai.Local || provider.Kind == ai.LMStudio {
+			concurrency = 1
+		}
+		worker, err = jobs.NewUnitWorker(database, factory.Generate, concurrency, time.Second)
+		if err != nil {
+			return fmt.Errorf("initialize unit worker: %w", err)
+		}
+		options = append(options, api.WithUnitWorker(worker))
+		defer func() {
+			shutdown, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+			defer cancel()
+			if stopErr := worker.Stop(shutdown); stopErr != nil {
+				err = errors.Join(fmt.Errorf("stop unit worker: %w", stopErr), err)
+			}
+		}()
 	}
 	application, err := api.New(database, authenticator, configuration, logger, options...)
 	if err != nil {

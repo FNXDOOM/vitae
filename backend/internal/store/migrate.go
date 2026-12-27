@@ -92,6 +92,11 @@ func (s *Store) migrationStatements(now time.Time) []migrationStatement {
 		{query: `CREATE INDEX IF NOT EXISTS "GoWebSession_expiry" ON "GoWebSession"("expiresAt")`},
 		{query: `INSERT INTO "DossierGoMigration" ("name","appliedAt")
 			VALUES ('003_web_sessions',?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
+		{query: `CREATE TABLE IF NOT EXISTS "GoJobExecution" (
+			"jobId" TEXT PRIMARY KEY REFERENCES "Job"(id) ON DELETE CASCADE,
+			"createdAt" ` + timestampType + ` NOT NULL
+		)`},
+		{query: `INSERT INTO "DossierGoMigration" ("name", "appliedAt") VALUES ('004_go_job_execution', ?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
 		{
 			query: `INSERT INTO "DossierGoMigration" ("name", "appliedAt") VALUES ('` + migrationName + `', ?) ON CONFLICT ("name") DO NOTHING`,
 			args:  []any{timestampArg(s.dialect, now)},

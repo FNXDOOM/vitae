@@ -1,0 +1,220 @@
+package jobs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/store"
+)
+
+type BeforeProvider func(context.Context) error
+type UnitGenerator func(context.Context, store.UnitExecution, BeforeProvider) (store.UnitAnswer, error)
+
+// UnitWorker owns only registered Go unit jobs. API request contexts are never
+// propagated into background execution or cancellation classification.
+type UnitWorker struct {
+	store    *store.Store
+	generate UnitGenerator
+	limit    int
+	interval time.Duration
+	wake     chan struct{}
+
+	begin   sync.Mutex
+	started bool
+	ctx     context.Context
+	cancel  context.CancelFunc
+	done    chan struct{}
+}
+
+func NewUnitWorker(db *store.Store, generator UnitGenerator, concurrency int, interval time.Duration) (*UnitWorker, error) {
+	if db == nil || generator == nil {
+		return nil, fmt.Errorf("%w: real store and provider dispatcher are required", store.ErrValidation)
+	}
+	if concurrency < 1 || concurrency > 3 {
+		return nil, fmt.Errorf("%w: worker concurrency must be between one and three", store.ErrValidation)
+	}
+	if interval <= 0 {
+		interval = time.Second
+	}
+	return &UnitWorker{store: db, generate: generator, limit: concurrency, interval: interval, wake: make(chan struct{}, 1)}, nil
+}
+
+// Start is used only with the legacy runner absent. A second worker cannot
+// adopt old jobs and their process-ambiguous provider outcomes.
+func (w *UnitWorker) Start(parent context.Context) error {
+	if parent == nil {
+		return fmt.Errorf("%w: worker context is required", store.ErrValidation)
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	if w.started {
+		return fmt.Errorf("unit worker already started")
+	}
+	if err := w.store.RecoverGoUnits(parent, time.Now().UTC()); err != nil {
+		return err
+	}
+	w.ctx, w.cancel = context.WithCancel(parent)
+	w.done = make(chan struct{})
+	w.started = true
+	go w.loop()
+	return nil
+}
+
+func (w *UnitWorker) Wake() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (w *UnitWorker) Stop(ctx context.Context) error {
+	w.begin.Lock()
+	if !w.started {
+		w.begin.Unlock()
+		return nil
+	}
+	cancel, done := w.cancel, w.done
+	w.begin.Unlock()
+	cancel()
+	timer := time.NewTimer(15 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-done:
+		w.begin.Lock()
+		w.started = false
+		w.cancel, w.done = nil, make(chan struct{})
+		w.begin.Unlock()
+		return nil
+	case <-timer.C:
+		return fmt.Errorf("stop unit worker: deadline exceeded")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type unitResult struct {
+	job string
+	err error
+}
+
+func (w *UnitWorker) loop() {
+	defer close(w.done)
+	running := make(map[string]struct{})
+	results := make(chan unitResult, w.limit)
+	var runningCount = len(running)
+	defer func() {
+		for range runningCount {
+			<-results
+		}
+	}()
+	// Receive completed work before each poll to prevent a busy queue from
+	// starving completion cleanup.
+	collect := func() {
+		for {
+			select {
+			case result := <-results:
+				delete(running, result.job)
+				if result.err != nil {
+					log.Printf("unit execution stopped")
+				}
+			default:
+				return
+			}
+		}
+	}
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		if w.ctx.Err() != nil {
+			return
+		}
+		collect()
+		ids, err := func() ([]string, error) {
+			if remaining := w.limit - len(running); remaining > 0 {
+				return w.store.QueuedUnitIDs(w.ctx, remaining)
+			}
+			return nil, nil
+		}()
+		if err != nil && w.ctx.Err() == nil {
+			log.Printf("standalone unit queue unavailable")
+		}
+		if err == nil {
+			for _, id := range ids {
+				running[id] = struct{}{}
+				go func(jobID string) {
+					result := w.Process(w.ctx, jobID)
+					results <- unitResult{job: jobID, err: result}
+				}(id)
+			}
+		}
+		timer.Reset(w.interval)
+		select {
+		case <-w.ctx.Done():
+			return
+		case result := <-results:
+			delete(running, result.job)
+			if result.err != nil {
+				log.Printf("unit execution stopped")
+			}
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-w.wake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
+		}
+	}
+}
+
+// Process executes exactly one claim. No raw provider answer or error is
+// written to the Job record by this function.
+func (w *UnitWorker) Process(ctx context.Context, job string) error {
+	if ctx == nil {
+		return store.ErrValidation
+	}
+	execution, claimed, err := w.store.ClaimUnit(ctx, job, time.Now().UTC())
+	if err != nil || !claimed {
+		return err
+	}
+	var generateErr error
+	if execution.Changed {
+		_, generateErr = w.store.CompleteUnit(ctx, execution, store.UnitAnswer{}, time.Now().UTC())
+	} else {
+		answer, err := w.generate(ctx, execution, func(reservation context.Context) error {
+			if err := w.store.ReserveUnitProvider(reservation, execution, time.Now().UTC()); err != nil {
+				return err
+			}
+			execution.ProviderStarted = true
+			return nil
+		})
+		if err == nil {
+			_, generateErr = w.store.CompleteUnit(ctx, execution, answer, time.Now().UTC())
+		} else {
+			generateErr = err
+		}
+	}
+	if generateErr == nil {
+		return nil
+	}
+	// Independent cancellation/time budget: an expired provider request must
+	// still record the terminal attempt outcome.
+	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, stopErr := w.store.StopUnit(stopCtx, execution.Scope.JobID, "RUNNING", time.Now().UTC())
+	if stopErr != nil {
+		return errors.Join(generateErr, stopErr)
+	}
+	return generateErr
+}

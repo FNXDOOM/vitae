@@ -2438,11 +2438,12 @@ paths:
       tags: [Mobile]
       summary: Start or follow one persisted unit regeneration
       description: |
-        Default-disabled adapter for RESUME and COVER_LETTER only. It requires both
-        DOSSIER_GO_REGENERATION_ENABLED=true and DOSSIER_NEXT_INTERNAL_URL, plus the
-        internal Next.js RPC and a writable device session advertising
-        documents.regenerateUnit. Disabled requests return 404 before authentication
-        or executor work. Next.js remains the only AI executor.
+        Default-disabled adapter for RESUME and COVER_LETTER only. Bridge mode requires
+        DOSSIER_GO_REGENERATION_ENABLED=true and DOSSIER_NEXT_INTERNAL_URL. Standalone
+        instead requires standalone mode, that flag, DOSSIER_GO_DOCUMENT_REGENERATION
+        and a configured real unit worker/provider. Disabled requests return 404
+        before authentication or executor work. No endpoint implies connectivity to
+        a live provider.
 
         The unit must already be persisted in the current document; trimmed or
         materialized frame units are not created. expectedDocumentRevision must match
@@ -3879,7 +3880,7 @@ components:
         documents.regenerateUnit:
           type: boolean
           example: false
-          description: True only when the default-off adapter is fully configured and the device is writable; status GET remains available to read-only tokens for their own existing jobs.
+          description: True when a signed bridge or fully configured independent unit executor exists and a writable personal device may use it. Standalone browser-cookie callers are excluded; read-only status for their own work may remain available.
         documents.refine: { type: boolean, example: false }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
