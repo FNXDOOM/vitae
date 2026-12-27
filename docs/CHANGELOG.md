@@ -5,6 +5,12 @@ including any changes to installation, migrations or the source offer.
 
 ## Unreleased
 
+### 2026-12-27 — Standalone source downloads
+
+- Added `vitae-source` for reviewing and building the source archive with Go.
+  The sign-in page links to the license from that archive. When configured,
+  the ZIP must contain `vitae/NOTICE.md` and `vitae/LICENSE` at startup.
+
 ### 2026-12-27 — Standalone document recovery
 
 - Paired devices can check earlier unit rewrites and whole-document jobs

@@ -141,7 +141,9 @@ API integrators should surface the same link wherever users interact with
 the service. A different web, Go or client revision requires its own matching
 source offer. Never assume a moving branch represents a deployed version.
 
-`yarn build` verifies [the source inventory](../source-manifest.json) and packs
+For standalone Go and Flutter, follow [the Go packaging instructions](STANDALONE.md#package-the-reviewed-source).
+
+For the legacy web service, `yarn build` verifies [the source inventory](../source-manifest.json) and packs
 the project into `public/vitae-source.zip` before compiling. Only reviewed
 paths and SHA-256-checked contents enter the ZIP. Text uses LF endings.
 The license and notice are also served at `/vitae-license.txt`. Keep both

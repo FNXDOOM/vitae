@@ -30,6 +30,10 @@ func (s *Server) standaloneRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /logout", s.browserPost)
 	if s.config.SourceArchive != "" {
 		mux.HandleFunc("GET /vitae-source.zip", s.sourceArchive)
+		mux.HandleFunc("GET /vitae-license.txt", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write(s.sourceLicense)
+		})
 	}
 	if s.config.FlutterDir != "" {
 		mux.HandleFunc("GET /api/browser/v1/session", s.browserBootstrap)

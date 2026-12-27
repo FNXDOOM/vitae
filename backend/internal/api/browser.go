@@ -1,14 +1,17 @@
 package api
 
 import (
+	"archive/zip"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
@@ -75,6 +78,10 @@ func (s *Server) checkWebFiles() error {
 		if err != nil || !info.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".zip") {
 			return fmt.Errorf("invalid source archive")
 		}
+		s.sourceLicense, err = readSourceLicense(file)
+		if err != nil {
+			return fmt.Errorf("read source archive license: %w", err)
+		}
 	}
 	if dir := s.config.FlutterDir; dir != "" {
 		for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js"} {
@@ -85,6 +92,34 @@ func (s *Server) checkWebFiles() error {
 		}
 	}
 	return nil
+}
+
+// Read only the two small public texts from the operator-supplied ZIP. Do not
+// extract files or expose an additional directory through the HTTP server.
+func readSourceLicense(file string) ([]byte, error) {
+	const maxText = 1 << 20
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer z.Close()
+	var out []byte
+	for _, name := range []string{"vitae/NOTICE.md", "vitae/LICENSE"} {
+		f, err := z.Open(name)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxText+1))
+		f.Close()
+		if err != nil || len(data) > maxText || len(data) == 0 || !utf8.Valid(data) {
+			return nil, fmt.Errorf("invalid %s", name)
+		}
+		if len(out) > 0 {
+			out = append(out, '\n')
+		}
+		out = append(out, data...)
+	}
+	return out, nil
 }
 
 func (s *Server) sourceArchive(w http.ResponseWriter, r *http.Request) {

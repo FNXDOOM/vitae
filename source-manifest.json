@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "44312e0cbe91b3448a8c0f96f0825398c739a3c2d29123430bf48758004e471e"
+    "67d0772fdbea80e86dac7d277a66e44588a7bd132ac253b6474473df22ae9135"
   ],
   "backend/.gitignore": [
     "100644",
@@ -129,7 +129,7 @@
   ],
   "backend/browser.openapi.yaml": [
     "100644",
-    "da54bc93801d4a5ca57185d99ca5421dda6d3c3bf6ab337439524d3c80478320"
+    "2573195b21e7be115fe3ae9cebd717107b496f0d8f635227788ac94615a4ff86"
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
@@ -150,6 +150,14 @@
   "backend/cmd/dossier-backend/retention_test.go": [
     "100644",
     "fbd628451d69cdabcc185d643c42d0885eaa4e1d2f6ed76cffbe96ac98655dcf"
+  ],
+  "backend/cmd/vitae-source/main.go": [
+    "100644",
+    "916f8ce102ba84985f312ee17d02bc0f514899b6f994b5e8026c140112aab095"
+  ],
+  "backend/cmd/vitae-source/main_test.go": [
+    "100644",
+    "fc8f63a1934cf1095e5c3b6d609847d5bae866b5fa31ab375242a2a7e1da7ced"
   ],
   "backend/go.mod": [
     "100644",
@@ -213,7 +221,7 @@
   ],
   "backend/internal/api/browser.go": [
     "100644",
-    "5532b542dfd783074e5c9238850237f9e8adfc194a7dd45c3f4c2fafc7eee385"
+    "c439115f638631e2b45f7d3d981dfbbca37bd349a54b6e425cfa58e9e20bf2ca"
   ],
   "backend/internal/api/custom_sections.go": [
     "100644",
@@ -505,7 +513,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "fb20efbd36d987966fac25cd37b10ef38c1048c75011963a3e095990c175773a"
+    "390b50de3a825c1d9f5950a8b6260779707b9748fa48a43372df541774c928db"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -519,17 +527,21 @@
     "100644",
     "ceb0142c6d9f1a4b706d0b4d0d044b4b29dc7a1e16f2e855b9a6a82749754aec"
   ],
+  "backend/internal/api/source_test.go": [
+    "100644",
+    "41005ebfb30e12265575d9f5f981564a8da795f9519381e8d794d1a163e316f6"
+  ],
   "backend/internal/api/standalone.go": [
     "100644",
-    "879819e31163612e45b831239bf10db5c688f14825daaed43c6d36d690d356c0"
+    "8a7b06f3d725c9b3692cb70b0d570c0e4f321689e024441be132b2fb80655741"
   ],
   "backend/internal/api/standalone.html": [
     "100644",
-    "d2bc8722f092211e31107c9da8b03f2ce84d20da269fa5428950f219e2230e67"
+    "cf162cd5a98066ac9d9850c5fefe1129e058bbfcb681a6147a1efc4345fceedd"
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "260ea96895805f9022d42fbc1dc052708272372dc780b47be322eb7b094ff399"
+    "4065dcfda470e9f87c8253a41ddd3f6a88be475d8282ef3928409cc3cf2eb9b5"
   ],
   "backend/internal/api/web_applications.go": [
     "100644",
@@ -1245,7 +1257,7 @@
   ],
   "docs/CHANGELOG.md": [
     "100644",
-    "b1d86f040c5dafc029700ee243a873cf1284f3d15012b3224843e44bcccdcd15"
+    "1cb62056645188c911c77e1afaead6b10d35ba6f7073af5decf7d99c504ef2f3"
   ],
   "docs/CONTRIBUTING.md": [
     "100644",
@@ -1293,11 +1305,11 @@
   ],
   "docs/SELF_HOSTING.md": [
     "100644",
-    "8e414c8f23f860c0ee5b3f15e890f7b816f0001408635788ebe0e926dc01e41e"
+    "7d91410503ecb912601b71e731e0471ec26a3768733c30e4fc3dfc09181a20ca"
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "20c18e24115c1aa6acd27c65cdbeb88aa4db2b29fc6ad85648a7b4f473a768bd"
+    "f069c6f21409d93ebbe5e352d65c3f05da9c383f14dc42bb1f76b811daf23666"
   ],
   "docs/WORKSPACE.md": [
     "100644",

@@ -48,7 +48,7 @@ footer button:hover{background:none;color:#193e2e}
 {{end}}
 <footer>
 {{if .SignedIn}}{{if .Flutter}}<a href="/">Open Vitae</a>{{end}}<form method="post" action="/logout"><button>Sign out</button></form>{{end}}
-{{if .Source}}<a href="/vitae-source.zip">Download source</a>{{end}}
+{{if .Source}}<a href="/vitae-source.zip">Download source</a><a href="/vitae-license.txt">License</a>{{end}}
 </footer>
 </main>
 </html>

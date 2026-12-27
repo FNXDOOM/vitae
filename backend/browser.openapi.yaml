@@ -10,6 +10,26 @@ info:
     a same-origin Origin. DELETE /api/mobile/v1/session signs out this browser
     in this mode. The native bearer contract is unchanged.
 paths:
+  /vitae-source.zip:
+    get:
+      summary: Download the operator's reviewed source archive without signing in
+      responses:
+        '200':
+          description: Corresponding source for this build
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '404': {description: Source archive not configured}
+  /vitae-license.txt:
+    get:
+      summary: Read the notice and license bundled with the source archive
+      responses:
+        '200':
+          description: Public license text
+          content:
+            text/plain:
+              schema: {type: string}
+        '404': {description: Source archive not configured}
   /login:
     get:
       responses:

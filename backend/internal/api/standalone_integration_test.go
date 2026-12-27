@@ -3,6 +3,8 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -57,12 +59,39 @@ func standaloneWithFiles(t *testing.T, dir, archive string) *testAPI {
 
 func TestStandaloneWeb(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js", "private.txt", "vitae-source.zip"} {
+	for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js", "private.txt"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e := standaloneWithFiles(t, dir, filepath.Join(dir, "vitae-source.zip"))
+	var source bytes.Buffer
+	z := zip.NewWriter(&source)
+	for _, name := range []string{"NOTICE.md", "LICENSE"} {
+		file, err := z.Create("vitae/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(file, name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, "vitae-source.zip")
+	if err := os.WriteFile(archive, source.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e := standaloneWithFiles(t, dir, archive)
+	if r := e.request(t, "GET", "/vitae-license.txt", nil, nil); r.Code != 200 || r.Body.String() != "NOTICE.md\n\nLICENSE\n" || r.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Fatalf("missing public notice and license: %d", r.Code)
+	}
+	if r := e.request(t, "GET", "/login", nil, nil); !strings.Contains(r.Body.String(), `href="/vitae-license.txt"`) {
+		t.Fatal("missing license link")
+	}
+	if r := e.request(t, "GET", "/vitae-source.zip", nil, nil); !bytes.Equal(r.Body.Bytes(), source.Bytes()) {
+		t.Fatal("source archive mismatch")
+	}
 	for path, want := range map[string]int{"/": 303, "/index.html": 303, "/private.txt": 404, "/vitae-source.zip": 200, "/assets/": 404, "/main.dart.js": 200, "/api/browser/v1/session": 401} {
 		if got := e.request(t, "GET", path, nil, nil); got.Code != want {
 			t.Fatalf("%s: %d", path, got.Code)

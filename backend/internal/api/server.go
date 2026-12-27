@@ -99,6 +99,7 @@ type Store interface {
 type Server struct {
 	verifyPassword func(string) bool
 	loginSlots     chan struct{}
+	sourceLicense  []byte
 	store          Store
 	auth           *auth.Authenticator
 	config         config.Config
