@@ -504,6 +504,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       editDetails:
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
+      documentAIStatusEnabled: _capabilities['documents.aiStatus'] != false,
       pdf: _capabilities['pdf.export'] == true,
       styles: _capabilities['pdf.styles'] == true,
       gmail: _capabilities['gmail.read'] == true,
@@ -520,6 +521,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ? item.revision
           : null,
       regenerationEnabled: _regenerationEnabled,
+      regenerationStatusEnabled:
+          _capabilities['documents.regenerationStatus'] != false,
     );
   }
 
@@ -557,6 +560,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             open.application.revision == next.application.revision) &&
         open.writeRevision == next.writeRevision &&
         open.generate == next.generate &&
+        open.documentAIStatusEnabled == next.documentAIStatusEnabled &&
         open.pdf == next.pdf &&
         open.styles == next.styles &&
         open.gmail == next.gmail &&
@@ -573,6 +577,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         ((!next.schedule && !next.changeInterview) ||
             open.application.revision == next.application.revision) &&
         open.refine == next.refine &&
+        open.regenerationStatusEnabled == next.regenerationStatusEnabled &&
         open.regenerationEnabled == next.regenerationEnabled) {
       return;
     }
@@ -662,6 +667,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         item.id,
         scope.documentsEnabled,
         scope.regenerationEnabled,
+        scope.regenerationStatusEnabled,
+        scope.documentAIStatusEnabled,
       )),
       api: scope.api,
       device: scope.device,
@@ -677,6 +684,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       refineRevision: scope.refine ? item.revision : null,
       onRestore: () => unawaited(_run(_sync)),
       regenerationEnabled: scope.regenerationEnabled,
+      regenerationStatusEnabled: scope.regenerationStatusEnabled,
+      documentAIStatusEnabled: scope.documentAIStatusEnabled,
       regenerationStore: _regenerationStore,
       isScopeCurrent: () =>
           mounted &&
@@ -1957,6 +1966,8 @@ class _LiveDetailsScope {
     required this.tickPrep,
     required this.editDetails,
     required this.regenerationEnabled,
+    required this.regenerationStatusEnabled,
+    required this.documentAIStatusEnabled,
     required this.writeRevision,
     required this.generate,
     required this.pdf,
@@ -1981,6 +1992,8 @@ class _LiveDetailsScope {
   final bool activity, changeActivity, deleteNote, tickPrep;
   final bool editDetails;
   final bool regenerationEnabled;
+  final bool regenerationStatusEnabled;
+  final bool documentAIStatusEnabled;
   final String? writeRevision;
   final bool generate;
   final bool pdf;

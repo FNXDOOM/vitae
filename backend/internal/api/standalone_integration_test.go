@@ -194,9 +194,17 @@ func TestStandaloneWeb(t *testing.T) {
 	e.server.config.GmailDrafts = true
 	e.server.config.GmailStatus = true
 	e.server.config.Positions, e.server.config.PositionStatus = true, true
+	e.server.config.RegenerationStatus = true
+	e.server.config.DocumentAIStatus = true
 	caps := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities
-	if caps["gmail.status"] || caps["positions.status"] {
+	if caps["gmail.status"] || caps["positions.status"] || caps["documents.regenerationStatus"] || caps["documents.aiStatus"] {
 		t.Fatal("native receipt checks advertised to browser")
+	}
+	if r := e.request(t, "GET", "/api/mobile/v1/applications/app-sent/documents/RESUME/ai/job?profileId=profile-1", nil, first); r.Code != 404 {
+		t.Fatalf("browser document job check: %d", r.Code)
+	}
+	if r := e.request(t, "GET", "/api/mobile/v1/applications/app-sent/documents/RESUME/regenerations/job?profileId=profile-1&unitId=summary", nil, first); r.Code != 404 {
+		t.Fatalf("browser rewrite check: %d", r.Code)
 	}
 	for _, path := range []string{scoreEndpoint, searchEndpoint} {
 		if r := e.request(t, "GET", path+"profile-1", nil, first); r.Code != 404 {

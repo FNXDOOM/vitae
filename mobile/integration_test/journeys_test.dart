@@ -11,6 +11,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vitae_mobile/data/demo_data.dart';
 import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/data/regeneration_attempt_store.dart';
 import 'package:vitae_mobile/data/reply_receipt_store.dart';
 import 'package:vitae_mobile/data/search_receipt_store.dart';
 import 'package:vitae_mobile/design/tokens.dart';
@@ -285,45 +286,92 @@ void main() {
   }
 
   if (config['journey'] == 'standalone-documents') {
-    testWidgets('Standalone: retry a lost edit then confirm a restore', (
-      t,
-    ) async {
-      await launch(t);
-      await tap(t, find.text('Docs'));
-      await tap(t, find.text('Forma Studio'));
-      await tap(t, find.text('Resume'));
-      await wait(t, find.text('Current summary'));
-      final card = find
-          .ancestor(
-            of: find.text('Current summary'),
-            matching: find.byType(PaperCard),
-          )
-          .first;
-      await tap(t, find.descendant(of: card, matching: find.text('Edit')));
-      const replacement = 'Edited through standalone Go.';
-      await t.enterText(find.byType(TextFormField).last, replacement);
-      await t.pump();
-      transport.loseNextEdit = true;
-      await tap(t, find.text('Save'));
-      await tap(t, find.text('Retry save'));
-      await wait(t, find.text(replacement));
-      expect(transport.attempts, hasLength(2));
-      expect(transport.attempts.first.$1, isNotEmpty);
-      expect(transport.attempts.first, transport.attempts.last);
-      await tap(t, find.text('Written'));
-      await tap(t, find.text('Restore version'));
-      expect(transport.attempts, hasLength(2));
-      await tap(t, find.text('Confirm restore'));
-      await wait(t, find.text('Old summary'));
-      expect(transport.attempts, hasLength(3));
-      final restored = await api.document(
-        device,
-        profile,
-        application,
-        DocumentKind.resume,
-      );
-      expect(restored.units!.single.text, 'Old summary');
-    });
+    testWidgets(
+      'Standalone: check document jobs, retry a lost edit and restore',
+      (t) async {
+        final attempts = RegenerationAttemptStore();
+        final whole = attempts.forDocuments();
+        await whole.create(
+          RegenerationAttemptRecord(
+            scope: RegenerationAttemptScope.fromDevice(
+              device,
+              profile,
+              application,
+              RegenerationKind.resume,
+              'generate',
+            ),
+            expectedDocumentRevision: config['revision'] as String,
+            idempotencyKey: draftKey(),
+            jobId: config['documentJob'] as String,
+            phase: RegenerationAttemptPhase.pending,
+          ),
+        );
+        await attempts.create(
+          RegenerationAttemptRecord(
+            scope: RegenerationAttemptScope.fromDevice(
+              device,
+              profile,
+              application,
+              RegenerationKind.resume,
+              'summary',
+            ),
+            expectedDocumentRevision: config['revision'] as String,
+            idempotencyKey: draftKey(),
+            jobId: config['job'] as String,
+            phase: RegenerationAttemptPhase.pending,
+          ),
+        );
+        await launch(t);
+        await tap(t, find.text('Docs'));
+        await tap(t, find.text('Forma Studio'));
+        await tap(t, find.text('Check status'));
+        expect(await whole.readAll(), isEmpty);
+        expect(await attempts.readAll(), hasLength(1));
+        expect(find.text('Generate Resume'), findsNothing);
+        await tap(t, find.text('Resume'));
+        await wait(t, find.text('Current summary'));
+        expect(find.text('Regenerate'), findsNothing);
+        await tap(t, find.text('Check status'));
+        await wait(
+          t,
+          find.text(
+            'Regeneration completed without replacing the changed part.',
+          ),
+        );
+        expect(await attempts.readAll(), isEmpty);
+        expect(transport.attempts, isEmpty);
+        final card = find
+            .ancestor(
+              of: find.text('Current summary'),
+              matching: find.byType(PaperCard),
+            )
+            .first;
+        await tap(t, find.descendant(of: card, matching: find.text('Edit')));
+        const replacement = 'Edited through standalone Go.';
+        await t.enterText(find.byType(TextFormField).last, replacement);
+        await t.pump();
+        transport.loseNextEdit = true;
+        await tap(t, find.text('Save'));
+        await tap(t, find.text('Retry save'));
+        await wait(t, find.text(replacement));
+        expect(transport.attempts, hasLength(2));
+        expect(transport.attempts.first.$1, isNotEmpty);
+        expect(transport.attempts.first, transport.attempts.last);
+        await tap(t, find.text('Written'));
+        await tap(t, find.text('Restore version'));
+        expect(transport.attempts, hasLength(2));
+        await tap(t, find.text('Confirm restore'));
+        await wait(t, find.text('Old summary'));
+        expect(transport.attempts, hasLength(3));
+        final restored = await api.document(
+          device,
+          profile,
+          application,
+          DocumentKind.resume,
+        );
+        expect(restored.units!.single.text, 'Old summary');
+      },
+    );
     return;
   }
 

@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "83cc0da1119b6a71d19e4ca8386de923b2b6031b27f18277620bdf7a9350e27b"
+    "44312e0cbe91b3448a8c0f96f0825398c739a3c2d29123430bf48758004e471e"
   ],
   "backend/.gitignore": [
     "100644",
@@ -237,7 +237,11 @@
   ],
   "backend/internal/api/document_ai.go": [
     "100644",
-    "8f3a781f5c3fb74035f6ca1f3031aac0a494b25f948e65136766ac05004be293"
+    "009c7b9b0a303641a2ccc56d4d94b518fe046d9c6b99a40d48b18756f388a321"
+  ],
+  "backend/internal/api/document_ai_status_integration_test.go": [
+    "100644",
+    "ad492835ef6fb069211448ac6a6b992979206bccc38c24c6e4780270cc003f11"
   ],
   "backend/internal/api/document_change.go": [
     "100644",
@@ -289,7 +293,7 @@
   ],
   "backend/internal/api/flutter_integration_test.go": [
     "100644",
-    "dc745564a079680ab5caa5224ce32cb89b9255617e5342ea9c4c22cff044a172"
+    "67ba2985e68b00d7847862bab167ead1921656852a779cc6b532a00ffbdb9921"
   ],
   "backend/internal/api/gmail_reply.go": [
     "100644",
@@ -337,7 +341,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "6a9caa885e8a3e4f5f24b67a51435b03a2bd6bdecc078514cea8b712bd38a511"
+    "456383bfa7b8b2d2688f309e280cc31302104624bc0774c3ab76601f77ed34f5"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -345,11 +349,11 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "d1e2c304e88ad28ce1ee1de0918aaa917f81c52e2303f8a03339b0878e6ee0ae"
+    "06fcb9da2765e4921b674928db2d51b262c7553bde5e4220a4d1ee6baeffb137"
   ],
   "backend/internal/api/mobile_test.go": [
     "100644",
-    "1d08476d03573cb41311076b140d0cbbfd0c1c1b614ae8c9f9edc9fc80f45664"
+    "c0d96bfa47d6f7bcce0a73d0056250472b251809b884d0b3f8f4f0f37a8618ea"
   ],
   "backend/internal/api/photo.go": [
     "100644",
@@ -413,11 +417,11 @@
   ],
   "backend/internal/api/regeneration.go": [
     "100644",
-    "5ba261499a3cb8737d739bd86b0dfd5ce1e31bd323bfeac223f27a4a20c34064"
+    "01cda6a928f946390529977c92a7bde41e0f0521425ca9458b8ed2cf55d813d8"
   ],
   "backend/internal/api/regeneration_fullstack_integration_test.go": [
     "100644",
-    "ddd670424af6edbf83f4dfe498807c185a9c97d0ee45d304582e02b188c83415"
+    "cbe794de904803ef93d3d5aa5b94e0dfa11a0f644a19fab46dee0c5f7349e382"
   ],
   "backend/internal/api/regeneration_fullstack_process_integration_test.go": [
     "100644",
@@ -459,6 +463,10 @@
     "100644",
     "0c6e017bc6e689f565499a9627354f4d063d2e72c8f50c510e9baaddaf979af8"
   ],
+  "backend/internal/api/regeneration_status_integration_test.go": [
+    "100644",
+    "1e2c83546c5f69a11ed5c9a8c13229b7997acf8a112f35e4a0f033dff4bc6162"
+  ],
   "backend/internal/api/regeneration_test.go": [
     "100644",
     "ce25789c693278c5bd44901977b719093997e9e4f7ca518f9e57c6afd78dfb60"
@@ -497,7 +505,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "151335026acd1e7011579878cdaecc9d795fe9eda0b60e2ec7f6ef73a103aa43"
+    "fb20efbd36d987966fac25cd37b10ef38c1048c75011963a3e095990c175773a"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -521,7 +529,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "1d6670a749ee41a3d4b1746b801f8df8a2e2c4760c30c13ac1db21c6135ed73d"
+    "260ea96895805f9022d42fbc1dc052708272372dc780b47be322eb7b094ff399"
   ],
   "backend/internal/api/web_applications.go": [
     "100644",
@@ -573,11 +581,11 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "1980eed09e46ab581c78a80b9060f3ce3ff5e7f43b8bcafa15abe4ea733bca45"
+    "be5e47244cbe0b52d9f64a39adf7c41e0f0b233c01fee546aab6532ad13d55ae"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
-    "d225136b965a627ee8fe9ca60c2166a18328171c64d08f85e1c0d3f24b9d92fc"
+    "fb3e8685aaec12fa5db5c8db0630135228588d02440a5d1436f8b5c162a6a927"
   ],
   "backend/internal/domain/activity.go": [
     "100644",
@@ -685,7 +693,7 @@
   ],
   "backend/internal/domain/regeneration.go": [
     "100644",
-    "46bc44dddcc32c2c05c7806f78255164bae2247f06a545505f0bcf04e7774a34"
+    "ee567f78f80586499776481e85c524b0c75d3846df1814d5e3665b3c64d6ef50"
   ],
   "backend/internal/domain/regeneration_replay.go": [
     "100644",
@@ -798,6 +806,10 @@
   "backend/internal/store/document.go": [
     "100644",
     "bd93af975cee5e25e9bfb7c7cd70dd0f5e502a1e665a25a71695ba2cbbf15cf3"
+  ],
+  "backend/internal/store/document_ai_status.go": [
+    "100644",
+    "b8d7f1de1349bd16dac01fc8d2deaa56b019bc9d4e834f971ad731a4788fe3fe"
   ],
   "backend/internal/store/document_change.go": [
     "100644",
@@ -969,7 +981,7 @@
   ],
   "backend/internal/store/regeneration.go": [
     "100644",
-    "d7275a5d4891d551638779c2ac5e17a1f9e6c0e6474f7aaaadc2fcf93b530e53"
+    "6b1c7e31516f0181762a0a236916967da4b4e85def308418da0d5fe9e45bdee5"
   ],
   "backend/internal/store/regeneration_integration_test.go": [
     "100644",
@@ -982,6 +994,10 @@
   "backend/internal/store/regeneration_replay_integration_test.go": [
     "100644",
     "dc8dd67122e78422e0a0c08cc2b8433d014b446f130e9fc17bc40272e1e0d764"
+  ],
+  "backend/internal/store/regeneration_status.go": [
+    "100644",
+    "3d3fbf849748a1d0f6d38185cba16d68585a907909fa1124d3d6d82d041a33d4"
   ],
   "backend/internal/store/reply_draft.go": [
     "100644",
@@ -1089,7 +1105,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "a0e0b8b2f91cb9aeeee8704afd20b68cdf52b5755912c6e5a7df1239c6a6cf7d"
+    "bbbfc13f8fbbeba15e261826f652cdb0bb6bd6b237c779e6dde518dc7b3bdf35"
   ],
   "captain-definition": [
     "100644",
@@ -1225,11 +1241,11 @@
   ],
   "docs/BACKEND.md": [
     "100644",
-    "42a4489e3e23b17fdd235e2141d7d5797aaad6a35fa29d86a3fcb69af702cf4e"
+    "7858c53de8582b809a9b1766ca1cbc1925ef89e0ebdadac042679d9281fb10c9"
   ],
   "docs/CHANGELOG.md": [
     "100644",
-    "31295ae36ae797c13ef4db52742476d01a0fe7d1475b8ef9a29f9d5b147bf8ee"
+    "b1d86f040c5dafc029700ee243a873cf1284f3d15012b3224843e44bcccdcd15"
   ],
   "docs/CONTRIBUTING.md": [
     "100644",
@@ -1249,7 +1265,7 @@
   ],
   "docs/MIGRATION_CHECKLIST.md": [
     "100644",
-    "57ae4f2cb7fdb0ec61e6f8853fc3788f14397272cf4b55559090cce39b605b77"
+    "fa30b07799e808868025eca23a35b749abd661fed002a9dc7ac83b76bb7a8404"
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
@@ -1261,7 +1277,7 @@
   ],
   "docs/MOBILE.md": [
     "100644",
-    "cd4cca0b15cc2748497181ee348825309efc619aa47794688d6c453a9ddd813d"
+    "634b98a1068a269d0b18150b07f44ff446e7d1968428ce716bc8bf12f09ea628"
   ],
   "docs/MOBILE_PLAN.md": [
     "100644",
@@ -1281,7 +1297,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "a040a0fa7e87756731d24bb7acf58c4941e64d81966229966da08c75d8a9938a"
+    "20c18e24115c1aa6acd27c65cdbeb88aa4db2b29fc6ad85648a7b4f473a768bd"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -1797,7 +1813,7 @@
   ],
   "mobile/integration_test/journeys_test.dart": [
     "100644",
-    "a5182f61848c0d3da1296fe2b2e6323b663d92a397175d2c3357d218107e3093"
+    "d2eb610d023dce16e17debb11593acacc35dbed29be529256db6ce59799c10bc"
   ],
   "mobile/ios/.gitignore": [
     "100644",
@@ -2097,7 +2113,7 @@
   ],
   "mobile/lib/features/live_documents_view.dart": [
     "100644",
-    "2212cb0cb8f3905bf532edf997915d79d9576345a6b5fe33cdd74a01751760b4"
+    "5ba898107323323edb4c8e303a8a144fba86d8fd7463144fab25dc44c8cf69e7"
   ],
   "mobile/lib/features/live_match.dart": [
     "100644",
@@ -2113,7 +2129,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "f109e870409f8d11368ae63867421fd687347bd92973bf6267ff9307374fc429"
+    "bb26e9268756b7d4382ad543d03ab1614a45f98c51c3b8d7c14d6de571c9c4c9"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -2317,7 +2333,7 @@
   ],
   "mobile/test/live_documents_view_test.dart": [
     "100644",
-    "7bf526853155b6399c453bbda7b92bf5dd69e00616b0be9455bd55a10e3cdbe3"
+    "2993da7a51c88e310bf770dd775b4b616f1acdc6e2016b33dab88fd22865d2a2"
   ],
   "mobile/test/live_positions_test.dart": [
     "100644",

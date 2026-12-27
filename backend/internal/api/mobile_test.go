@@ -14,7 +14,7 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 	const coreWrites = " applications.create applications.status applications.firstSend"
 	const localReads = " activity.read positions.read agentDrafts.read agentDrafts.documents agentDrafts.web profile.skills.read profile.basics.read"
 	const localWrites = " applications.edit activity.change profile.addMatchSkill positions.change positions.unsave profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.change"
-	const remoteReads = " gmail.read inbox.read calendar.read pdf.export pdf.styles"
+	const remoteReads = " gmail.read inbox.read calendar.read pdf.export pdf.styles documents.regenerationStatus documents.aiStatus"
 	const remoteWrites = " documents.generate documents.refine documents.change documents.regenerateUnit positions.search positions.score agentDrafts.decide agentDrafts.prepare gmail.drafts gmail.reply gmail.delivery inbox.manage calendar.create calendar.change"
 	local := config.Config{
 		ApplicationDetails: true, Activity: true, MatchSkills: true, ProfileSkills: true, ProfileBasics: true,
@@ -77,9 +77,11 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 		{"photo writer", config.Config{ProfilePhoto: true}, false, base + coreWrites + " profile.photo.read profile.photo.change profile.photo.restore"},
 		{"no internal URL", local, false, base + coreWrites + localReads + localWrites},
 		{"standalone review alone", config.Config{Standalone: true, AgentReview: true, AgentDocuments: true}, false, base + coreWrites + " agentDrafts.read agentDrafts.documents"},
+		{"standalone rewrite checks", config.Config{Standalone: true, RegenerationStatus: true}, true, base + " documents.regenerationStatus"},
+		{"standalone document checks", config.Config{Standalone: true, DocumentAIStatus: true}, false, base + coreWrites + " documents.aiStatus"},
 		{"reader with all flags", all, true, base + localReads + remoteReads},
 		{"writer with all flags", all, false, base + coreWrites + localReads + localWrites + remoteReads + remoteWrites},
-		{"missing parent flags", orphan, false, base + coreWrites + " applications.edit profile.skills.read profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.read profile.basics.change pdf.export pdf.styles documents.change documents.generate documents.refine documents.regenerateUnit"},
+		{"missing parent flags", orphan, false, base + coreWrites + " applications.edit profile.skills.read profile.skills.change profile.skills.renameGroup profile.skills.order profile.basics.read profile.basics.change pdf.export pdf.styles documents.change documents.generate documents.refine documents.regenerateUnit documents.regenerationStatus documents.aiStatus"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

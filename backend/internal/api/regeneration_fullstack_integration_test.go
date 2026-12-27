@@ -191,7 +191,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			}
 			return "false"
 		case "DOSSIER_GO_DOCUMENT_AI":
-			if scenario == "ai" || scenario == "ai-restart" || scenario == "flutter" {
+			if scenario == "ai" || scenario == "ai-restart" || scenario == "flutter" || scenario == "regeneration-status" {
 				return "true"
 			}
 			return "false"
@@ -231,12 +231,14 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	})
 	nextTarget.Store(nextURL)
 
-	if scenario == "agent-decisions" || scenario == "saved-mail" || scenario == "position-status" {
+	if scenario == "agent-decisions" || scenario == "saved-mail" || scenario == "position-status" || scenario == "regeneration-status" {
 		defer next.stop(t)
 		local := configuration
 		local.Standalone, local.AgentDecisions, local.NextInternalURL = true, true, ""
 		local.GmailStatus = scenario == "saved-mail"
 		local.PositionStatus = scenario == "position-status"
+		local.RegenerationStatus = scenario == "regeneration-status"
+		local.DocumentAIStatus = scenario == "regeneration-status"
 		local.TrustProxy = false
 		server, err := New(database.Store, requests.authenticator, local, application.logger)
 		if err != nil {
@@ -244,7 +246,10 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		direct := httptest.NewTLSServer(server)
 		defer direct.Close()
-		if scenario == "position-status" {
+		if scenario == "regeneration-status" {
+			verifyRegenerationStatusHandoff(t, requests, publicProxy, direct)
+			verifyDocumentAIStatusHandoff(t, requests, publicProxy, direct)
+		} else if scenario == "position-status" {
 			verifyPositionStatusHandoff(t, requests, publicProxy, direct)
 		} else if scenario == "saved-mail" {
 			verifySavedMailHandoff(t, requests, publicProxy, direct)

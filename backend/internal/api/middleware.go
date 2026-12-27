@@ -229,7 +229,7 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 	if len(parts) >= 4 && parts[1] == "documents" {
 		switch parts[3] {
 		case "ai":
-			return !s.documentAIReady()
+			return !s.documentAIAllowed(method)
 		case "pdf":
 			return !s.config.PDFRead || s.config.NextInternalURL == ""
 		}
@@ -240,7 +240,7 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 func (s *Server) requireTransport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request.Method, request.URL.Path) ||
-			(isRegenerationRequest(request) && !s.regenerationReady()) ||
+			(isRegenerationRequest(request) && !s.regenerationAllowed(request.Method)) ||
 			(!s.documentWritesReady() && isDocumentChangeRequest(request)) {
 			writer.WriteHeader(http.StatusNotFound)
 			return

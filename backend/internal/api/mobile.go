@@ -430,7 +430,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["applications.firstSend"] = false
 	}
 	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly
+	allowed["documents.regenerationStatus"] = s.regenerationAllowed(http.MethodGet) && !identity.Web
 	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly
+	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && !identity.Web
 	allowed["documents.refine"] = s.documentAIReady() && !identity.ReadOnly
 	if s.savedMailReady() {
 		allowed["gmail.read"] = true

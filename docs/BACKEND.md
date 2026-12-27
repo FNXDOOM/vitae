@@ -238,7 +238,9 @@ GET http://127.0.0.1:8081/api/health
 | DOSSIER_GO_VERSION | no | 0.8.0 |
 | DOSSIER_GO_PAIRING_TTL | no | 5m; allowed 30s–15m |
 | DOSSIER_GO_DEVICE_TTL | no | 720h (30 days); allowed 1h–8760h |
-| DOSSIER_GO_REGENERATION_ENABLED | no | false; public start/status routes remain 404 until explicitly enabled |
+| DOSSIER_GO_REGENERATION_ENABLED | no | false; signed unit regeneration start and status routes |
+| DOSSIER_GO_REGENERATION_STATUS | no | false; standalone GET for an existing paired unit rewrite |
+| DOSSIER_GO_DOCUMENT_AI_STATUS | no | false; standalone GET for prior paired generation and refinement |
 | DOSSIER_GO_DOCUMENT_WRITES | no | false; standalone Go handles edits and restores locally, bridge mode requires the internal URL |
 | DOSSIER_GO_RETENTION | no | false; standalone only, enables [scheduled cleanup](STANDALONE.md#scheduled-cleanup) |
 | DOSSIER_GO_RETENTION_DATA_DIR | no | empty; optional absolute private data directory for old PDF ZIP cleanup |
@@ -402,7 +404,8 @@ For deployment, rehearse draining the actual Go and Next services with controlle
 - Recovery resumes only current `QUEUED` attempts with an explicit false marker. Interrupted preparation becomes `FAILED_PRE_PROVIDER`; post-marker interruptions, including a committed write without job acknowledgment, are quarantined. Legacy interrupted work has unknown provider state. Attempt history survives Job deletion until application deletion. The ten-field v1 projection stays unchanged. No mobile retry is enabled, even for definite pre-provider failures. Ambiguous retry would require provider idempotency or a verifiable receipt.
 - The first execution slice is start/poll only. Browser jobs retain their existing recovery and retry behavior. `MobileRequest` is required only for mobile-scoped commands; browser regeneration does not depend on the Go migration.
 - Mobile regeneration disables automatic SDK transport retries. A timeout, dropped connection or 503 can hide work already performed by the provider. A received answer with invalid JSON structure can still trigger the existing correction prompt within the same attempt. Count HTTP requests separately from attempts: correction and provider compatibility handling can require multiple requests.
-- Unit regeneration requires `DOSSIER_MOBILE_INTERNAL` on Next and `DOSSIER_GO_REGENERATION_ENABLED` plus `DOSSIER_NEXT_INTERNAL_URL` on Go. Go advertises its own configured capabilities. Next rechecks its flags independently. Whole-document AI, scoring and agent preparation have separate gates. All default off.
+- Starting unit regeneration requires `DOSSIER_MOBILE_INTERNAL` on Next and `DOSSIER_GO_REGENERATION_ENABLED` plus `DOSSIER_NEXT_INTERNAL_URL` on Go. Go advertises its own configured capabilities. Next rechecks its flags independently. Whole-document AI, scoring and agent preparation have separate gates. All default off.
+- [Standalone document status](STANDALONE.md#checking-earlier-document-jobs) uses `documents.regenerationStatus` and `documents.aiStatus`. Each permits the original pairing, including a device since made read-only, to check existing work. A unit job needs its durable request binding and a valid result for completion. A whole-document job needs the saved mobile scope; only a `SUCCEEDED` attempt confirms completion. Neither read changes the job, dispatches a provider request or clears a server reservation.
 
 ## Verify
 

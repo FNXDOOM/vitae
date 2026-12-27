@@ -5,6 +5,13 @@ including any changes to installation, migrations or the source offer.
 
 ## Unreleased
 
+### 2026-12-27 — Standalone document recovery
+
+- Paired devices can check earlier unit rewrites and whole-document jobs
+  through standalone Go. The two checks are independently disabled by default.
+  Flutter keeps pending requests when checks are disabled. Starting AI work
+  still requires the signed bridge.
+
 ### 2026-12-25 — Initial fork
 
 - Imported Dossier 1.16.0 and the existing FNXDOOM web, Go and Flutter work,

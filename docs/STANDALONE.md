@@ -30,6 +30,17 @@ Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writ
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
 
+## Checking earlier document jobs
+
+On the original paired device open **Docs**, select the application, then select **Check status** for a saved request. These independent options default to off:
+
+- `DOSSIER_GO_REGENERATION_STATUS=true` enables checks on a résumé or cover-letter part. Go checks the job input, document, profile, unit and original request binding. It returns the current document and version identifiers and timestamps, the fixed `Rewriting` step when present, and the outcome. It withholds the source text, rewrite, undo data, arbitrary step text and raw errors.
+- `DOSSIER_GO_DOCUMENT_AI_STATUS=true` enables checks on generation and refinement of an entire résumé or cover letter. A missing attempt or an unresolved phase, including `COMMITTED`, returns `UNKNOWN`. Only `SUCCEEDED` confirms completion.
+
+The same pairing can still check its jobs after becoming read-only. A new pairing or browser session cannot take them over. These settings never start or resume work. Let the original runner finish pending jobs before cutover. If a result is unknown, review the persisted document and version history before taking further action.
+
+To stop checks, disable the relevant setting and refresh the client session after restarting Go. The updated client preserves pending attempts while the server reports the checks disabled. Older clients can interpret a disabled route's 404 as an ambiguous result. Update them before disabling checks. For rollback, clear both standalone status flags, keep the jobs, receipts and attempts, and restore the corresponding bridge settings.
+
 ## Agent draft review
 
 Enable `DOSSIER_GO_AGENT_REVIEW=true` and `DOSSIER_GO_AGENT_DOCUMENTS=true` for **Track → Agent drafts → Read documents**. Check the text and verification warnings. To allow decisions, also set `DOSSIER_GO_AGENT_DECISIONS=true`. This separate flag defaults to off. Standalone mode cannot prepare new drafts or open the legacy layout editor.
@@ -68,7 +79,7 @@ Leave `DOSSIER_GO_RETENTION_DATA_DIR` empty for database-only cleanup. To remove
 
 Run `go -C backend test -tags=integration ./...` and, from `mobile/`, `flutter analyze` and `flutter test`. With the live build, Playwright Chromium and repository development dependencies installed, set `DOSSIER_TEST_STANDALONE_WEB=1` and run `go -C backend test -race -tags=integration -count=1 -run '^TestStandalone' ./internal/api`. The fixture starts a temporary loopback HTTPS server with a test certificate, creates a disposable database, signs in, syncs, reloads, approves a phone and signs out. For PostgreSQL point `DOSSIER_TEST_POSTGRES_URL` only at a disposable test cluster with database creation rights.
 
-For document and cleanup checks run `go -C backend test -tags=integration -race -count=1 -run '^(TestStandaloneDocument|TestStandaloneRetention|TestStandaloneWeb|TestDocumentChangeHandoff)' ./internal/api`. The handoff fixture uses the signed Next handler. With the Windows Flutter toolchain, set `DOSSIER_TEST_FLUTTER=1` and run `TestStandaloneFlutterDocumentsHTTPS` separately. It loses a real save acknowledgement, retries and restores an earlier résumé, then checks the database.
+For document and cleanup checks run `go -C backend test -tags=integration -race -count=1 -run '^(TestStandaloneDocument|TestStandaloneRegenerationStatus|TestStandaloneRetention|TestStandaloneWeb|TestDocumentChangeHandoff|TestRegenerationStatusHandoffHTTPS)' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for the handoff fixtures. With the Windows Flutter toolchain, set `DOSSIER_TEST_FLUTTER=1` and run `TestStandaloneFlutterDocumentsHTTPS` separately. It checks both kinds of saved jobs, loses a real save acknowledgement, retries and restores an earlier résumé, then checks the database.
 
 For review and mail checks run `go -C backend test -tags=integration -race -count=1 -run '^TestStandalone(Agent|SavedMail|Reply|MailStatus|Web$)|^TestAgentReviewQueue$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for `TestAgentDecisionHandoffHTTPS` and `TestSavedMailHandoffHTTPS`. With `DOSSIER_TEST_FLUTTER=1`, `TestStandaloneFlutterAgentHTTPS` and `TestStandaloneFlutterMailHTTPS` test confirmation, unsent drafts, delivery receipts and lost acknowledgements.
 

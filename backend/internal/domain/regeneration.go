@@ -14,6 +14,43 @@ import (
 // UnitRegenerationJobType is the existing runner's unit rewrite job type.
 const UnitRegenerationJobType = "regenerate-unit"
 
+type DocumentJobScope struct {
+	JobID, ApplicationID, ProfileID, TokenID string
+	Kind                                     DocumentKind
+}
+
+// Only public metadata can leave the status reader. The original job also
+// contains private text, undo information and potentially raw provider errors.
+type UnitRegenerationStatus struct {
+	Status, LatestVersionID                          string
+	Step, Failure, Outcome                           *string
+	OutcomeUnknown                                   bool
+	JobRevision, DocumentRevision, LatestVersionTime time.Time
+}
+
+// UnitRewriteOutcome validates both versions without returning their text.
+func UnitRewriteOutcome(raw []byte) (string, bool) {
+	value, ok := decodeDocumentJSON(raw)
+	if !ok {
+		return "", false
+	}
+	result, ok := value.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	switch result["outcome"] {
+	case "changed":
+		return "changed", true
+	case "rewritten":
+		_, before := parseDocumentUnit(result["previous"])
+		_, after := parseDocumentUnit(result["unit"])
+		if before && after {
+			return "rewritten", true
+		}
+	}
+	return "", false
+}
+
 // UnitRegenerationScope identifies one mobile job and its verified identity.
 type UnitRegenerationScope struct {
 	JobID         string

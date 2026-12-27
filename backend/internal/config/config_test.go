@@ -49,6 +49,29 @@ func TestStandaloneMailStatusConfig(t *testing.T) {
 	}
 }
 
+func TestStandaloneRegenerationStatusConfig(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_REGENERATION_STATUS": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("rewrite status allowed in bridge mode")
+	}
+	delete(env, "DOSSIER_GO_REGENERATION_STATUS")
+	env["DOSSIER_GO_DOCUMENT_AI_STATUS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("document status allowed in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DocumentAIStatus || cfg.GoDocumentAI || cfg.RegenerationStatus {
+		t.Fatal("unexpected document configuration", err)
+	}
+	delete(env, "DOSSIER_GO_DOCUMENT_AI_STATUS")
+	env["DOSSIER_GO_REGENERATION_STATUS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.RegenerationStatus || cfg.GoRegenerationEnabled {
+		t.Fatal("unexpected rewrite configuration", err)
+	}
+}
+
 func TestStandalonePositionStatusConfig(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_POSITION_STATUS": "true"}

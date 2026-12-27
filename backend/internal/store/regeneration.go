@@ -14,10 +14,14 @@ import (
 // VerifyUnitRegeneration verifies the complete mobile ownership and idempotency
 // path before the API asks the internal runner for job metadata.
 func (s *Store) VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error {
+	return s.verifyUnitRegeneration(ctx, s.db, scope)
+}
+
+func (s *Store) verifyUnitRegeneration(ctx context.Context, q rowQueryer, scope domain.UnitRegenerationScope) error {
 	if !validUnitRegenerationScope(scope) {
 		return ErrNotFound
 	}
-	row, err := s.loadUnitRegenerationRow(ctx, scope)
+	row, err := s.loadUnitRegenerationRow(ctx, q, scope)
 	if err != nil {
 		return err
 	}
@@ -40,50 +44,17 @@ func (s *Store) VerifyUnitRegeneration(ctx context.Context, scope domain.UnitReg
 		return fmt.Errorf("hash unit regeneration operation: %w", err)
 	}
 	operation := domain.UnitRegenerationJobType + ":" + operationHash
-	bound, err := s.hasUnitRegenerationBinding(ctx, scope.JobID, scope.TokenID, operation)
-	if err != nil {
-		return err
-	}
-	if !bound {
+	var bound int
+	err = q.QueryRowContext(ctx, s.rebind(`SELECT 1 FROM "MobileRequest"
+		WHERE "resourceId"=? AND "tokenId"=? AND operation=? LIMIT 1`),
+		scope.JobID, scope.TokenID, operation).Scan(&bound)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
-}
-
-func (s *Store) hasUnitRegenerationBinding(
-	ctx context.Context,
-	jobID string,
-	tokenID string,
-	expectedOperation string,
-) (found bool, err error) {
-	rows, err := s.db.QueryContext(
-		ctx,
-		s.rebind(`SELECT "operation" FROM "MobileRequest"
-			WHERE "resourceId" = ? AND "tokenId" = ?`),
-		jobID,
-		tokenID,
-	)
 	if err != nil {
-		return false, fmt.Errorf("load unit regeneration requests: %w", err)
+		return fmt.Errorf("load unit regeneration requests: %w", err)
 	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("close unit regeneration requests: %w", closeErr))
-		}
-	}()
-	for rows.Next() {
-		var operation sql.NullString
-		if scanErr := rows.Scan(&operation); scanErr != nil {
-			return false, fmt.Errorf("scan unit regeneration request: %w", scanErr)
-		}
-		if operation.Valid && operation.String == expectedOperation {
-			found = true
-		}
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return false, fmt.Errorf("read unit regeneration requests: %w", rowsErr)
-	}
-	return found, nil
+	return nil
 }
 
 func validUnitRegenerationScope(scope domain.UnitRegenerationScope) bool {
@@ -132,6 +103,7 @@ type unitRegenerationRow struct {
 
 func (s *Store) loadUnitRegenerationRow(
 	ctx context.Context,
+	q rowQueryer,
 	scope domain.UnitRegenerationScope,
 ) (unitRegenerationRow, error) {
 	query := `SELECT j."id", j."type", j."key", j."applicationId", j."input",
@@ -142,7 +114,7 @@ func (s *Store) loadUnitRegenerationRow(
 		WHERE j."id" = ? AND a."id" = ? AND a."profileId" = ?
 		AND a."archivedAt" IS NULL AND a."awaitingReview" = false`
 	var row unitRegenerationRow
-	err := s.db.QueryRowContext(
+	err := q.QueryRowContext(
 		ctx,
 		s.rebind(query),
 		string(scope.Kind),

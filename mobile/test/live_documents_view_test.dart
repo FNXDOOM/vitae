@@ -99,6 +99,8 @@ Widget viewerApp(
   String applicationId = 'app-1',
   bool enabled = true,
   bool regenerationEnabled = false,
+  bool regenerationStatusEnabled = true,
+  bool documentAIStatusEnabled = true,
   Device? device,
   RegenerationAttemptStore? regenerationStore,
 }) {
@@ -129,6 +131,8 @@ Widget viewerApp(
           refineRevision: aiRevision,
           enabled: enabled,
           regenerationEnabled: regenerationEnabled,
+          regenerationStatusEnabled: regenerationStatusEnabled,
+          documentAIStatusEnabled: documentAIStatusEnabled,
           regenerationStore:
               regenerationStore ??
               RegenerationAttemptStore(queue: regenerationQueue),
@@ -471,9 +475,15 @@ void main() {
       expect(posts, 1);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
-        viewerApp(api, device: device, aiRevision: revision),
+        viewerApp(api, device: device, documentAIStatusEnabled: false),
       );
       await tester.pumpAndSettle();
+      expect(find.textContaining('Status checks are disabled'), findsOneWidget);
+      expect(find.text('Check status'), findsNothing);
+      expect(gets, 0);
+      await tester.pumpWidget(viewerApp(api, device: device));
+      await tester.pumpAndSettle();
+      expect(find.text('Generate Resume'), findsNothing);
       expect(gets, 0);
       await tester.tap(find.text('Check status'));
       await tester.pumpAndSettle();
@@ -1717,6 +1727,7 @@ void main() {
     'running',
     'queued',
     'changed',
+    'status disabled',
     'failed',
     'unknown',
     'wrong job',
@@ -1824,13 +1835,32 @@ void main() {
       );
       addTearDown(api.close);
       await tester.pumpWidget(
-        viewerApp(api, device: device, regenerationStore: store),
+        viewerApp(
+          api,
+          device: device,
+          regenerationStore: store,
+          regenerationStatusEnabled: scenario != 'status disabled',
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Resume'));
       await tester.pumpAndSettle();
       expect(find.text('Regenerate'), findsNothing);
       final check = find.text('Check status');
+      if (scenario == 'status disabled') {
+        expect(check, findsNothing);
+        expect(
+          find.textContaining('Status checks are disabled'),
+          findsOneWidget,
+        );
+        expect(checks, 0);
+        expect(writes, 0);
+        expect(
+          (await store.readAll()).single.phase,
+          RegenerationAttemptPhase.pending,
+        );
+        return;
+      }
       await tester.ensureVisible(check);
       expect(checks, 0);
       await tester.tap(check);

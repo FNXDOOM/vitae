@@ -29,6 +29,8 @@ type Config struct {
 	FlutterDir            string
 	SourceArchive         string
 	GoRegenerationEnabled bool
+	RegenerationStatus    bool
+	DocumentAIStatus      bool
 	GoDocumentWrites      bool
 	GoDocumentAI          bool
 	PDFRead               bool
@@ -152,6 +154,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_POSITION_SEARCH":         &configuration.PositionSearch,
 		"DOSSIER_GO_POSITION_SCORE":          &configuration.PositionScore,
 		"DOSSIER_GO_POSITION_STATUS":         &configuration.PositionStatus,
+		"DOSSIER_GO_REGENERATION_STATUS":     &configuration.RegenerationStatus,
+		"DOSSIER_GO_DOCUMENT_AI_STATUS":      &configuration.DocumentAIStatus,
 		"DOSSIER_GO_ACTIVITY":                &configuration.Activity,
 		"DOSSIER_GO_NOTE_UNDO":               &configuration.NoteUndo,
 		"DOSSIER_GO_INTERVIEW_PREP":          &configuration.InterviewPrep,
@@ -215,6 +219,12 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.Retention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if configuration.RegenerationStatus && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_REGENERATION_STATUS requires standalone mode")
+	}
+	if configuration.DocumentAIStatus && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_DOCUMENT_AI_STATUS requires standalone mode")
 	}
 	if configuration.GmailStatus && (!configuration.Standalone || !configuration.GmailRead) {
 		problems = append(problems, "DOSSIER_GO_GMAIL_STATUS requires standalone mode and Gmail read")

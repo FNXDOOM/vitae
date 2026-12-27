@@ -34,7 +34,11 @@ type regenerationStartCommand struct {
 }
 
 func (s *Server) regenerationReady() bool {
-	return s.config.GoRegenerationEnabled && s.config.NextInternalURL != ""
+	return !s.config.Standalone && s.config.GoRegenerationEnabled && s.config.NextInternalURL != ""
+}
+
+func (s *Server) regenerationAllowed(method string) bool {
+	return s.regenerationReady() || (method == http.MethodGet && s.config.Standalone && s.config.RegenerationStatus)
 }
 
 func isRegenerationRequest(request *http.Request) bool {
@@ -65,7 +69,7 @@ func isRegenerationRequest(request *http.Request) bool {
 func (s *Server) regenerationRoute(next http.HandlerFunc, write bool) http.HandlerFunc {
 	device := s.requireDevice(next, write)
 	return func(writer http.ResponseWriter, request *http.Request) {
-		if !s.regenerationReady() {
+		if !s.regenerationAllowed(request.Method) {
 			writer.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -225,11 +229,17 @@ func (s *Server) validateNewRegenerationStart(
 }
 
 func (s *Server) handleRegenerationStatus(writer http.ResponseWriter, request *http.Request) {
-	if !s.regenerationReady() {
+	if !s.regenerationAllowed(request.Method) || identityFrom(request).Web {
 		writer.WriteHeader(http.StatusNotFound)
 		return
 	}
 	scope, fields := regenerationScope(request, request.URL.Query().Get("unitId"))
+	if s.config.Standalone {
+		query, err := url.ParseQuery(request.URL.RawQuery)
+		if err != nil || len(query) != 2 || len(query["profileId"]) != 1 || len(query["unitId"]) != 1 {
+			fields["unitId"] = "Choose one profile and one document part."
+		}
+	}
 	jobID := request.PathValue("jobId")
 	if !validID(jobID) {
 		fields["jobId"] = "Choose a valid regeneration job."
@@ -247,15 +257,19 @@ func (s *Server) handleRegenerationStatus(writer http.ResponseWriter, request *h
 		})
 		return
 	}
-	err := s.store.VerifyUnitRegeneration(request.Context(), domain.UnitRegenerationScope{
+	jobScope := domain.UnitRegenerationScope{
 		JobID:         jobID,
 		ProfileID:     scope.profileID,
 		ApplicationID: scope.applicationID,
 		TokenID:       identity.ID,
 		UnitID:        scope.unitID,
 		Kind:          scope.kind,
-	})
-	if err != nil {
+	}
+	if s.config.Standalone {
+		s.writeSavedRegeneration(writer, request, jobScope)
+		return
+	}
+	if err := s.store.VerifyUnitRegeneration(request.Context(), jobScope); err != nil {
 		s.storeError(writer, request, err)
 		return
 	}
@@ -280,6 +294,33 @@ func (s *Server) handleRegenerationStatus(writer http.ResponseWriter, request *h
 		return
 	}
 	s.writeJSON(writer, request, http.StatusOK, result.projection)
+}
+
+func (s *Server) writeSavedRegeneration(w http.ResponseWriter, r *http.Request, scope domain.UnitRegenerationScope) {
+	result, err := s.store.UnitRegenerationStatus(r.Context(), scope, s.now().UTC())
+	if errors.Is(err, store.ErrRewriteResult) {
+		s.writeRegenerationInternalError(w, r, errRegenerationUnavailable)
+		return
+	}
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	revision := func(t time.Time) regenerationTimestamp {
+		return regenerationTimestamp(t.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano))
+	}
+	retryable := false
+	p := regenerationProjection{JobID: scope.JobID, Status: result.Status, Step: result.Step, Error: result.Failure,
+		JobRevision: revision(result.JobRevision), DocumentRevision: revision(result.DocumentRevision),
+		Retryable: &retryable, OutcomeUnknown: &result.OutcomeUnknown, Outcome: result.Outcome}
+	if result.LatestVersionID != "" {
+		p.CurrentLatestVersion = &regenerationVersion{ID: result.LatestVersionID, CreatedAt: revision(result.LatestVersionTime)}
+	}
+	if !p.valid() {
+		s.writeRegenerationInternalError(w, r, errRegenerationUnavailable)
+		return
+	}
+	s.writeJSON(w, r, http.StatusOK, p)
 }
 
 func regenerationScope(request *http.Request, unitID string) (regenerationPublicScope, map[string]string) {

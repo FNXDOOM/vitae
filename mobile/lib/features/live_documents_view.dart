@@ -29,6 +29,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.refineRevision,
     this.onRestore,
     this.regenerationEnabled = false,
+    this.regenerationStatusEnabled = true,
+    this.documentAIStatusEnabled = true,
     this.isScopeCurrent,
     this.regenerationStore,
   });
@@ -51,6 +53,9 @@ class LiveDocumentsView extends StatefulWidget {
   /// The session computes this with the device writability check. Document
   /// reads are a separate capability and never enable regeneration.
   final bool regenerationEnabled;
+  // Older servers supported status reads without advertising a separate flag.
+  final bool regenerationStatusEnabled;
+  final bool documentAIStatusEnabled;
 
   /// Revalidates the owning route's scope before starts and async completions.
   final bool Function()? isScopeCurrent;
@@ -137,6 +142,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
+        oldWidget.documentAIStatusEnabled != widget.documentAIStatusEnabled ||
+        oldWidget.regenerationStatusEnabled !=
+            widget.regenerationStatusEnabled ||
         oldWidget.regenerationEnabled != widget.regenerationEnabled;
     if (!scopeChanged) return;
     _cancelRegeneration();
@@ -190,7 +198,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       attempt.profile == widget.profile &&
       attempt.applicationId == widget.applicationId &&
       widget.enabled &&
-      (attempt.statusOnly || widget.regenerationEnabled) &&
+      (attempt.statusOnly
+          ? widget.regenerationStatusEnabled
+          : widget.regenerationEnabled) &&
       (widget.isScopeCurrent?.call() ?? true);
 
   Future<List<DocumentSummary>> _loadDocuments() => _track(
@@ -297,6 +307,12 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           'Regeneration start is ambiguous. Check the saved document or web app before trying again.',
         );
       case RegenerationAttemptPhase.pending:
+        if (!widget.regenerationStatusEnabled) {
+          return const _RegenerationState(
+            _RegenerationPhase.pending,
+            'Status checks are disabled. Your pending rewrite is saved on this device.',
+          );
+        }
         return const _RegenerationState(
           _RegenerationPhase.pending,
           'Check whether your previous regeneration finished.',
@@ -385,6 +401,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     final key = _regenerationKey(kind, scope.unitId);
     final jobId = record.jobId;
     if (jobId == null ||
+        !widget.regenerationStatusEnabled ||
         _manual != null ||
         _activeRegeneration != null ||
         _regenerationStoreBlocked ||
@@ -913,7 +930,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         _activeRegeneration != null ||
         (saved == null && (!_canStartAI || revision == null)) ||
         (saved != null &&
-            (!identical(saved, _whole) ||
+            (!widget.documentAIStatusEnabled ||
+                !identical(saved, _whole) ||
                 saved.phase != RegenerationAttemptPhase.pending))) {
       return;
     }
@@ -1047,8 +1065,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       if (!current()) return;
       setState(() {
         _whole ??= record;
-        _wholeMessage =
-            'Could not confirm the AI request. Check the web app before making another change.';
+        _wholeMessage = saved == null
+            ? 'Could not confirm the AI request. Review the saved document before making another change.'
+            : 'Status unavailable. The request is still saved on this device.';
       });
     } finally {
       if (current()) setState(() => _wholeBusy = false);
@@ -1311,13 +1330,18 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           const Text('Checking AI request…')
         else if (_whole case final record?) ...[
           Text(switch (record.phase) {
+            RegenerationAttemptPhase.pending
+                when !widget.documentAIStatusEnabled =>
+              'Status checks are disabled. Your document request is saved on this device.',
             RegenerationAttemptPhase.pending =>
               'Check whether the ${_kindLabel(_documentKind(record.scope.kind))} is ready.',
             RegenerationAttemptPhase.failed =>
-              'AI generation stopped before writing. Review the application on the web.',
-            _ => 'AI outcome unknown. Review the saved document on the web.',
+              'AI generation stopped before writing. Review the application.',
+            _ =>
+              'AI outcome unknown. Review the saved document before making another change.',
           }),
-          if (record.phase == RegenerationAttemptPhase.pending)
+          if (record.phase == RegenerationAttemptPhase.pending &&
+              widget.documentAIStatusEnabled)
             TextButton(
               onPressed: () =>
                   _documentAI(_documentKind(record.scope.kind), saved: record),
@@ -1868,7 +1892,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (state != null) _regenerationStatus(state),
-        if (pending != null && eligible) ...[
+        if (pending != null &&
+            eligible &&
+            widget.regenerationStatusEnabled) ...[
           const SizedBox(height: 8),
           TextButton.icon(
             onPressed:

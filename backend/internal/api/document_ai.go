@@ -11,7 +11,11 @@ import (
 )
 
 func (s *Server) documentAIReady() bool {
-	return s.config.GoDocumentAI && s.config.NextInternalURL != ""
+	return !s.config.Standalone && s.config.GoDocumentAI && s.config.NextInternalURL != ""
+}
+
+func (s *Server) documentAIAllowed(method string) bool {
+	return s.documentAIReady() || (method == http.MethodGet && s.config.Standalone && s.config.DocumentAIStatus)
 }
 
 type documentAIInput struct {
@@ -27,7 +31,7 @@ type documentAIStatus struct {
 }
 
 func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
-	if !s.documentAIReady() {
+	if !s.documentAIAllowed(r.Method) || identityFrom(r).Web {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -89,6 +93,17 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(fields) > 0 {
 		s.writeValidationError(w, r, fields)
+		return
+	}
+	if s.config.Standalone {
+		status, err := s.store.DocumentAIStatus(r.Context(), domain.DocumentJobScope{
+			JobID: job, ApplicationID: app, ProfileID: profile, Kind: kind, TokenID: identityFrom(r).ID,
+		}, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		s.writeJSON(w, r, http.StatusOK, documentAIStatus{JobID: job, Status: status})
 		return
 	}
 	reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileAIPath, command)

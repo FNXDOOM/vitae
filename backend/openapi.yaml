@@ -12,8 +12,8 @@ info:
     Native Flutter can use the Next.js bridge or standalone Go HTTPS with
     /login, /pair and /logout browser forms. The optional Flutter web build
     uses the separate browser contract in browser.openapi.yaml. Document
-    reads return persisted units, not a rendered WYSIWYG preview. Unit regeneration
-    is implemented only as a default-disabled start/status slice: Next.js remains
+    reads return persisted units, not a rendered WYSIWYG preview. Standalone
+    Go can check previously submitted mobile document jobs. Next.js remains
     the sole AI executor, and Go never calls a provider or writes an AI document.
     Manual edits and restores are independently disabled by default.
     Whole-document generation, refinement, PDF export, Gmail and Calendar
@@ -2498,6 +2498,8 @@ paths:
         operation. Browser/legacy and cross-token jobs are not adopted. Read-only
         device tokens may poll an existing job but cannot start one. The projection
         contains no provider input/result, document text, token ID, or hashes.
+        Standalone requires documents.regenerationStatus. A missing or invalid
+        completed result returns 502. Checking status never dispatches work.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -2570,6 +2572,7 @@ paths:
   /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}:
     get:
       summary: Check a whole-document job owned by this device
+      description: Standalone requires documents.aiStatus. The original pairing may check its saved generation or refinement. A missing or unresolved attempt on an owned job returns UNKNOWN.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -3871,6 +3874,8 @@ components:
         documents.read: { type: boolean, example: true, description: 'Scoped persisted units, trimming data, and version history; not a rendered preview.' }
         documents.generate: { type: boolean, example: false }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
+        documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
+        documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
         documents.regenerateUnit:
           type: boolean
           example: false

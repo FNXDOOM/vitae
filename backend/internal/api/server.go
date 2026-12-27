@@ -83,6 +83,8 @@ type Store interface {
 	GetDocumentVersion(ctx context.Context, scope domain.DocumentVersionScope) (domain.DocumentVersion, error)
 	ChangeDocument(context.Context, string, domain.DocumentChangeRequest, time.Time) (bool, error)
 	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
+	UnitRegenerationStatus(context.Context, domain.UnitRegenerationScope, time.Time) (domain.UnitRegenerationStatus, error)
+	DocumentAIStatus(context.Context, domain.DocumentJobScope, time.Time) (string, error)
 	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
 	CreatePairing(ctx context.Context, pairing domain.Pairing) error
 	PairingByID(ctx context.Context, id string) (domain.Pairing, error)
