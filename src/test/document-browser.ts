@@ -13,6 +13,7 @@ import { followsLayout, printCss } from "@/lib/themes";
 
 type Web = Awaited<ReturnType<typeof loadDocuments>>;
 type Render = {
+  printCss: string;
   profile: Omit<Web["profile"], "photo">;
   photo: string | null;
   language: string;
@@ -55,7 +56,7 @@ export function printPair(sample: string, web: Web, go: Render, letterUnits?: Un
   return {
     name: `${sample}-${go.letter ? "letter" : "resume"}`,
     web: `<style>${printCss((go.letter ? web.letter : web.resume)!.theme, paper)}</style>${renderToStaticMarkup(baseline)}`,
-    go: `<style>${printCss(go.layout.theme, go.layout.paper)}</style>${renderToStaticMarkup(candidate)}`,
+    go: `<style>${go.printCss}</style>${renderToStaticMarkup(candidate)}`,
   };
 }
 

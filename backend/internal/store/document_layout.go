@@ -142,12 +142,9 @@ func readFrozenTheme(raw []byte) *snapshotTheme {
 	if !ok || !object {
 		return nil
 	}
-	font := snapshotSchemaEnum("NEWSREADER", "GARAMOND", "SOURCE_SERIF", "LORA", "LIBRE_CASLON", "PLAYFAIR",
-		"FRAUNCES", "GEIST", "PLEX_SANS", "INTER", "MANROPE", "WORK_SANS", "SPACE_GROTESK", "JOST",
-		"ARCHIVO_WIDE", "PLEX_MONO", "JETBRAINS_MONO")
 	text := func(v any) bool { _, ok := v.(string); return ok }
 	required := map[string]func(any) bool{
-		"id": text, "name": text, "builtIn": snapshotSchemaBoolean, "headFont": font, "bodyFont": font, "accent": text,
+		"id": text, "name": text, "builtIn": snapshotSchemaBoolean, "headFont": validPDFFont, "bodyFont": validPDFFont, "accent": text,
 		"layout":       snapshotSchemaEnum("SINGLE", "SIDE_HEADINGS", "SPLIT", "SPLIT_END", "COLUMNS"),
 		"align":        snapshotSchemaEnum("LEFT", "CENTER"),
 		"headingStyle": snapshotSchemaEnum("RULE", "CAPS", "PLAIN", "BAR", "BAND", "WIDE", "BOLD_RULE"),

@@ -363,6 +363,10 @@
     "100644",
     "7658b0046f7121bdafe44d540c15b1210da06ed37040c778de68367bef1c3d29"
   ],
+  "backend/internal/api/pdf_export_integration_test.go": [
+    "100644",
+    "372b9f6e74c53a0b77fcabd25874fe953d67750ae3baa91593cd70e0aff24135"
+  ],
   "backend/internal/api/pdf_styles_integration_test.go": [
     "100644",
     "6d00fde9d6132acf8df8f82cee7f1a6c81a18631cca72a0a4031486cc726aae0"
@@ -433,7 +437,7 @@
   ],
   "backend/internal/api/regeneration_fullstack_integration_test.go": [
     "100644",
-    "03be99bfac5c65f498a49d6f8561b8318300187e7c9f32b0eea2127a0866b603"
+    "2f24c13cb290384e922d239667d801c57950eaaa8f83ca880c618c3a445a8cfd"
   ],
   "backend/internal/api/regeneration_fullstack_process_integration_test.go": [
     "100644",
@@ -545,7 +549,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "37ec88bd40d23ff0da6bb93a5d1a43e217e1590501a437ef39e3310699defc5f"
+    "1065dd44dbd74f334c2cf13854b6b62c164166e7529c751f1d342083957a2eb1"
   ],
   "backend/internal/api/web_applications.go": [
     "100644",
@@ -841,11 +845,19 @@
   ],
   "backend/internal/store/document_layout.go": [
     "100644",
-    "3d77c671b2758e927fb09ff6939e289321461b1cc2b4e58225413e15d45d7793"
+    "6bab135bf1859cd5c1afc15e9d3603d69c6155cc6f6fc845ae20e09c0836fb20"
+  ],
+  "backend/internal/store/document_print.go": [
+    "100644",
+    "d08c3d03a727c534d5397a3651b40266e8ae454e3ff898c8dea4b88578ba7920"
+  ],
+  "backend/internal/store/document_print_test.go": [
+    "100644",
+    "8b587f587f8b1420925382ee285ba8ad20dcdf475005968ed654ff6fc4b222cd"
   ],
   "backend/internal/store/document_render.go": [
     "100644",
-    "29b6b04bfe8173357fba0d763f45c07159ca510f8e69ea9b2c0a42c7e82d8a17"
+    "f75f15983168ddb4bd5cbc52fef75a2203bca834fec4c416bbfbb9dafb0f15dd"
   ],
   "backend/internal/store/document_render_test.go": [
     "100644",
@@ -967,6 +979,22 @@
     "100644",
     "4508b67062f0ee9f6f438aefbe674d28306cb074faeb53b8c34bc142e1b76fac"
   ],
+  "backend/internal/store/pdf_export.go": [
+    "100644",
+    "384cbc33935035dcc922c0a03708a1fca1cb3a123ae323ee50a279f542d09679"
+  ],
+  "backend/internal/store/pdf_filename.go": [
+    "100644",
+    "685784e1e7595ecee9a74edeeee114b369705c2a015f125a3942d9e690eef3a5"
+  ],
+  "backend/internal/store/pdf_filename_integration_test.go": [
+    "100644",
+    "f23afce52e4658c16c53c1934be89ebd40542ded6a9a64e58afa9bc96059ccc4"
+  ],
+  "backend/internal/store/pdf_filename_test.go": [
+    "100644",
+    "6043d042de74058aca50d76349d762f99af15a99a83221106f9510ec0a10c0c7"
+  ],
   "backend/internal/store/photo.go": [
     "100644",
     "cfbf214a84e60cde306a33805d6c291efe56ffd1142c793bcb3cf1596951a578"
@@ -1029,7 +1057,7 @@
   ],
   "backend/internal/store/resume_sections.go": [
     "100644",
-    "cca362b9f8022eefae264e2bea50bccd63578b49121571f27a8bbfe16d5554d6"
+    "0285067cda310c26d42614a6d588fa95e3515ce40610bd1f0e1bc042936fffad"
   ],
   "backend/internal/store/retention.go": [
     "100644",
@@ -1065,7 +1093,7 @@
   ],
   "backend/internal/store/themes.go": [
     "100644",
-    "111013b6012e35c84c75db259cb6278e1e61ce7cb611cb24c23ee3b03d403811"
+    "332de39a0756a2c20ae0abd90075acac7c3b997e40bf00b89d6e712bb549ce81"
   ],
   "backend/internal/store/themes.json": [
     "100644",
@@ -1293,7 +1321,7 @@
   ],
   "docs/MIGRATION_CHECKLIST.md": [
     "100644",
-    "4b6e374d42ff22d8a28b205258f9c196b96ea4f67be80501ac2f7034899fba94"
+    "cbe8f5c376c4d22237db6b00504941b5f6da0f7835f9b3923551d91ecab2f9ad"
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
@@ -1325,7 +1353,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "3810488a5072b7d929b22a1cfbc3f878a25dc7878dc2985f602434db5588b362"
+    "7d16643e68f48e516a5322cef065f04091dcc2aaceb26a10d9121d7e7381e346"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -7653,7 +7681,7 @@
   ],
   "src/test/document-browser.ts": [
     "100644",
-    "e069d8aa820f95824aa05c1952334d493eb1a5a327f28764992da21ee43cb552"
+    "95d1c92b4e0805528bd8819b0c2f1302db136616e09199b27d7ee3db1b371039"
   ],
   "src/test/empty-module.ts": [
     "100644",
@@ -7661,7 +7689,7 @@
   ],
   "src/test/first-send-helper.test.ts": [
     "100644",
-    "5315fa953a456e3ada9d7cc2447546d7bd510d769473ad58136b2723abb22f48"
+    "df33e92f892dbdab02ef5b2de5fe2a3831767279a4a56db075a63edd8dbb07de"
   ],
   "src/test/flutter-parity-helper.test.ts": [
     "100644",

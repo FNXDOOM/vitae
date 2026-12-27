@@ -14,7 +14,7 @@ it.skipIf(!url)("compares Go first send with Prisma and undoes the Go event", as
     const { changeOwnCopy, frozenDataForSend, frozenCopySchema } = await import("@/lib/frozen-copy");
     const { applyStatusChange, undoStatusChange } = await import("@/lib/status-changes");
     const { loadDocuments } = await import("@/lib/application-documents");
-    const { followsLayout, hasSidebar, withoutSidebar } = await import("@/lib/themes");
+    const { followsLayout, hasSidebar, printCss, withoutSidebar } = await import("@/lib/themes");
     const { resumeContent, sectionsWithContent } = await import("@/lib/resume-content");
     const { inSidebar, shownSections, sectionHeading } = await import("@/lib/resume-sections");
     const { createElement } = await import("react");
@@ -88,6 +88,8 @@ it.skipIf(!url)("compares Go first send with Prisma and undoes the Go event", as
         const { parts, ...frame } = render.letter ?? {};
         const letterUnits = kind === "COVER_LETTER" ? checkLetter(web, parts) : undefined;
         expect({ ...render, letter: render.letter === null ? null : frame }).toStrictEqual({
+          // Standalone output has no Next development badge to hide.
+          printCss: printCss(document!.theme, web.settings.paper).split("\n").filter((rule) => !rule.includes("nextjs-portal")).join("\n"),
           layout: {
             theme: document!.theme, paper: web.settings.paper, dateFormat: web.settings.dateFormat,
             sections: web.sections, ownSections: web.ownSections, ownCopy: web.ownCopy,

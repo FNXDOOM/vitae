@@ -19,10 +19,12 @@ type ResumeEntry struct {
 	Skills []string `json:"skills"`
 }
 
+func documentSpace(r rune) bool {
+	return r == '\ufeff' || (r != '\u0085' && unicode.IsSpace(r))
+}
+
 func documentTrim(text string) string {
-	return strings.TrimFunc(text, func(r rune) bool {
-		return r == '\ufeff' || (r != '\u0085' && unicode.IsSpace(r))
-	})
+	return strings.TrimFunc(text, documentSpace)
 }
 
 func (doc *DocumentRenderContext) resumeColumns() [][]ResumeSection {

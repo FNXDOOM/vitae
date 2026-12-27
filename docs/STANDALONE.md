@@ -99,6 +99,10 @@ For Find checks run `TestStandalonePositionStatus` and `TestStandaloneWeb`. With
 
 For theme checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(StandaloneThemeSeed|StandalonePDFStyles.*|PDFStylesHandoffHTTPS|StandaloneWeb)$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with the original web dependencies and build to compare every built-in field and the signed catalog. The standalone server and fresh initialization require neither.
 
+For the internal PDF checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(PDFExport.*|PDFFileName.*|PDFDisposition|StandaloneWeb|ApplicationReadFullStackHTTPS)$' ./internal/api ./internal/store`. With `DOSSIER_TEST_NEXT_FULLSTACK=1` these compare file names and response headers with the original implementation. The signed server supplies the PDF bytes. The other export tests use a test renderer to change records and revoke credentials while rendering. No standalone PDF endpoint is enabled by these checks.
+
+For the print layout comparison, set `DOSSIER_TEST_FIRST_SEND_PRISMA=1` and `DOSSIER_TEST_DOCUMENT_BROWSER=1` with the generated Prisma clients and Chromium available. Run `go -C backend test -tags=integration -race -count=1 -run '^TestFirstSendPrisma$' -v ./internal/store`. The candidate uses Go document inputs and page CSS. The original web components still draw both documents.
+
 To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, Gmail status, position status, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 
 ## Remaining dependencies

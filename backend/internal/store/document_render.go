@@ -15,6 +15,7 @@ import (
 // DocumentRenderContext contains private renderer inputs, never a mobile DTO.
 type DocumentRenderContext struct {
 	Layout            DocumentLayout        `json:"layout"`
+	PrintCSS          string                `json:"printCss"`
 	Profile           snapshotProfile       `json:"profile"`
 	Units             []domain.DocumentUnit `json:"units"`
 	Trimmed           []domain.TrimmedEntry `json:"trimmed"`
@@ -41,81 +42,108 @@ func (s *Store) GetDocumentRenderContext(ctx context.Context, applicationID, pro
 		return result, fmt.Errorf("%w: server time required", ErrValidation)
 	}
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
-		result = DocumentRenderContext{}
-		var source documentLayoutSource
-		if err := s.documentLayoutTx(ctx, tx, applicationID, profileID, kind, &source); err != nil {
-			return err
-		}
-		result.Layout = source.layout
-		var units, trimmed jsonColumn
-		var sentAt nullTimestamp
-		var photo, follow sql.NullBool
-		var frame LetterFrame
-		err := tx.QueryRowContext(ctx, s.rebind(`SELECT a."sentAt", a."showPhoto", a."followThemeLayout",
-			a."company", a."location", a."tone", a."language", d."units", d."trimmed"
-			FROM "Application" a JOIN "Document" d ON d."applicationId" = a."id"
-			WHERE a."id" = ? AND a."profileId" = ? AND d."kind" = ?
-			AND a."archivedAt" IS NULL AND a."awaitingReview" = false`), applicationID, profileID, kind).
-			Scan(&sentAt, &photo, &follow, &frame.Company, &frame.Location, &frame.Tone, &result.Language, &units, &trimmed)
-		if err != nil {
-			return notFoundOrWrap("document rendering inputs", err)
-		}
-		result.Units = domain.ParseDocumentUnits(units.Raw)
-		if result.Units == nil {
-			return ErrNotFound
-		}
-		result.Trimmed = domain.ParseTrimmedEntries(trimmed.Raw)
-		if result.Layout.OwnCopy != nil {
-			profile, _, _, ok := readExistingSnapshot(source.frozen)
-			if !ok {
-				return fmt.Errorf("cannot decode saved document profile")
-			}
-			result.Profile = profile
-		} else {
-			result.Profile, err = s.loadSnapshotProfileTx(ctx, tx, profileID, source.headline, source.summary, source.own)
-			if err != nil {
-				return err
-			}
-		}
-		if kind == domain.DocumentKindCoverLetter {
-			frame.Date = letterDay(now, sentAt)
-			result.Letter = &frame
-			return nil
-		}
-		if !follow.Valid {
-			follow.Bool = result.Layout.Theme.KeepsLayout
-		}
-		result.FollowThemeLayout = &follow.Bool
-		if photo.Valid && !photo.Bool {
-			return nil
-		}
-		// Photos always come from live profile fields, even on a sent copy.
-		var src string
-		err = tx.QueryRowContext(ctx, s.rebind(`SELECT "value" FROM "ProfileField"
-			WHERE "key" = 'photo' AND length("value") <= 700000
-			AND (? OR NOT EXISTS (SELECT 1 FROM "ProfileField"
-				WHERE "key" = 'photoOnResumes' AND "value" = 'false'))`), photo.Valid && photo.Bool).Scan(&src)
-		if err == sql.ErrNoRows {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("read resume photo: %w", err)
-		}
-		if validResumePhoto(src) {
-			result.Photo = &src
-		}
-		return nil
+		return s.documentRenderTx(ctx, tx, applicationID, profileID, kind, now, PDFStyle{}, &result)
 	})
 	if err != nil {
 		return DocumentRenderContext{}, err
 	}
-	if kind == domain.DocumentKindResume {
+	result.arrange()
+	return result, nil
+}
+
+func (s *Store) documentRenderTx(ctx context.Context, tx *sql.Tx, applicationID, profileID string, kind domain.DocumentKind, now time.Time, style PDFStyle, result *DocumentRenderContext) error {
+	*result = DocumentRenderContext{}
+	var source documentLayoutSource
+	if err := s.documentLayoutTx(ctx, tx, applicationID, profileID, kind, &source); err != nil {
+		return err
+	}
+	result.Layout = source.layout
+	// A temporary theme supplies its own font and layout defaults, even on
+	// a frozen copy. An explicit application layout preference still wins.
+	if style.ThemeID != "" {
+		theme, found, err := s.findSnapshotThemeTx(ctx, tx, style.ThemeID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrNotFound
+		}
+		result.Layout.Theme = theme
+	}
+	if style.HeadFont != "" {
+		result.Layout.Theme.HeadFont = style.HeadFont
+	}
+	if style.BodyFont != "" {
+		result.Layout.Theme.BodyFont = style.BodyFont
+	}
+	var units, trimmed jsonColumn
+	var sentAt nullTimestamp
+	var photo, follow sql.NullBool
+	var frame LetterFrame
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT a."sentAt", a."showPhoto", a."followThemeLayout",
+			a."company", a."location", a."tone", a."language", d."units", d."trimmed"
+			FROM "Application" a JOIN "Document" d ON d."applicationId" = a."id"
+			WHERE a."id" = ? AND a."profileId" = ? AND d."kind" = ?
+			AND a."archivedAt" IS NULL AND a."awaitingReview" = false`), applicationID, profileID, kind).
+		Scan(&sentAt, &photo, &follow, &frame.Company, &frame.Location, &frame.Tone, &result.Language, &units, &trimmed)
+	if err != nil {
+		return notFoundOrWrap("document rendering inputs", err)
+	}
+	result.Units = domain.ParseDocumentUnits(units.Raw)
+	if result.Units == nil {
+		return ErrNotFound
+	}
+	result.Trimmed = domain.ParseTrimmedEntries(trimmed.Raw)
+	if result.Layout.OwnCopy != nil {
+		profile, _, _, ok := readExistingSnapshot(source.frozen)
+		if !ok {
+			return fmt.Errorf("cannot decode saved document profile")
+		}
+		result.Profile = profile
+	} else {
+		result.Profile, err = s.loadSnapshotProfileTx(ctx, tx, profileID, source.headline, source.summary, source.own)
+		if err != nil {
+			return err
+		}
+	}
+	if kind == domain.DocumentKindCoverLetter {
+		frame.Date = letterDay(now, sentAt)
+		result.Letter = &frame
+		return nil
+	}
+	if !follow.Valid {
+		follow.Bool = result.Layout.Theme.KeepsLayout
+	}
+	result.FollowThemeLayout = &follow.Bool
+	if photo.Valid && !photo.Bool {
+		return nil
+	}
+	// Photos always come from live profile fields, even on a sent copy.
+	var src string
+	err = tx.QueryRowContext(ctx, s.rebind(`SELECT "value" FROM "ProfileField"
+			WHERE "key" = 'photo' AND length("value") <= 700000
+			AND (? OR NOT EXISTS (SELECT 1 FROM "ProfileField"
+				WHERE "key" = 'photoOnResumes' AND "value" = 'false'))`), photo.Valid && photo.Bool).Scan(&src)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read resume photo: %w", err)
+	}
+	if validResumePhoto(src) {
+		result.Photo = &src
+	}
+	return nil
+}
+
+func (result *DocumentRenderContext) arrange() {
+	result.PrintCSS = result.Layout.printCSS()
+	if result.Letter == nil {
 		columns := result.resumeColumns()
 		result.ResumeColumns = &columns
 	} else {
 		result.Letter.Parts = result.letterParts()
 	}
-	return result, nil
 }
 
 func letterDay(now time.Time, sentAt nullTimestamp) string {

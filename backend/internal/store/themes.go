@@ -55,7 +55,27 @@ func (s *Store) seedThemes(ctx context.Context, tx *sql.Tx, now time.Time) error
 	return nil
 }
 
-var pdfThemeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+var pdfResourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+
+func pdfFonts() []domain.PDFChoice {
+	return []domain.PDFChoice{
+		{ID: "NEWSREADER", Name: "Newsreader"}, {ID: "GARAMOND", Name: "Garamond"}, {ID: "SOURCE_SERIF", Name: "Source Serif"},
+		{ID: "LORA", Name: "Lora"}, {ID: "LIBRE_CASLON", Name: "Caslon"}, {ID: "PLAYFAIR", Name: "Playfair"},
+		{ID: "FRAUNCES", Name: "Fraunces"}, {ID: "GEIST", Name: "Geist"}, {ID: "PLEX_SANS", Name: "Plex Sans"},
+		{ID: "INTER", Name: "Inter"}, {ID: "MANROPE", Name: "Manrope"}, {ID: "WORK_SANS", Name: "Work Sans"},
+		{ID: "SPACE_GROTESK", Name: "Space Grotesk"}, {ID: "JOST", Name: "Jost"}, {ID: "ARCHIVO_WIDE", Name: "Archivo Wide"},
+		{ID: "PLEX_MONO", Name: "Plex Mono"}, {ID: "JETBRAINS_MONO", Name: "JetBrains Mono"},
+	}
+}
+
+func validPDFFont(value any) bool {
+	for _, font := range pdfFonts() {
+		if value == font.ID {
+			return true
+		}
+	}
+	return false
+}
 
 func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now time.Time) (domain.PDFStyles, error) {
 	builtins, err := builtInThemes()
@@ -66,14 +86,7 @@ func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now t
 	for i, t := range builtins {
 		ranks[t.ID] = i + 1
 	}
-	catalog := domain.PDFStyles{Themes: []domain.PDFChoice{}, Fonts: []domain.PDFChoice{
-		{ID: "NEWSREADER", Name: "Newsreader"}, {ID: "GARAMOND", Name: "Garamond"}, {ID: "SOURCE_SERIF", Name: "Source Serif"},
-		{ID: "LORA", Name: "Lora"}, {ID: "LIBRE_CASLON", Name: "Caslon"}, {ID: "PLAYFAIR", Name: "Playfair"},
-		{ID: "FRAUNCES", Name: "Fraunces"}, {ID: "GEIST", Name: "Geist"}, {ID: "PLEX_SANS", Name: "Plex Sans"},
-		{ID: "INTER", Name: "Inter"}, {ID: "MANROPE", Name: "Manrope"}, {ID: "WORK_SANS", Name: "Work Sans"},
-		{ID: "SPACE_GROTESK", Name: "Space Grotesk"}, {ID: "JOST", Name: "Jost"}, {ID: "ARCHIVO_WIDE", Name: "Archivo Wide"},
-		{ID: "PLEX_MONO", Name: "Plex Mono"}, {ID: "JETBRAINS_MONO", Name: "JetBrains Mono"},
-	}}
+	catalog := domain.PDFStyles{Themes: []domain.PDFChoice{}, Fonts: pdfFonts()}
 	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		if err := s.requireActiveToken(ctx, tx, token, now, false); err != nil {
 			return err
@@ -93,7 +106,7 @@ func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now t
 			if err := rows.Scan(&item.ID, &item.Name); err != nil {
 				return err
 			}
-			if pdfThemeID.MatchString(item.ID) && documentTrim(item.Name) != "" {
+			if pdfResourceID.MatchString(item.ID) && documentTrim(item.Name) != "" {
 				catalog.Themes = append(catalog.Themes, item)
 			}
 		}

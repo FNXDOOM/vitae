@@ -796,6 +796,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		get(current+"&headFont=GEIST&headFont=LORA", 400)
 		get(current+"&themeId=missing-theme", 404)
 		styled := get(current+"&headFont=LORA&bodyFont=PLEX_MONO&themeId=proof-test", 200)
+		comparePDFExport(t, requests, styled)
 		if !strings.Contains(string(styled.body), "PlexMono") || !strings.Contains(string(styled.body), "Lora") {
 			for _, line := range strings.Split(string(styled.body), "\n") {
 				if strings.Contains(line, "/BaseFont") || strings.Contains(line, "/FontName") {

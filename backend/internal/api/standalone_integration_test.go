@@ -259,9 +259,7 @@ func TestStandaloneWeb(t *testing.T) {
 	if saved := decodeBody[openedReply](t, e.request(t, "GET", localReplyPath, nil, second)); saved.Draft == nil || saved.Draft.Body != "Browser reply" {
 		t.Fatal("missing browser reply")
 	}
-	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
-		t.Fatalf("web logout: %d", r.Code)
-	}
+	logoutDuringPDF(t, e, first)
 	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
 		t.Fatal("revoked cookie accepted")
 	}
