@@ -29,6 +29,26 @@ func main() {
 }
 
 func run() (err error) {
+	if len(os.Args) > 1 {
+		if len(os.Args) == 2 && os.Args[1] == "hash-password" {
+			return hashPassword()
+		}
+		if len(os.Args) != 2 || os.Args[1] != "init-db" {
+			return errors.New("usage: dossier-backend [init-db|hash-password]")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		db, openErr := store.Open(ctx, os.Getenv("DATABASE_URL"))
+		if openErr != nil {
+			return openErr
+		}
+		defer func() { err = errors.Join(err, db.Close()) }()
+		if err := db.Bootstrap(ctx, time.Now().UTC()); err != nil {
+			return err
+		}
+		slog.Info("initialized empty Vitae database")
+		return nil
+	}
 	configuration, err := config.FromEnv()
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
@@ -48,6 +68,11 @@ func run() (err error) {
 			err = errors.Join(err, fmt.Errorf("close database: %w", closeErr))
 		}
 	}()
+	if configuration.Standalone {
+		if err := database.CheckStandaloneSchema(startupContext); err != nil {
+			return err
+		}
+	}
 	if err := database.Migrate(startupContext, time.Now().UTC()); err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}
@@ -71,6 +96,10 @@ func run() (err error) {
 	serverErrors := make(chan error, 1)
 	go func() {
 		logger.Info("backend listening", "addr", configuration.Addr)
+		if configuration.TLSCert != "" {
+			serverErrors <- httpServer.ListenAndServeTLS(configuration.TLSCert, configuration.TLSKey)
+			return
+		}
 		serverErrors <- httpServer.ListenAndServe()
 	}()
 	select {

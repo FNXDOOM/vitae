@@ -11,6 +11,29 @@ const (
 	testPassword = "argon2id:m=19456,t=2,p=1:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
+func TestPasswordSetup(t *testing.T) {
+	const value = " test password – 書 "
+	first, err := HashPassword([]byte(value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := HashPassword([]byte(value))
+	if err != nil || first == second {
+		t.Fatal("expected independent salts")
+	}
+	a, err := New(testSecret, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify, err := a.PasswordVerifier()
+	if err != nil || !verify(value) || verify(strings.TrimSpace(value)) || verify("") {
+		t.Fatal("password verification mismatch")
+	}
+	if _, err := HashPassword(nil); err == nil {
+		t.Fatal("empty password accepted")
+	}
+}
+
 func TestDeriveKeyMatchesNode(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

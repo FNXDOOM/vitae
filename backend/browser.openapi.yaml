@@ -1,0 +1,125 @@
+openapi: 3.0.3
+info:
+  title: Vitae standalone browser
+  version: 0.1.0
+  description: |
+    HTTPS only. All form submissions require a matching Origin. When the
+    Flutter web build is enabled, requests to device-authenticated routes in
+    openapi.yaml can instead present both the session cookie and the exact
+    X-Vitae-Web-Session ID from the bootstrap response. Writes also require
+    a same-origin Origin. DELETE /api/mobile/v1/session signs out this browser
+    in this mode. The native bearer contract is unchanged.
+paths:
+  /login:
+    get:
+      responses:
+        '200': {description: Sign-in form or signed-in page}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, format: password}
+                remember: {type: string, enum: ['on']}
+                id: {type: string, description: Optional pairing ID}
+      responses:
+        '303': {description: Signed in; continue to the app or pairing}
+        '400': {description: Invalid form}
+        '401': {description: Wrong password}
+        '403': {description: Foreign origin}
+        '429': {description: Login temporarily limited}
+        '503': {description: Sign-in busy or unavailable}
+  /pair:
+    get:
+      parameters:
+        - {in: query, name: id, schema: {type: string}}
+      responses:
+        '200': {description: Sign-in or pairing form}
+    post:
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id, code]
+              properties:
+                id: {type: string, pattern: '^pair_[a-f0-9]{32}$'}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200': {description: Approved}
+        '400': {description: Invalid form or pairing}
+        '401': {description: Sign in again}
+        '403': {description: Foreign origin}
+        '429': {description: Approval temporarily limited}
+  /logout:
+    post:
+      security: [{session: []}]
+      responses:
+        '303': {description: Session cleared}
+        '403': {description: Foreign origin}
+  /api/browser/v1/tokens:
+    get:
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Personal tokens and paired devices, newest first, without secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, readOnly, expired, expiresAt, lastUsedAt]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                        readOnly: {type: boolean}
+                        expired: {type: boolean}
+                        expiresAt: {type: string, format: date-time, nullable: true}
+                        lastUsedAt: {type: string, format: date-time, nullable: true}
+        '401': {description: Sign in again}
+        '403': {description: Browser session required}
+  /api/browser/v1/tokens/{id}:
+    delete:
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      security: [{session: [], scope: []}]
+      responses:
+        '204': {description: Revoked or already gone}
+        '401': {description: Sign in again}
+        '403': {description: Same-origin browser session required}
+  /api/browser/v1/session:
+    get:
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Non-secret request scope; requires a Go web login
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+        '401': {description: Web session missing or expired}
+        '403': {description: Foreign origin}
+components:
+  securitySchemes:
+    scope:
+      type: apiKey
+      in: header
+      name: X-Vitae-Web-Session
+    session:
+      type: apiKey
+      in: cookie
+      name: dossier_session

@@ -58,8 +58,19 @@ type PersonalToken struct {
 	CreatedAt           time.Time
 }
 
+// TokenSummary intentionally excludes the token hash and password fingerprint.
+type TokenSummary struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	ReadOnly   bool       `json:"readOnly"`
+	Expired    bool       `json:"expired"`
+	ExpiresAt  *time.Time `json:"expiresAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+}
+
 // Identity is the authenticated device making a request.
 type Identity struct {
+	Web       bool
 	ID        string
 	Name      string
 	ReadOnly  bool

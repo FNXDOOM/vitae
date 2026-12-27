@@ -881,7 +881,13 @@ Uri serverOrigin(String input) {
 
 class Device {
   Device(this.origin, this.token, {String? deviceId})
-    : deviceId = deviceId ?? draftKey();
+    : deviceId = deviceId ?? draftKey(),
+      browser = false;
+  Device._browser(this.origin, this.deviceId) : token = '', browser = true;
+  final bool browser;
+  Map<String, String> get _credentials => browser
+      ? {'X-Vitae-Web-Session': deviceId}
+      : {'Authorization': 'Bearer $token'};
   final Uri origin;
   final String token;
 
@@ -909,14 +915,20 @@ class Device {
     return device;
   }
 
-  Future<void> save() => _storage.write(
-    key: _key,
-    value: jsonEncode({
-      'deviceId': deviceId,
-      'origin': origin.origin,
-      'token': token,
-    }),
-  );
+  Future<void> save() async {
+    if (browser) {
+      throw StateError('Browser sessions are managed by the server.');
+    }
+    await _storage.write(
+      key: _key,
+      value: jsonEncode({
+        'deviceId': deviceId,
+        'origin': origin.origin,
+        'token': token,
+      }),
+    );
+  }
+
   static Future<void> forget() async {
     await _storage.delete(key: _key);
     await _storage.delete(key: ProfileSelection._selection);
@@ -952,6 +964,57 @@ class LiveApi {
   final http.Client _client;
   void close() => _client.close();
 
+  /// Only a public request scope crosses the JS boundary. The browser sends
+  /// its HttpOnly cookie on same-origin requests automatically.
+  Future<Device> browserSession() async {
+    final request = http.Request(
+      'GET',
+      origin.resolve('/api/browser/v1/session'),
+    )..followRedirects = false;
+    final reply = await _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 20));
+    if (reply.statusCode != 200) {
+      throw LiveError(
+        reply.statusCode == 401
+            ? 'Sign in to continue.'
+            : 'Could not open this browser session.',
+        reply.statusCode,
+      );
+    }
+    final data = jsonDecode(utf8.decode(reply.bodyBytes));
+    if (data is! Json ||
+        data['id'] is! String ||
+        !RegExp(r'^web_[a-f0-9]{32}$').hasMatch(data['id'])) {
+      throw const LiveError('Invalid browser session.');
+    }
+    return Device._browser(origin, data['id']);
+  }
+
+  Future<List<Json>> connectedApps(Device device) async {
+    final data = await _request(
+      'GET',
+      'tokens',
+      device: device,
+      browserOnly: true,
+    );
+    return (data['items'] as List).cast<Json>();
+  }
+
+  Future<void> disconnectApp(Device device, String id) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id)) {
+      throw const LiveError('Invalid connection.');
+    }
+    await _request(
+      'DELETE',
+      'tokens/$id',
+      device: device,
+      browserOnly: true,
+      expectedStatuses: {204},
+    );
+  }
+
   Future<Json> _request(
     String method,
     String path, {
@@ -960,17 +1023,21 @@ class LiveApi {
     Map<String, String>? query,
     Map<String, String>? headers,
     Set<int>? expectedStatuses,
+    bool browserOnly = false,
   }) async {
+    if (browserOnly && device?.browser != true) {
+      throw const LiveError('Use a signed-in browser to manage connections.');
+    }
     if (device != null && device.origin != origin) {
       throw const LiveError('This connection belongs to another server.');
     }
     final url = origin.replace(
-      path: '/api/mobile/v1/$path',
+      path: browserOnly ? '/api/browser/v1/$path' : '/api/mobile/v1/$path',
       queryParameters: query,
     );
     final request = http.Request(method, url)..followRedirects = false;
     request.headers.addAll({
-      if (device != null) 'Authorization': 'Bearer ${device.token}',
+      if (device != null) ...device._credentials,
       if (body != null) 'Content-Type': 'application/json',
       ...?headers,
     });
@@ -983,7 +1050,10 @@ class LiveApi {
     if (status < 200 || status >= 300) {
       throw LiveError(switch (status) {
         400 => 'Check the information you entered.',
-        401 => 'This connection expired or was revoked. Pair again.',
+        401 =>
+          device?.browser == true
+              ? 'Your session ended. Sign in again.'
+              : 'This connection expired or was revoked. Pair again.',
         403 => 'Access denied. Check the permissions in Vitae.',
         404 =>
           'Not found. Check the server address or refresh your applications.',
@@ -2196,7 +2266,7 @@ class LiveApi {
       },
     );
     final request = http.Request('GET', url)..followRedirects = false;
-    request.headers['Authorization'] = 'Bearer ${device.token}';
+    request.headers.addAll(device._credentials);
     final response = await _client
         .send(request)
         .timeout(const Duration(seconds: 20));

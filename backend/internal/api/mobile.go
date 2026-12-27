@@ -168,10 +168,7 @@ func (s *Server) handleApprovePairing(writer http.ResponseWriter, request *http.
 		s.storeError(writer, request, store.ErrNotFound)
 		return
 	}
-	ip := clientIP(s.config.TrustProxy, request)
-	ipAllowed := s.limiter.allow("pairing-approve-ip", ip, 20, time.Minute)
-	idAllowed := s.limiter.allow("pairing-approve-id", id, 5, time.Minute)
-	if !ipAllowed || !idAllowed {
+	if !s.allowApproval(request, id) {
 		writer.Header().Set("Retry-After", "60")
 		s.writeAPIError(writer, request, apiError{
 			status:  http.StatusTooManyRequests,
@@ -199,6 +196,13 @@ func (s *Server) handleApprovePairing(writer http.ResponseWriter, request *http.
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) allowApproval(request *http.Request, id string) bool {
+	ip := clientIP(s.config.TrustProxy, request)
+	ipAllowed := s.limiter.allow("pairing-approve-ip", ip, 20, time.Minute)
+	idAllowed := s.limiter.allow("pairing-approve-id", id, 5, time.Minute)
+	return ipAllowed && idAllowed
 }
 
 func (s *Server) handleExchangePairing(writer http.ResponseWriter, request *http.Request) {
@@ -264,6 +268,15 @@ func (s *Server) handleGetSession(writer http.ResponseWriter, request *http.Requ
 
 func (s *Server) handleDeleteSession(writer http.ResponseWriter, request *http.Request) {
 	identity := identityFrom(request)
+	if identity.Web {
+		if err := s.store.EndWebSession(request.Context(), identity.ID); err != nil {
+			s.storeError(writer, request, err)
+			return
+		}
+		browserCookie(writer, auth.SessionCookieName(), "", -1)
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.store.RevokePersonalToken(request.Context(), identity.ID); err != nil {
 		s.storeError(writer, request, err)
 		return

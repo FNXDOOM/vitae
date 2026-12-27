@@ -228,7 +228,8 @@ func (s *Server) requireTransport(next http.Handler) http.Handler {
 			writer.WriteHeader(http.StatusNotFound)
 			return
 		}
-		if !s.config.RequireTLS || (!strings.HasPrefix(request.URL.Path, "/api/mobile/") && !strings.HasPrefix(request.URL.Path, "/api/web/")) {
+		apiPath := strings.HasPrefix(request.URL.Path, "/api/mobile/") || strings.HasPrefix(request.URL.Path, "/api/web/")
+		if !s.config.RequireTLS || (!apiPath && (!s.config.Standalone || request.URL.Path == "/api/health")) {
 			next.ServeHTTP(writer, request)
 			return
 		}
@@ -246,6 +247,10 @@ func (s *Server) requireTransport(next http.Handler) http.Handler {
 
 func (s *Server) requireDevice(next http.HandlerFunc, write bool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
+		if s.config.Standalone && s.config.FlutterDir != "" && len(request.Header.Values(webScopeHeader)) > 0 {
+			s.withWebSession(writer, request, next)
+			return
+		}
 		scheme, token, found := strings.Cut(request.Header.Get("Authorization"), " ")
 		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.Contains(token, " ") {
 			s.writeAPIError(writer, request, apiError{
@@ -305,16 +310,7 @@ func (s *Server) requireBrowser(next http.HandlerFunc) http.HandlerFunc {
 			})
 			return
 		}
-		cookie, err := request.Cookie(auth.SessionCookieName())
-		if err != nil {
-			s.writeAPIError(writer, request, apiError{
-				status:  http.StatusUnauthorized,
-				code:    "unauthorized",
-				message: "Sign in to Vitae to continue.",
-			})
-			return
-		}
-		if _, valid := s.auth.DecodeSession(cookie.Value, s.now().UTC()); !valid {
+		if _, valid := s.browserSession(request); !valid {
 			s.writeAPIError(writer, request, apiError{
 				status:  http.StatusUnauthorized,
 				code:    "unauthorized",

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{if not .SignedIn}}Sign in{{else if .Approved}}Approved{{else}}Connect a device{{end}} · Vitae</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf8f3;color:#242b28;font:1rem/1.55 system-ui,sans-serif}
+main{max-width:27rem;margin:clamp(3rem,14vh,10rem) auto;padding:0 1.5rem}
+header{color:#295c49;font:italic bold 1.6rem Georgia,serif}
+h1{font:normal 2.25rem/1.1 Georgia,serif;margin:2rem 0 1.25rem}
+form{display:grid;gap:1rem}label{display:block}
+input,button{accent-color:#295c49;font:inherit}
+input:not([type=checkbox]),button{width:100%;padding:.7rem .9rem;border:1px solid #83877d;border-radius:.5rem}
+input:not([type=checkbox]){margin-top:.4rem;background:white}
+input[name=code]{font:1.5rem monospace;letter-spacing:.4em}
+button{cursor:pointer;background:#285742;color:white;border:0;font-weight:600}
+button:hover{background:#193e2e}
+footer{margin-top:2rem;padding-top:1rem;border-top:1px solid #d4d8cf;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+footer button,a{padding:0;background:none;color:#285742;text-decoration:underline}
+footer button:hover{background:none;color:#193e2e}
+[role=alert]{color:#963522}
+</style>
+<main>
+<header>Vitae</header>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if not .SignedIn}}
+<h1>Sign in to Vitae</h1>
+{{if .ID}}<p>Sign in to connect your device. You’ll confirm its code next.</p>{{end}}
+<form method="post" action="/login">
+{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+<label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+<label><input type="checkbox" name="remember"> Keep me signed in for 30 days</label>
+<button>Sign in</button>
+</form>
+{{else if .Approved}}
+<h1>Approved</h1><p>Return to Vitae on your device to finish connecting.</p>
+{{else if .ID}}
+<h1>Connect your device</h1>
+<p>Only approve a device you control. It will be able to view and change your applications.</p>
+<form method="post" action="/pair">
+<input type="hidden" name="id" value="{{.ID}}">
+<label>Six-digit code shown on your device<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label>
+<button>Approve device</button>
+</form>
+{{else}}
+<h1>You’re signed in</h1><p>To connect a device, start pairing in the Vitae app and open the approval link it provides.</p>
+{{end}}
+<footer>
+{{if .SignedIn}}{{if .Flutter}}<a href="/">Open Vitae</a>{{end}}<form method="post" action="/logout"><button>Sign out</button></form>{{end}}
+{{if .Source}}<a href="/vitae-source.zip">Download source</a>{{end}}
+</footer>
+</main>
+</html>

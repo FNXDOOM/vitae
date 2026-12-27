@@ -107,4 +107,6 @@ The [retention fixture](../src/test/receipt-sweep-helper.test.ts) added a fact t
 
 ## P3 — Retire individual TypeScript routes
 
+The target now includes retiring the Next.js runtime. The [standalone Go and Flutter Web pilot](STANDALONE.md) adds a separate entry point for local verification. The earlier inventory's 175 retained operations remain a baseline for this phase. Track remaining server-component reads, provider callbacks, jobs and external consumers separately. No existing route is approved for removal.
+
 - [ ] **Require evidence per route.** Confirm all callers migrated, both databases passed parity, the observation window finished without unexplained divergence, a fresh backup exists and rollback was rehearsed. Remove only the approved route in a separate change. Preserve Next web, AI execution, rendering and any deliberately retained services.

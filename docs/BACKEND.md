@@ -1,6 +1,6 @@
 # Vitae Go backend
 
-The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. Next.js serves the browser approval page, an opt-in same-origin API bridge, and the only AI job executor. Flutter connects through that bridge.
+The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. AI jobs still require bridge mode.
 
 ## Current state
 

@@ -5,6 +5,7 @@ import 'app_shell.dart';
 import 'data/demo_data.dart';
 import 'data/live_api.dart';
 import 'design/tokens.dart';
+import 'features/live_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +34,9 @@ Future<void> main() async {
       controller: appearance,
       repository: DemoRepository(),
       resumeLive: resumeLive,
+      browserOrigin: kIsWeb && const bool.fromEnvironment('VITAE_STANDALONE')
+          ? Uri.base.origin
+          : null,
     ),
   );
 }
@@ -44,12 +48,14 @@ class DossierApp extends StatelessWidget {
     required this.repository,
     this.resumeLive = false,
     this.apiFactory,
+    this.browserOrigin,
   });
 
   final AppearanceController controller;
   final DemoRepository repository;
   final bool resumeLive;
   final LiveApi Function(String server)? apiFactory;
+  final String? browserOrigin;
 
   @override
   Widget build(BuildContext context) {
@@ -92,11 +98,13 @@ class DossierApp extends StatelessWidget {
               ),
             );
           },
-          home: AppShell(
-            repository: repository,
-            resumeLive: resumeLive,
-            apiFactory: apiFactory,
-          ),
+          home: browserOrigin != null
+              ? LiveScreen(browserOrigin: browserOrigin, apiFactory: apiFactory)
+              : AppShell(
+                  repository: repository,
+                  resumeLive: resumeLive,
+                  apiFactory: apiFactory,
+                ),
         );
       },
     );

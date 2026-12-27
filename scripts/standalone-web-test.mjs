@@ -1,0 +1,53 @@
+// Launched by TestStandaloneFlutterHTTPS with a disposable HTTPS server.
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const origin = process.argv[2];
+if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error("Expected local Go fixture");
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ ignoreHTTPSErrors: true });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", msg => {
+    if (msg.type() === "error") console.error(msg.text().slice(0, 250));
+  });
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    errors.push(`Unexpected external request to ${url.origin}`);
+    return route.abort();
+  });
+  await page.goto(origin);
+  await page.getByLabel("Password").fill(readFileSync(0, "utf8"));
+  const synced = () => page.waitForResponse(response =>
+    response.url().startsWith(`${origin}/api/mobile/v1/applications?`) &&
+    response.status() === 200
+  );
+  const [response] = await Promise.all([synced(), page.getByRole("button", { name: "Sign in" }).click()]);
+  const headers = response.request().headers();
+  if (headers.authorization || !headers["x-vitae-web-session"]) throw Error("Incorrect browser credentials");
+  await Promise.all([synced(), page.reload()]);
+  await page.locator("flt-glass-pane").waitFor({ state: "attached" });
+  const pairing = await page.request.post(`${origin}/api/mobile/v1/pairings`, {
+    data: { deviceName: "Browser test phone" },
+  });
+  if (pairing.status() !== 201) throw Error("Pairing creation failed");
+  const { id, code, secret } = await pairing.json();
+  await page.goto(`${origin}/pair?id=${id}`);
+  await page.getByLabel(/Six-digit code/).fill(code);
+  await page.getByRole("button", { name: "Approve device" }).click();
+  await page.getByRole("heading", { name: "Approved" }).waitFor();
+  const exchange = await page.request.post(`${origin}/api/mobile/v1/pairings/${id}/exchange`, {
+    data: { secret },
+  });
+  if (exchange.status() !== 200) throw Error("Approved phone could not connect");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Password").waitFor();
+  if ((await page.request.get(`${origin}/api/browser/v1/session`)).status() !== 401) {
+    throw Error("Sign out left the browser connected");
+  }
+  if (errors.length) throw Error(errors.join("\n"));
+} finally {
+  await browser.close();
+}

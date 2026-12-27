@@ -74,6 +74,15 @@ func postgresCopy(t *testing.T, raw, template string) string {
 }
 
 func New(t *testing.T) *Env {
+	return newDatabase(t, false)
+}
+
+// NewStandalone exercises the fresh Go installer without external schema tools.
+func NewStandalone(t *testing.T) *Env {
+	return newDatabase(t, true)
+}
+
+func newDatabase(t *testing.T, standalone bool) *Env {
 	t.Helper()
 	ctx := t.Context()
 	root := filepath.Join("..", "..", "..", "prisma")
@@ -97,17 +106,19 @@ func New(t *testing.T) *Env {
 			t.Error(err)
 		}
 	})
-	files, err := filepath.Glob(filepath.Join(root, "migrations", "*", "migration.sql"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("migration discovery under %s: %v", root, err)
-	}
-	for _, file := range files {
-		script, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+	if !standalone {
+		files, err := filepath.Glob(filepath.Join(root, "migrations", "*", "migration.sql"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("migration discovery under %s: %v", root, err)
 		}
-		if _, err := db.ExecContext(ctx, string(script)); err != nil {
-			t.Fatalf("%s: %v", file, err)
+		for _, file := range files {
+			script, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.ExecContext(ctx, string(script)); err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
 		}
 	}
 	s, err := store.Open(ctx, databaseURL)
@@ -120,6 +131,20 @@ func New(t *testing.T) *Env {
 		}
 	})
 	e := &Env{T: t, Store: s, DB: db, Now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC), databaseURL: databaseURL, postgres: driver == "pgx"}
+	if standalone {
+		if err := s.CheckStandaloneSchema(ctx); err == nil {
+			t.Fatal("blank database reported ready")
+		}
+		if err := s.Bootstrap(ctx, e.Now); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CheckStandaloneSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Bootstrap(ctx, e.Now); err != store.ErrNonemptyDatabase {
+			t.Fatalf("second install: %v", err)
+		}
+	}
 	if err := s.Migrate(ctx, e.Now); err != nil {
 		t.Fatal(err)
 	}

@@ -20,6 +20,11 @@ type Config struct {
 	Version               string
 	RequireTLS            bool
 	TrustProxy            bool
+	Standalone            bool
+	TLSCert               string
+	TLSKey                string
+	FlutterDir            string
+	SourceArchive         string
 	GoRegenerationEnabled bool
 	GoDocumentWrites      bool
 	GoDocumentAI          bool
@@ -91,6 +96,10 @@ func Parse(getenv func(string) string) (Config, error) {
 		DatabaseURL:           getenv("DATABASE_URL"),
 		Secret:                getenv("DOSSIER_SECRET"),
 		PasswordHash:          getenv("DOSSIER_PASSWORD"),
+		TLSCert:               getenv("DOSSIER_GO_TLS_CERT"),
+		TLSKey:                getenv("DOSSIER_GO_TLS_KEY"),
+		FlutterDir:            getenv("DOSSIER_GO_FLUTTER_DIR"),
+		SourceArchive:         getenv("DOSSIER_GO_SOURCE_ARCHIVE"),
 		Version:               valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
 		NextInternalURL:       getenv("DOSSIER_NEXT_INTERNAL_URL"),
 		DisableArbeitsagentur: strings.EqualFold(strings.TrimSpace(getenv("DOSSIER_JOBS_ARBEITSAGENTUR")), "off"),
@@ -127,6 +136,7 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
+		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
 		"DOSSIER_GO_PDF_READ":                &configuration.PDFRead,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -185,6 +195,21 @@ func Parse(getenv func(string) string) (Config, error) {
 		problems = append(problems, urlErr.Error())
 	} else {
 		configuration.NextInternalURL = normalizedInternalURL
+	}
+	if (configuration.TLSCert == "") != (configuration.TLSKey == "") {
+		problems = append(problems, "configure both DOSSIER_GO_TLS_CERT and DOSSIER_GO_TLS_KEY")
+	}
+	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
+		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.Standalone {
+		configuration.RequireTLS = true
+		if configuration.NextInternalURL != "" {
+			problems = append(problems, "standalone mode requires an empty DOSSIER_NEXT_INTERNAL_URL")
+		}
+		if configuration.TLSCert == "" && !configuration.TrustProxy {
+			problems = append(problems, "standalone mode requires a TLS certificate or a trusted HTTPS proxy")
+		}
 	}
 	if configuration.PairingTTL, err = durationValue(getenv("DOSSIER_GO_PAIRING_TTL"), configuration.PairingTTL); err != nil {
 		problems = append(problems, err.Error())

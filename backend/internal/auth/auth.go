@@ -4,6 +4,7 @@ package auth
 import (
 	"crypto/hkdf"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -12,15 +13,33 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"golang.org/x/crypto/argon2"
 )
 
 const maxArgonMemory = 262_144
+
+// HashPassword uses the same defaults and environment format as Vitae's
+// original hash-password command.
+func HashPassword(password []byte) (string, error) {
+	if len(password) == 0 || len(password) > 4096 {
+		return "", fmt.Errorf("expected a password of 1 to 4096 bytes")
+	}
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	hash := argon2.IDKey(password, salt, 2, 19456, 1, 32)
+	return "argon2id:m=19456,t=2,p=1:" + base64.RawURLEncoding.EncodeToString(salt) + ":" + base64.RawURLEncoding.EncodeToString(hash), nil
+}
 
 var passwordHashPattern = regexp.MustCompile(`^argon2id:m=(\d{1,7}),t=(\d{1,3}),p=(\d{1,3}):([\w-]{22,}):([\w-]{43,})$`)
 
 // Authenticator verifies the credentials already issued by the web backend.
 type Authenticator struct {
 	sessionKey        []byte
+	browserKey        []byte
+	passwordHash      string
 	fingerprintKey    []byte
 	mobileInternalKey []byte
 	fingerprint       string
@@ -38,6 +57,10 @@ func New(secret, passwordHash string) (*Authenticator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("derive session key: %w", err)
 	}
+	browserKey, err := deriveKey(secret, "known-browser")
+	if err != nil {
+		return nil, fmt.Errorf("derive browser key: %w", err)
+	}
 	fingerprintKey, err := deriveKey(secret, "password-fingerprint")
 	if err != nil {
 		return nil, fmt.Errorf("derive fingerprint key: %w", err)
@@ -48,6 +71,8 @@ func New(secret, passwordHash string) (*Authenticator, error) {
 	}
 	authenticator := &Authenticator{
 		sessionKey:        sessionKey,
+		browserKey:        browserKey,
+		passwordHash:      passwordHash,
 		fingerprintKey:    fingerprintKey,
 		mobileInternalKey: mobileInternalKey,
 	}
@@ -57,6 +82,37 @@ func New(secret, passwordHash string) (*Authenticator, error) {
 	}
 	authenticator.fingerprint = fingerprint
 	return authenticator, nil
+}
+
+// Browser sign-in is opt-in. Do not change which legacy configurations can
+// run the bearer-only service. Check Argon2's lane width before converting.
+func (a *Authenticator) passwordParameters() (uint32, uint32, uint8, []byte, []byte, error) {
+	parts := passwordHashPattern.FindStringSubmatch(a.passwordHash)
+	// New has already checked the numeric fields and memory budget.
+	memory, _ := strconv.Atoi(parts[1])
+	passes, _ := strconv.Atoi(parts[2])
+	lanes, _ := strconv.Atoi(parts[3])
+	salt, errSalt := base64.RawURLEncoding.DecodeString(parts[4])
+	hash, errHash := base64.RawURLEncoding.DecodeString(parts[5])
+	if lanes > 255 || errSalt != nil || errHash != nil || len(salt) < 16 || len(hash) < 32 || len(hash) > 1024 {
+		return 0, 0, 0, nil, nil, fmt.Errorf("unsupported DOSSIER_PASSWORD format for standalone sign-in")
+	}
+	return uint32(memory), uint32(passes), uint8(lanes), salt, hash, nil
+}
+
+// PasswordVerifier prepares a check against the existing sign-in hash.
+func (a *Authenticator) PasswordVerifier() (func(string) bool, error) {
+	memory, passes, lanes, salt, hash, err := a.passwordParameters()
+	if err != nil {
+		return nil, err
+	}
+	return func(password string) bool {
+		if password == "" {
+			return false
+		}
+		got := argon2.IDKey([]byte(password), salt, passes, memory, lanes, uint32(len(hash)))
+		return subtle.ConstantTimeCompare(got, hash) == 1
+	}, nil
 }
 
 func validatePasswordHash(value string) error {

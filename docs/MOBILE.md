@@ -4,7 +4,7 @@ A Flutter implementation of the approved combined Vitae mobile direction. It ope
 
 ## Current state
 
-On native devices, tap the cloud icon in **Docs** or the document icon in live applications. Pair if needed, choose a profile, then open an application. The full-screen Proof Room viewer shares the application screen’s permissions for edits, restoration, AI, PDF preview and sharing. Demo records stay local. Flutter web stays in demo mode.
+On native devices, tap the cloud icon in **Docs** or the document icon in live applications. Pair if needed, choose a profile, then open an application. The full-screen Proof Room viewer shares the application screen’s permissions for edits, restoration, AI, PDF preview and sharing. Demo records stay local. The default web build opens the demo. The [standalone web build](STANDALONE.md) uses a browser session and opens live applications.
 
 In a paired session:
 

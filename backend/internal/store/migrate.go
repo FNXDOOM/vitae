@@ -23,32 +23,36 @@ type migrationStatement struct {
 // and Prisma's migration history are left untouched.
 func (s *Store) Migrate(ctx context.Context, now time.Time) error {
 	return s.inTransaction(ctx, func(transaction *sql.Tx) error {
-		if s.dialect == DialectPostgres {
-			if _, err := transaction.ExecContext(ctx, "SELECT pg_advisory_xact_lock(72131)"); err != nil {
-				return fmt.Errorf("lock migration: %w", err)
-			}
-		}
-		for _, statement := range s.migrationStatements(now) {
-			if _, err := transaction.ExecContext(ctx, s.rebind(statement.query), statement.args...); err != nil {
-				return fmt.Errorf("apply migration %s: %w", migrationName, err)
-			}
-		}
-		// Plain DDL only, shared with the isolated Next database fixtures.
-		for _, query := range strings.Split(attemptDDL, ";") {
-			if strings.TrimSpace(query) == "" {
-				continue
-			}
-			if _, err := transaction.ExecContext(ctx, query); err != nil {
-				return fmt.Errorf("apply mobile regeneration attempts: %w", err)
-			}
-		}
-		_, err := transaction.ExecContext(ctx, s.rebind(`INSERT INTO "DossierGoMigration" ("name", "appliedAt")
-			VALUES ('002_mobile_regeneration_attempts', ?) ON CONFLICT ("name") DO NOTHING`), timestampArg(s.dialect, now))
-		if err != nil {
-			return fmt.Errorf("record mobile regeneration attempts: %w", err)
-		}
-		return nil
+		return s.applyGoTables(ctx, transaction, now)
 	})
+}
+
+func (s *Store) applyGoTables(ctx context.Context, transaction *sql.Tx, now time.Time) error {
+	if s.dialect == DialectPostgres {
+		if _, err := transaction.ExecContext(ctx, "SELECT pg_advisory_xact_lock(72131)"); err != nil {
+			return fmt.Errorf("lock migration: %w", err)
+		}
+	}
+	for _, statement := range s.migrationStatements(now) {
+		if _, err := transaction.ExecContext(ctx, s.rebind(statement.query), statement.args...); err != nil {
+			return fmt.Errorf("apply migration %s: %w", migrationName, err)
+		}
+	}
+	// Plain DDL only, shared with the isolated Next database fixtures.
+	for _, query := range strings.Split(attemptDDL, ";") {
+		if strings.TrimSpace(query) == "" {
+			continue
+		}
+		if _, err := transaction.ExecContext(ctx, query); err != nil {
+			return fmt.Errorf("apply mobile regeneration attempts: %w", err)
+		}
+	}
+	_, err := transaction.ExecContext(ctx, s.rebind(`INSERT INTO "DossierGoMigration" ("name", "appliedAt")
+			VALUES ('002_mobile_regeneration_attempts', ?) ON CONFLICT ("name") DO NOTHING`), timestampArg(s.dialect, now))
+	if err != nil {
+		return fmt.Errorf("record mobile regeneration attempts: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) migrationStatements(now time.Time) []migrationStatement {
@@ -81,6 +85,13 @@ func (s *Store) migrationStatements(now time.Time) []migrationStatement {
 			"createdAt" ` + timestampType + ` NOT NULL
 		)`},
 		{query: `CREATE INDEX IF NOT EXISTS "MobileRequest_tokenId_idx" ON "MobileRequest"("tokenId")`},
+		{query: `CREATE TABLE IF NOT EXISTS "GoWebSession" (
+			"id" TEXT PRIMARY KEY,
+			"expiresAt" ` + timestampType + ` NOT NULL
+		)`},
+		{query: `CREATE INDEX IF NOT EXISTS "GoWebSession_expiry" ON "GoWebSession"("expiresAt")`},
+		{query: `INSERT INTO "DossierGoMigration" ("name","appliedAt")
+			VALUES ('003_web_sessions',?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
 		{
 			query: `INSERT INTO "DossierGoMigration" ("name", "appliedAt") VALUES ('` + migrationName + `', ?) ON CONFLICT ("name") DO NOTHING`,
 			args:  []any{timestampArg(s.dialect, now)},

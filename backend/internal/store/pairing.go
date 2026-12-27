@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
@@ -235,14 +234,10 @@ func mobileTokenName(deviceName, pairingID string) string {
 	if strings.TrimSpace(deviceName) != "" {
 		name += " · " + strings.TrimSpace(deviceName)
 	}
-	suffix := " · " + pairingID
-	if len(pairingID) > 6 {
-		suffix = " · " + pairingID[:6]
-	}
-	name += suffix
-	if utf8.RuneCountInString(name) <= 60 {
-		return name
-	}
-	runes := []rune(name)
-	return string(runes[:60])
+	// PersonalToken.name is unique. Keep the random part of the ID even
+	// when two identical, long device names need truncation.
+	id := []rune(strings.TrimPrefix(pairingID, "pair_"))
+	suffix := id[:min(len(id), 16)]
+	label := []rune(name)
+	return string(label[:min(len(label), 60-3-len(suffix))]) + " · " + string(suffix)
 }

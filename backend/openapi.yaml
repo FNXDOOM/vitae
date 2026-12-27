@@ -9,7 +9,9 @@ info:
     start/status adaptation. First send atomically freezes the profile, document
     themes and settings.
 
-    Flutter uses the same-origin Next.js bridge and browser approval page. Document
+    Native Flutter can use the Next.js bridge or standalone Go HTTPS with
+    /login, /pair and /logout browser forms. The optional Flutter web build
+    uses the separate browser contract in browser.openapi.yaml. Document
     reads return persisted units, not a rendered WYSIWYG preview. Unit regeneration
     is implemented only as a default-disabled start/status slice: Next.js remains
     the sole AI executor, and Go never calls a provider or writes an AI document.

@@ -14,6 +14,10 @@ import (
 
 // Store is the persistence boundary consumed by the HTTP API.
 type Store interface {
+	BeginLogin(context.Context, string, string, time.Time) (time.Duration, func() error, error)
+	StartWebSession(context.Context, string, time.Time, time.Time) error
+	WebSessionActive(context.Context, string, time.Time) (bool, error)
+	EndWebSession(context.Context, string) error
 	Ping(ctx context.Context) error
 	ListProfiles(ctx context.Context, now time.Time) ([]domain.Profile, error)
 	Dashboard(ctx context.Context, profile string, now time.Time) (domain.Dashboard, error)
@@ -79,10 +83,13 @@ type Store interface {
 	ConsumePairing(ctx context.Context, id, secretHash string, token domain.PersonalToken, now time.Time) (domain.Pairing, error)
 	VerifyPersonalToken(ctx context.Context, tokenHash, fingerprint string, now time.Time) (domain.Identity, error)
 	RevokePersonalToken(ctx context.Context, id string) error
+	ListTokens(context.Context, string, time.Time) ([]domain.TokenSummary, error)
 }
 
 // Server is the versioned mobile and compatibility HTTP surface.
 type Server struct {
+	verifyPassword func(string) bool
+	loginSlots     chan struct{}
 	store          Store
 	auth           *auth.Authenticator
 	config         config.Config
@@ -123,6 +130,20 @@ func New(
 		limiter:        newRateLimiter(),
 		internalClient: newRegenerationHTTPClient(),
 	}
+	if configuration.Standalone {
+		if nextInternalURL != "" {
+			return nil, fmt.Errorf("standalone mode cannot call Next.js")
+		}
+		server.config.RequireTLS = true
+		server.verifyPassword, err = authenticator.PasswordVerifier()
+		if err != nil {
+			return nil, err
+		}
+		server.loginSlots = make(chan struct{}, 2)
+		if err := server.checkWebFiles(); err != nil {
+			return nil, err
+		}
+	}
 	server.handler = server.middleware(server.routes())
 	return server, nil
 }
@@ -134,6 +155,9 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	if s.config.Standalone {
+		s.standaloneRoutes(mux)
+	}
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("POST /api/web/v1/applications/view", s.requireBrowser(s.rememberListView))
 	mux.HandleFunc("POST /api/web/v1/applications/order", s.requireBrowser(s.reorderBoard))

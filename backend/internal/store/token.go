@@ -51,6 +51,29 @@ func (s *Store) VerifyPersonalToken(
 	return identity, nil
 }
 
+// ListTokens includes disabled credentials so their owners can free a slot
+// after a password rotation without destructive cleanup during a read.
+func (s *Store) ListTokens(ctx context.Context, fingerprint string, now time.Time) ([]domain.TokenSummary, error) {
+	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT id,name,"readOnly","expiresAt","lastUsedAt","passwordFingerprint" <> ?
+		FROM "PersonalToken" ORDER BY "createdAt" DESC,id`), fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []domain.TokenSummary{}
+	for rows.Next() {
+		var item domain.TokenSummary
+		var expiry, used nullTimestamp
+		if err := rows.Scan(&item.ID, &item.Name, &item.ReadOnly, &expiry, &used, &item.Expired); err != nil {
+			return nil, err
+		}
+		item.ExpiresAt, item.LastUsedAt = expiry.Pointer(), used.Pointer()
+		item.Expired = item.Expired || (expiry.Valid && !expiry.Time.After(now))
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 // RevokePersonalToken deletes a device credential. Revocation is idempotent.
 func (s *Store) RevokePersonalToken(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, s.rebind(`DELETE FROM "PersonalToken" WHERE "id" = ?`), id); err != nil {

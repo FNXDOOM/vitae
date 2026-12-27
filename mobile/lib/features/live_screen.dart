@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'reply_editor.dart';
 import 'application_delivery.dart';
+import 'connected_apps.dart';
 
 import '../data/demo_data.dart';
 import '../data/live_api.dart';
@@ -40,8 +41,14 @@ import 'week_ahead_screen.dart';
 enum _Section { track, docs, week, today, inbox, find }
 
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, this.apiFactory, this.openProofRoom = false});
+  const LiveScreen({
+    super.key,
+    this.apiFactory,
+    this.openProofRoom = false,
+    this.browserOrigin,
+  });
 
+  final String? browserOrigin;
   final bool openProofRoom;
   final LiveApi Function(String server)? apiFactory;
 
@@ -50,6 +57,7 @@ class LiveScreen extends StatefulWidget {
 }
 
 class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
+  bool get _browser => widget.browserOrigin != null;
   final _server = TextEditingController();
   final _regenerationStore = RegenerationAttemptStore();
   final _detailsScope = ValueNotifier<_LiveDetailsScope?>(null);
@@ -136,6 +144,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _restore() async {
+    if (_browser) {
+      _api?.close();
+      final api = _api = _createApi(widget.browserOrigin!);
+      final session = await api.browserSession();
+      if (!mounted) return;
+      _ready = true;
+      _device = session;
+      await _sync();
+      return;
+    }
     final saved = await Device.load();
     if (!mounted) return;
     _ready = true;
@@ -151,7 +169,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _timer = Timer(const Duration(seconds: 5), _retry);
       return;
     }
-    if (!_ready) {
+    if (!_ready || (_browser && _device == null)) {
       _run(_restore);
     } else if (_pairing != null) {
       _run(_poll);
@@ -176,7 +194,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (e.status == 410 || (e.status == 403 && _pairing != null)) {
         _pairing = null;
       }
-      if (e.status == 401 && _device != null) {
+      if (e.status == 401 && _browser) {
+        _clear();
+        _ready = true;
+      } else if (e.status == 401 && _device != null) {
         _clear();
         try {
           await Device.forget();
@@ -192,7 +213,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         } catch (_) {}
       }
     } catch (_) {
-      _error = !_ready
+      _error = !_ready && !_browser
           ? 'Cannot access secure storage. Unlock this device and retry.'
           : 'Could not sync. Check your connection and try again.';
     } finally {
@@ -358,9 +379,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Disconnect this phone?'),
-        content: const Text(
-          'Revoke this device’s token and remove its saved connection. Your applications stay on the server.',
+        title: Text(_browser ? 'Sign out of Vitae?' : 'Disconnect this phone?'),
+        content: Text(
+          _browser
+              ? 'This ends the session in all tabs of this browser.'
+              : 'Revoke this device’s token and remove its saved connection. Your applications stay on the server.',
         ),
         actions: [
           TextButton(
@@ -369,7 +392,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Disconnect'),
+            child: Text(_browser ? 'Sign out' : 'Disconnect'),
           ),
         ],
       ),
@@ -377,7 +400,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (confirm != true || !mounted || _device == null) return;
     await _run(() async {
       await _api!.revoke(_device!);
-      await Device.forget();
+      if (!_browser) await Device.forget();
       _clear();
     });
   }
@@ -1283,6 +1306,17 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   }
 
   Widget _connect(BuildContext context) {
+    if (_browser) {
+      return Center(
+        child: FilledButton(
+          onPressed: () => launchUrl(
+            Uri.parse(widget.browserOrigin!).resolve('/login'),
+            webOnlyWindowName: '_self',
+          ),
+          child: const Text('Sign in to Vitae'),
+        ),
+      );
+    }
     final pairing = _pairing;
     return ListView(
       padding: const EdgeInsets.all(22),
@@ -1549,6 +1583,18 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         ),
         actions: connected
             ? [
+                if (_browser)
+                  IconButton(
+                    tooltip: 'Connected apps',
+                    icon: const Icon(Icons.devices_outlined),
+                    onPressed: _busy
+                        ? null
+                        : () => showDialog<void>(
+                            context: context,
+                            builder: (_) =>
+                                ConnectedApps(api: _api!, device: _device!),
+                          ),
+                  ),
                 IconButton(
                   tooltip: 'Download server source (AGPL-3.0)',
                   icon: const Icon(Icons.code),
@@ -1582,8 +1628,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                 ),
                 IconButton(
                   onPressed: _busy ? null : _disconnect,
-                  icon: const Icon(Icons.link_off),
-                  tooltip: 'Disconnect',
+                  icon: Icon(_browser ? Icons.logout : Icons.link_off),
+                  tooltip: _browser ? 'Sign out' : 'Disconnect',
                 ),
               ]
             : null,

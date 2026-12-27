@@ -7,6 +7,32 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 )
 
+func TestStandaloneRequiresSecureTransport(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_STANDALONE": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("plaintext mode accepted")
+	}
+	env["DOSSIER_GO_TLS_CERT"] = "example.crt"
+	if _, err := parse(); err == nil {
+		t.Fatal("incomplete certificate pair accepted")
+	}
+	env["DOSSIER_GO_TLS_KEY"] = "example.key"
+	if c, err := parse(); err != nil || !c.RequireTLS || !c.Standalone {
+		t.Fatalf("direct TLS: %v", err)
+	}
+	delete(env, "DOSSIER_GO_TLS_CERT")
+	delete(env, "DOSSIER_GO_TLS_KEY")
+	env["DOSSIER_GO_TRUST_PROXY"] = "true"
+	if c, err := parse(); err != nil || !c.RequireTLS {
+		t.Fatalf("proxy TLS: %v", err)
+	}
+	env["DOSSIER_NEXT_INTERNAL_URL"] = "http://127.0.0.1:3000"
+	if _, err := parse(); err == nil {
+		t.Fatal("Next integration accepted in standalone mode")
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
 	environment := map[string]string{

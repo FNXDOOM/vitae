@@ -1,0 +1,343 @@
+//go:build integration
+
+package api
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/storetest"
+)
+
+// Generated once with src/lib/auth/password-hash.ts; the test runs without Node.
+const fixtureHash = "argon2id:m=19456,t=2,p=1:bYajc4i8mukZFuffEpe0Vg:kTMwL1OPgOMFqshmyL7YW0QRMIWS_iIFY9IS0BwqhzE"
+const fixturePassword = "Vitae local test only – 書"
+
+func standaloneAPI(t *testing.T) *testAPI {
+	return standaloneWithFiles(t, "", "")
+}
+
+func standaloneWithFiles(t *testing.T, dir, archive string) *testAPI {
+	t.Helper()
+	db := storetest.NewStandalone(t)
+	env := map[string]string{
+		"DOSSIER_GO_FLUTTER_DIR": dir, "DOSSIER_GO_SOURCE_ARCHIVE": archive,
+		"DATABASE_URL": db.DatabaseURL(), "DOSSIER_SECRET": testSecret, "DOSSIER_PASSWORD": fixtureHash,
+		"DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_TLS_CERT": "test.crt", "DOSSIER_GO_TLS_KEY": "test.key",
+		"DOSSIER_GO_WORKSPACE_APPLICATIONS": "true", "DOSSIER_GO_ACTIVITY": "true",
+	}
+	cfg, err := config.Parse(func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := auth.New(testSecret, fixtureHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(db.Store, a, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return db.Now }
+	return &testAPI{database: db, server: s, auth: a}
+}
+
+func TestStandaloneWeb(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js", "private.txt", "vitae-source.zip"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := standaloneWithFiles(t, dir, filepath.Join(dir, "vitae-source.zip"))
+	for path, want := range map[string]int{"/": 303, "/index.html": 303, "/private.txt": 404, "/vitae-source.zip": 200, "/assets/": 404, "/main.dart.js": 200, "/api/browser/v1/session": 401} {
+		if got := e.request(t, "GET", path, nil, nil); got.Code != want {
+			t.Fatalf("%s: %d", path, got.Code)
+		}
+	}
+	login := func() map[string]string {
+		r := form(t, e, "/login", localOrigin, "", url.Values{"password": {fixturePassword}})
+		h := map[string]string{"Origin": localOrigin}
+		for _, c := range r.Result().Cookies() {
+			if c.Name == auth.SessionCookieName() {
+				h["Cookie"] = c.Name + "=" + c.Value
+			}
+		}
+		if e.request(t, "GET", "/", nil, h).Code != 200 {
+			t.Fatal("browser entry denied")
+		}
+		scope := e.request(t, "GET", "/api/browser/v1/session", nil, h)
+		if scope.Code != 200 {
+			t.Fatalf("bootstrap %d", scope.Code)
+		}
+		h[webScopeHeader] = decodeBody[map[string]string](t, scope)["id"]
+		return h
+	}
+	first, second := login(), login()
+	raw := e.pairDevice(t)
+	const tokens = "/api/browser/v1/tokens"
+	if e.request(t, "GET", tokens, nil, bearer(raw)).Code != 403 {
+		t.Fatal("device accessed token administration")
+	}
+	listed := e.request(t, "GET", tokens, nil, first)
+	if listed.Code != 200 || strings.Contains(listed.Body.String(), raw) || strings.Contains(listed.Body.String(), auth.HashToken(raw)) || strings.Contains(listed.Body.String(), e.auth.Fingerprint()) {
+		t.Fatal("unsafe token projection")
+	}
+	items := decodeBody[struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}](t, listed).Items
+	if len(items) != 1 || items[0].ID == "" {
+		t.Fatal("missing paired device")
+	}
+	revoke := tokens + "/" + items[0].ID
+	if e.request(t, "DELETE", revoke, nil, bearer(raw)).Code != 403 || e.request(t, "GET", "/api/mobile/v1/session", nil, bearer(raw)).Code != 200 {
+		t.Fatal("device could administer tokens")
+	}
+	if e.request(t, "DELETE", revoke, nil, first).Code != 204 || e.request(t, "GET", "/api/mobile/v1/session", nil, bearer(raw)).Code != 401 {
+		t.Fatal("remote revocation failed")
+	}
+	path := "/api/mobile/v1/applications"
+	for _, invalid := range []map[string]string{
+		{"Cookie": first["Cookie"]},
+		{webScopeHeader: first[webScopeHeader]},
+		{"Cookie": second["Cookie"], webScopeHeader: first[webScopeHeader]},
+		{"Cookie": e.browserCookie(t), webScopeHeader: first[webScopeHeader]},
+	} {
+		if r := e.request(t, "GET", "/api/mobile/v1/profiles", nil, invalid); r.Code != 401 {
+			t.Fatalf("invalid scope %d", r.Code)
+		}
+	}
+	body := map[string]string{"company": "Acme", "role": "Designer", "posting": "A designer for our team", "status": "DRAFT", "profileId": "profile-1"}
+	first["Idempotency-Key"] = "web-0123456789abcdef"
+	for _, origin := range []string{"", "https://other.example"} {
+		first["Origin"] = origin
+		if r := e.request(t, "POST", path, body, first); r.Code != 403 {
+			t.Fatalf("foreign write: %d", r.Code)
+		}
+	}
+	first["Origin"] = localOrigin
+	created := e.request(t, "POST", path, body, first)
+	if created.Code != 201 {
+		t.Fatalf("browser create: %d %s", created.Code, created.Body)
+	}
+	if r := e.request(t, "POST", path, body, first); r.Code != 200 || r.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatal("web replay failed")
+	}
+	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
+		t.Fatalf("web logout: %d", r.Code)
+	}
+	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
+		t.Fatal("revoked cookie accepted")
+	}
+	if e.request(t, "GET", "/api/mobile/v1/profiles", nil, second).Code != 200 {
+		t.Fatal("unrelated browser revoked")
+	}
+	e.database.Now = e.database.Now.Add(24 * time.Hour)
+	if e.request(t, "GET", "/api/mobile/v1/profiles", nil, second).Code != 401 {
+		t.Fatal("expired cookie accepted")
+	}
+}
+
+func TestStandaloneFlutterHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_STANDALONE_WEB") != "1" {
+		t.Skip("requires the live Flutter web build and Playwright Chromium")
+	}
+	root := filepath.Join("..", "..", "..")
+	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
+	server := httptest.NewTLSServer(e.server)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts", "standalone-web-test.mjs"), server.URL)
+	cmd.Stdin = strings.NewReader(fixturePassword)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("live Flutter browser: %v\n%s", err, output)
+	}
+}
+
+const localOrigin = "https://dossier.example"
+
+func form(t *testing.T, e *testAPI, path, origin, cookies string, values url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	return e.request(t, "POST", path, values.Encode(), map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded", "Origin": origin, "Cookie": cookies,
+	})
+}
+
+func TestStandalonePairing(t *testing.T) {
+	e := standaloneAPI(t)
+	p := e.createPairing(t)
+	path := "/pair?id=" + p.ID
+	page := e.request(t, "GET", path, nil, nil)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `action="/login"`) || strings.Contains(page.Body.String(), p.Secret) {
+		t.Fatalf("expected standalone sign-in page: %d", page.Code)
+	}
+	login := url.Values{"id": {p.ID}, "password": {fixturePassword}, "remember": {"on"}}
+	if r := form(t, e, "/login", "https://other.example", "", login); r.Code != 403 {
+		t.Fatalf("foreign login: %d", r.Code)
+	}
+	if r := form(t, e, "/pair", localOrigin, "", url.Values{"id": {p.ID}, "code": {p.Code}}); r.Code != 401 {
+		t.Fatalf("unsigned approval: %d", r.Code)
+	}
+	r := form(t, e, "/login", localOrigin, "", login)
+	if r.Code != 303 || r.Header().Get("Location") != path {
+		t.Fatalf("login: %d", r.Code)
+	}
+	var session, browser string
+	for _, c := range r.Result().Cookies() {
+		if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" {
+			t.Fatal("insecure cookie")
+		}
+		switch c.Name {
+		case auth.SessionCookieName():
+			claims, ok := e.auth.DecodeSession(c.Value, e.database.Now)
+			if !ok || !claims.Persistent || c.MaxAge != 30*86400 || !claims.ExpiresAt.Equal(e.database.Now.Add(30*24*time.Hour)) {
+				t.Fatal("persistent session")
+			}
+			session = c.Name + "=" + c.Value
+		case "dossier_browser":
+			browser = c.Name + "=" + c.Value
+		}
+	}
+	if session == "" || browser == "" {
+		t.Fatal("missing session or browser cookie")
+	}
+	page = e.request(t, "GET", path, nil, map[string]string{"Cookie": session})
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `name="code"`) {
+		t.Fatal("approval prompt missing")
+	}
+	approve := url.Values{"id": {p.ID}, "code": {p.Code}}
+	if r := form(t, e, "/pair", "https://other.example", session, approve); r.Code != 403 {
+		t.Fatal("foreign approval")
+	}
+	if r := form(t, e, "/pair", localOrigin, browser, approve); r.Code != 401 {
+		t.Fatal("browser identity authenticated a request")
+	}
+	if r := form(t, e, "/pair", localOrigin, session, approve); r.Code != 200 || !strings.Contains(r.Body.String(), "Approved") {
+		t.Fatalf("approval: %d", r.Code)
+	}
+	exchange := func() *httptest.ResponseRecorder {
+		return e.request(t, "POST", "/api/mobile/v1/pairings/"+p.ID+"/exchange", exchangeRequest{Secret: p.Secret}, nil)
+	}
+	token := decodeBody[exchangeResponse](t, exchange()).Token
+	if token == "" || exchange().Code != 409 {
+		t.Fatal("single-use exchange failed")
+	}
+	headers := bearer(token)
+	if r := e.request(t, "GET", "/api/mobile/v1/profiles", nil, headers); r.Code != 200 {
+		t.Fatal("sync failed")
+	}
+	if r := form(t, e, "/logout", localOrigin, session, nil); r.Code != 303 || len(r.Result().Cookies()) != 1 || r.Result().Cookies()[0].MaxAge >= 0 {
+		t.Fatal("sign out failed")
+	}
+	if e.request(t, "DELETE", "/api/mobile/v1/session", nil, headers).Code != 204 || e.request(t, "GET", "/api/mobile/v1/session", nil, headers).Code != 401 {
+		t.Fatal("device revocation failed")
+	}
+}
+
+func TestStandaloneBoundaries(t *testing.T) {
+	if r := newTestAPI(t).request(t, "GET", "/pair", nil, nil); r.Code != 404 {
+		t.Fatal("page enabled by default")
+	}
+	e := standaloneAPI(t)
+	for _, path := range []string{"/pair", "/login", "/api/mobile/v1/session"} {
+		if r := e.request(t, "GET", "http://dossier.example"+path, nil, map[string]string{"X-Forwarded-Proto": "https"}); r.Code != 400 {
+			t.Fatalf("plaintext %s: %d", path, r.Code)
+		}
+	}
+	for _, v := range []url.Values{
+		{"password": {fixturePassword, fixturePassword}},
+		{"password": {fixturePassword}, "id": {"invalid"}},
+		{"password": {strings.Repeat("a", 20000)}},
+	} {
+		if r := form(t, e, "/login", localOrigin, "", v); r.Code != 400 || len(r.Result().Cookies()) > 0 {
+			t.Fatal("invalid form accepted")
+		}
+	}
+	for range 5 {
+		r := form(t, e, "/login", localOrigin, "", url.Values{"password": {"incorrect"}})
+		if r.Code != 401 || len(r.Result().Cookies()) > 0 {
+			t.Fatalf("wrong password: %d", r.Code)
+		}
+	}
+	r := form(t, e, "/login", localOrigin, "", url.Values{"password": {fixturePassword}})
+	if r.Code != 429 || r.Header().Get("Retry-After") != "30" {
+		t.Fatalf("login limit: %d", r.Code)
+	}
+	e.database.Now = e.database.Now.Add(30 * time.Second)
+	r = form(t, e, "/login", localOrigin, "", url.Values{"password": {fixturePassword}})
+	if r.Code != 303 {
+		t.Fatalf("sign-in after block: %d", r.Code)
+	}
+	var known string
+	for _, c := range r.Result().Cookies() {
+		if c.Name == "dossier_browser" {
+			known = c.Name + "=" + c.Value
+		}
+		if c.Name == auth.SessionCookieName() && c.MaxAge != 0 {
+			t.Fatal("unexpected persistent cookie")
+		}
+	}
+	e.database.Exec(`UPDATE "LoginThrottle" SET failures=30,"blockedUntil"=? WHERE key='*'`, e.database.Now.Add(time.Minute).Format(time.RFC3339Nano))
+	if form(t, e, "/login", localOrigin, "", url.Values{"password": {fixturePassword}}).Code != 429 {
+		t.Fatal("global block ignored")
+	}
+	if form(t, e, "/login", localOrigin, known, url.Values{"password": {fixturePassword}}).Code != 303 {
+		t.Fatal("known browser blocked globally")
+	}
+}
+
+func TestStandaloneLoginReservations(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	type result struct {
+		wait time.Duration
+		err  error
+	}
+	results := make(chan result, 10)
+	for range 10 {
+		go func() {
+			wait, _, err := db.Store.BeginLogin(t.Context(), "192.0.2.1", "", db.Now)
+			results <- result{wait, err}
+		}()
+	}
+	count := 0
+	for range 10 {
+		r := <-results
+		if r.err != nil {
+			t.Error(r.err)
+		} else if r.wait == 0 {
+			count++
+		} else if r.wait != 30*time.Second {
+			t.Error("unexpected delay", r.wait)
+		}
+	}
+	if count != 5 {
+		t.Fatalf("admitted %d concurrent sign-ins", count)
+	}
+	if err := db.Store.CheckStandaloneSchema(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// A trusted browser still has a separate limit when its IP changes.
+	for i := range 6 {
+		wait, _, err := db.Store.BeginLogin(t.Context(), "192.0.2."+strconv.Itoa(10+i), "known", db.Now)
+		if err != nil || (wait > 0) != (i == 5) {
+			t.Fatalf("browser reservation %d: %s, %v", i, wait, err)
+		}
+	}
+}
