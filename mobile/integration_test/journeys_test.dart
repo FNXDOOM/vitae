@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vitae_mobile/data/demo_data.dart';
 import 'package:vitae_mobile/data/live_api.dart';
 import 'package:vitae_mobile/data/reply_receipt_store.dart';
+import 'package:vitae_mobile/data/search_receipt_store.dart';
 import 'package:vitae_mobile/design/tokens.dart';
 import 'package:vitae_mobile/design/widgets.dart';
 import 'package:vitae_mobile/features/pdf_proof.dart';
@@ -151,6 +152,31 @@ void main() {
     );
     expect(find.textContaining('Northstar Health'), findsNothing);
     return controller;
+  }
+
+  if (config['journey'] == 'standalone-find') {
+    testWidgets(
+      'Standalone: check saved search and score without scheduling work',
+      (t) async {
+        final receipts = SearchReceiptStore(device, profile);
+        final key = config['search'] as String;
+        await receipts.save(key, previous: null);
+        await launch(t);
+        await tap(t, find.text('Find'));
+        await wait(t, find.text('Book editor'));
+        expect(find.text('Search portals'), findsNothing);
+        expect(find.text('Score position'), findsNothing);
+        await tap(t, find.text('Check last search'));
+        await wait(t, find.text('Search complete. 7 new positions.'));
+        await tap(t, find.text('Check score status'));
+        await wait(t, find.text('82% match'));
+        expect(await receipts.read(), key);
+        await tap(t, find.text('Start application'));
+        expect(find.text('Review in browser'), findsNothing);
+        await tap(t, find.text('Cancel'));
+      },
+    );
+    return;
   }
 
   if (config['journey'] == 'standalone-mail') {

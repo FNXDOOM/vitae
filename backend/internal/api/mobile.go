@@ -410,6 +410,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.config.Positions {
 		allowed["positions.read"] = true
+		if s.config.Standalone && s.config.PositionStatus && !identity.ReadOnly && !identity.Web {
+			allowed["positions.status"] = true
+		}
 		allowed["positions.change"] = !identity.ReadOnly
 		if s.config.PositionUnsave && !identity.ReadOnly {
 			allowed["positions.unsave"] = true

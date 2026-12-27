@@ -15,8 +15,21 @@ import (
 func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 	q, valid := positionQuery(r, false)
 	id := r.PathValue("id")
-	if !valid || !mobileResourceID.MatchString(id) {
+	if !valid || !mobileResourceID.MatchString(id) || !mobileResourceID.MatchString(q.Get("profileId")) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Select a profile and posting."})
+		return
+	}
+	if s.config.Standalone {
+		if r.Method != http.MethodGet || identityFrom(r).Web || !s.config.PositionStatus || !s.config.Positions {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		result, err := s.store.PositionScoreStatus(r.Context(), identityFrom(r).ID, q.Get("profileId"), id, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		s.writeJSON(w, r, 200, result)
 		return
 	}
 	cmd := map[string]any{"profileId": q.Get("profileId"), "positionId": id, "operation": "scoreStatus"}
@@ -40,10 +53,7 @@ func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 		s.writeInternalError(w, r, err, false)
 		return
 	}
-	var result struct {
-		Status string `json:"status"`
-		Score  *int   `json:"score"`
-	}
+	var result domain.ScoreStatus
 	if reply.status != 200 || json.Unmarshal(reply.body, &result) != nil || (result.Status != "QUEUED" && result.Status != "RUNNING" && result.Status != "DONE" && result.Status != "UNKNOWN") || (result.Status == "DONE") != (result.Score != nil) || result.Score != nil && (*result.Score < 0 || *result.Score > 100) {
 		s.writeInternalError(w, r, errRegenerationUnavailable, false)
 		return
@@ -57,8 +67,25 @@ func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePositionSearch(w http.ResponseWriter, r *http.Request) {
 	q, valid := positionQuery(r, false)
 	keys := r.Header.Values("Idempotency-Key")
-	if !valid || len(keys) != 1 || !validIdempotencyKey(keys[0]) {
+	if !valid || !mobileResourceID.MatchString(q.Get("profileId")) || len(keys) != 1 || !validIdempotencyKey(keys[0]) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Select a profile and request key."})
+		return
+	}
+	if s.config.Standalone {
+		if r.Method != http.MethodGet || identityFrom(r).Web || !s.config.PositionStatus || !s.config.Positions {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		result, err := s.store.PortalSearchStatus(r.Context(), identityFrom(r).ID, q.Get("profileId"), keys[0], s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		if result.Found < 0 {
+			s.writeInternalError(w, r, errRegenerationUnavailable, false)
+			return
+		}
+		s.writeJSON(w, r, 200, result)
 		return
 	}
 	cmd := map[string]any{"profileId": q.Get("profileId"), "idempotencyKey": keys[0], "operation": "status"}

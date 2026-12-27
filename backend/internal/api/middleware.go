@@ -106,7 +106,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 }
 
 // Keep disabled services invisible before TLS checks and token lookups.
-func (s *Server) disabledApplicationService(path string) bool {
+func (s *Server) disabledApplicationService(method, path string) bool {
 	if path == "/api/mobile/v1/profiles/manage" {
 		return !s.config.ProfileManagement
 	}
@@ -173,6 +173,10 @@ func (s *Server) disabledApplicationService(path string) bool {
 	if path == "/api/mobile/v1/inbox" {
 		return !s.savedMailReady()
 	}
+	if s.config.Standalone && (path == "/api/mobile/v1/positions/search" ||
+		strings.HasPrefix(path, "/api/mobile/v1/positions/") && strings.HasSuffix(path, "/score")) {
+		return method != http.MethodGet || !s.config.PositionStatus || !s.config.Positions
+	}
 	if path == "/api/mobile/v1/positions/search" {
 		return !s.config.Positions || !s.config.PositionSearch || s.config.NextInternalURL == ""
 	}
@@ -235,7 +239,7 @@ func (s *Server) disabledApplicationService(path string) bool {
 
 func (s *Server) requireTransport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request.URL.Path) ||
+		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request.Method, request.URL.Path) ||
 			(isRegenerationRequest(request) && !s.regenerationReady()) ||
 			(!s.documentWritesReady() && isDocumentChangeRequest(request)) {
 			writer.WriteHeader(http.StatusNotFound)

@@ -1466,7 +1466,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap('Start search');
-      await tap('Check status');
+      await tap('View positions');
+      await tap('Search portals');
+      await tap('Check last search');
       expect(find.textContaining('3 new positions'), findsOneWidget);
       await tap('View positions');
       await tap('Score position');

@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
 import '../data/live_api.dart';
 
+class SearchNotStarted implements Exception {
+  const SearchNotStarted();
+}
+
 class PortalSearch extends StatefulWidget {
-  const PortalSearch({super.key, required this.request});
+  const PortalSearch({super.key, required this.request, this.previous});
+  final String? previous;
   final Future<({String status, int found})> Function(String, Json?) request;
   @override
   State<PortalSearch> createState() => _PortalSearchState();
 }
 
 class _PortalSearchState extends State<PortalSearch> {
-  final key = draftKey();
+  String key = draftKey();
   String keywords = '', country = '', place = '';
   bool remote = false, busy = false, started = false, finished = false;
   String? message;
   bool get valid =>
       keywords.isNotEmpty && RegExp(r'^[a-z]{2}$').hasMatch(country);
-  Future<void> submit() async {
-    if (busy || finished || !valid) return;
+  Future<void> submit({bool previous = false}) async {
+    if (busy || finished) return;
+    if (previous && !started && widget.previous != null) {
+      key = widget.previous!;
+      started = true;
+    }
+    if (!started && !valid) return;
     final query = started
         ? null
         : {
@@ -42,6 +52,12 @@ class _PortalSearchState extends State<PortalSearch> {
           _ =>
             'Searching your enabled portals. Results appear in the shared library.',
         };
+      });
+    } on SearchNotStarted {
+      if (!mounted) return;
+      setState(() {
+        finished = true;
+        message = 'No request was sent. Check secure storage and reopen Find.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -99,7 +115,11 @@ class _PortalSearchState extends State<PortalSearch> {
               'This sends the search to your enabled job portals and may use their quota. Results are shared across profiles.',
             ),
           ] else
-            Text('$keywords · ${country.toUpperCase()}'),
+            Text(
+              key == widget.previous
+                  ? 'Last search on this device'
+                  : '$keywords · ${country.toUpperCase()}',
+            ),
           if (busy) const LinearProgressIndicator(),
           if (message != null) Text(message!),
         ],
@@ -109,9 +129,14 @@ class _PortalSearchState extends State<PortalSearch> {
           onPressed: busy ? null : () => Navigator.pop(context, started),
           child: Text(started ? 'View positions' : 'Cancel'),
         ),
+        if (!started && widget.previous != null)
+          TextButton(
+            onPressed: busy ? null : () => submit(previous: true),
+            child: const Text('Check last search'),
+          ),
         if (!finished)
           FilledButton(
-            onPressed: busy || !valid ? null : submit,
+            onPressed: busy || (!started && !valid) ? null : () => submit(),
             child: Text(started ? 'Check status' : 'Start search'),
           ),
       ],

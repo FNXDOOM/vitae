@@ -37,6 +37,7 @@ type Config struct {
 	WebApplications       bool
 	PositionSearch        bool
 	PositionScore         bool
+	PositionStatus        bool
 	Activity              bool
 	NoteUndo              bool
 	InterviewPrep         bool
@@ -150,6 +151,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_WEB_APPLICATIONS":        &configuration.WebApplications,
 		"DOSSIER_GO_POSITION_SEARCH":         &configuration.PositionSearch,
 		"DOSSIER_GO_POSITION_SCORE":          &configuration.PositionScore,
+		"DOSSIER_GO_POSITION_STATUS":         &configuration.PositionStatus,
 		"DOSSIER_GO_ACTIVITY":                &configuration.Activity,
 		"DOSSIER_GO_NOTE_UNDO":               &configuration.NoteUndo,
 		"DOSSIER_GO_INTERVIEW_PREP":          &configuration.InterviewPrep,
@@ -216,6 +218,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.GmailStatus && (!configuration.Standalone || !configuration.GmailRead) {
 		problems = append(problems, "DOSSIER_GO_GMAIL_STATUS requires standalone mode and Gmail read")
+	}
+	if configuration.PositionStatus && (!configuration.Standalone || !configuration.Positions) {
+		problems = append(problems, "DOSSIER_GO_POSITION_STATUS requires standalone mode and positions")
 	}
 	if configuration.AgentDecisions && (!configuration.Standalone || !configuration.AgentReview || !configuration.AgentDocuments) {
 		problems = append(problems, "DOSSIER_GO_AGENT_DECISIONS requires standalone mode, agent review and agent documents")

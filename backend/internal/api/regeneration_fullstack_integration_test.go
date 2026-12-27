@@ -180,6 +180,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_WORKSPACE_STARTUPS", "DOSSIER_GO_WORKSPACE_JUMP",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" || scenario == "flutter" ||
+				(scenario == "position-status" && name == "DOSSIER_GO_POSITIONS") ||
 				(scenario == "saved-mail" && (name == "DOSSIER_GO_GMAIL_READ" || name == "DOSSIER_GO_INBOX_MOVE" || name == "DOSSIER_GO_GMAIL_DRAFTS" || name == "DOSSIER_GO_GMAIL_REPLY")) {
 				return "true"
 			}
@@ -230,11 +231,12 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	})
 	nextTarget.Store(nextURL)
 
-	if scenario == "agent-decisions" || scenario == "saved-mail" {
+	if scenario == "agent-decisions" || scenario == "saved-mail" || scenario == "position-status" {
 		defer next.stop(t)
 		local := configuration
 		local.Standalone, local.AgentDecisions, local.NextInternalURL = true, true, ""
 		local.GmailStatus = scenario == "saved-mail"
+		local.PositionStatus = scenario == "position-status"
 		local.TrustProxy = false
 		server, err := New(database.Store, requests.authenticator, local, application.logger)
 		if err != nil {
@@ -242,7 +244,9 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		direct := httptest.NewTLSServer(server)
 		defer direct.Close()
-		if scenario == "saved-mail" {
+		if scenario == "position-status" {
+			verifyPositionStatusHandoff(t, requests, publicProxy, direct)
+		} else if scenario == "saved-mail" {
 			verifySavedMailHandoff(t, requests, publicProxy, direct)
 			verifyStatusHandoff(t, requests, publicProxy, direct)
 		} else {

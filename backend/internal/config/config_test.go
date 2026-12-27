@@ -49,6 +49,23 @@ func TestStandaloneMailStatusConfig(t *testing.T) {
 	}
 }
 
+func TestStandalonePositionStatusConfig(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_POSITION_STATUS": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("status setting allowed in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("status enabled without positions")
+	}
+	env["DOSSIER_GO_POSITIONS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.PositionStatus || cfg.PositionSearch || cfg.PositionScore {
+		t.Fatal("incorrect status configuration", err)
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
 	environment := map[string]string{

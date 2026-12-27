@@ -10,6 +10,7 @@ import '../data/demo_data.dart';
 import '../data/live_api.dart';
 import '../data/live_dashboard.dart';
 import '../data/position.dart';
+import '../data/search_receipt_store.dart';
 import 'live_positions.dart';
 import 'portal_search.dart';
 import 'live_activity.dart';
@@ -943,6 +944,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   Future<void> _startPosition(Position job) async {
     if (_busy || !_currentPosition(job)) return;
     final profile = _profile!;
+    final webApplication = _capabilities['applications.web'] != false;
     final approved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -950,45 +952,50 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         scrollable: true,
         content: Text(
           '${job.title} · ${job.company}\n${_profiles[profile]}\n\nDossier will link the posting to this profile. Nothing will be sent.'
-          '${job.complete ? '' : '\n\nThe saved text may be incomplete. Review it in the browser to fetch or edit the text and check the selected profile before creating an application.'}',
+          '${job.complete
+              ? ''
+              : webApplication
+              ? '\n\nThe saved text may be incomplete. Review it in the browser to fetch or edit the text and check the selected profile before creating an application.'
+              : '\n\nThe saved text may be incomplete. Check the posting and selected profile before creating an application.'}',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          TextButton(
-            onPressed: () async {
-              if (_device == null ||
-                  profile != _profile ||
-                  !_currentPosition(job)) {
-                return;
-              }
-              final uri = _device!.origin.replace(
-                path: '/new',
-                queryParameters: {'posting': job.id},
-              );
-              Navigator.pop(ctx, false);
-              try {
-                if (await launchUrl(
-                  uri,
-                  mode: LaunchMode.externalApplication,
-                )) {
+          if (webApplication)
+            TextButton(
+              onPressed: () async {
+                if (_device == null ||
+                    profile != _profile ||
+                    !_currentPosition(job)) {
                   return;
                 }
-              } catch (_) {
-                // The same posting can still be opened from Positions.
-              }
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Could not open Vitae in the browser.'),
-                  ),
+                final uri = _device!.origin.replace(
+                  path: '/new',
+                  queryParameters: {'posting': job.id},
                 );
-              }
-            },
-            child: const Text('Review in browser'),
-          ),
+                Navigator.pop(ctx, false);
+                try {
+                  if (await launchUrl(
+                    uri,
+                    mode: LaunchMode.externalApplication,
+                  )) {
+                    return;
+                  }
+                } catch (_) {
+                  // The same posting can still be opened from Positions.
+                }
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not open Vitae in the browser.'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Review in browser'),
+            ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Create draft'),
@@ -1024,9 +1031,93 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _portalSearch() async {
+    if (_busy || _section != _Section.find) return;
+    final device = _device!, profile = _profile!, api = _api!;
+    final canStart = _capabilities['positions.search'] == true;
+    final receipts = SearchReceiptStore(device, profile);
+    bool current() =>
+        mounted &&
+        identical(device, _device) &&
+        identical(api, _api) &&
+        profile == _profile &&
+        _section == _Section.find &&
+        _capabilities[canStart ? 'positions.search' : 'positions.status'] ==
+            true;
+    void notice(String text) {
+      if (current()) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    }
+
+    final String? previous;
+    try {
+      previous = await receipts.read();
+    } catch (_) {
+      notice('Could not read the last search. Check secure storage.');
+      return;
+    }
+    if (!mounted || !current() || _busy) return;
+    if (!canStart) {
+      final handle = previous;
+      if (handle == null) {
+        notice('No search saved for this profile on this device.');
+        return;
+      }
+      await _run(() async {
+        final ({String status, int found}) result;
+        try {
+          result = await api.portalSearch(device, profile, handle, null);
+        } catch (e) {
+          if (e is LiveError && e.status == 401) rethrow;
+          notice(
+            'Could not confirm the last search. Check the shared library.',
+          );
+          return;
+        }
+        notice(switch (result.status) {
+          'DONE' => 'Search complete. ${result.found} new positions.',
+          'FAILED' => 'The last search stopped before finishing.',
+          _ => 'Search pending. Check again later.',
+        });
+        if (current() && result.status == 'DONE') await _sync();
+      });
+      return;
+    }
+    final refresh = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PortalSearch(
+        previous: previous,
+        request: (key, query) async {
+          if (!current()) throw const SearchNotStarted();
+          if (query != null) {
+            try {
+              await receipts.save(key, previous: previous);
+            } catch (_) {
+              throw const SearchNotStarted();
+            }
+          }
+          if (!current()) throw const SearchNotStarted();
+          return api.portalSearch(device, profile, key, query);
+        },
+      ),
+    );
+    if (current() && refresh == true) {
+      _saved = false;
+      _after = null;
+      await _run(_sync);
+    }
+  }
+
   Widget _find() {
     final page = _positions;
     if (page == null) return const SizedBox.shrink();
+    final status = _capabilities['positions.status'] == true;
+    final canScore = _capabilities['positions.score'] == true;
+    final canSearch = _capabilities['positions.search'] == true;
     return LivePositions(
       key: ValueKey((_profile, _after, _saved)),
       page: page,
@@ -1036,9 +1127,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       open: _details,
       canChange: _capabilities['positions.change'] == true,
       canUnsave: _capabilities['positions.unsave'] == true,
-      score: _capabilities['positions.score'] != true
+      webApplication: _capabilities['applications.web'] != false,
+      canStartScore: canScore,
+      canStartSearch: canSearch,
+      score: !canScore && !status
           ? null
           : (job, start) async {
+              if (start && !canScore) return;
               final device = _device!, profile = _profile!, api = _api!;
               if (start) {
                 final approved = await showDialog<bool>(
@@ -1066,6 +1161,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               if (!mounted ||
                   !identical(_device, device) ||
                   profile != _profile ||
+                  (start && _capabilities['positions.score'] != true) ||
                   !_currentPosition(job)) {
                 return;
               }
@@ -1096,27 +1192,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                 if (message.endsWith('% match')) await _sync();
               });
             },
-      searchPortals: _capabilities['positions.search'] != true
-          ? null
-          : () async {
-              final device = _device!, profile = _profile!, api = _api!;
-              final refresh = await showDialog<bool>(
-                context: context,
-                barrierDismissible: false,
-                builder: (_) => PortalSearch(
-                  request: (key, query) =>
-                      api.portalSearch(device, profile, key, query),
-                ),
-              );
-              if (mounted &&
-                  refresh == true &&
-                  identical(device, _device) &&
-                  profile == _profile) {
-                _saved = false;
-                _after = null;
-                await _run(_sync);
-              }
-            },
+      searchPortals: canSearch || status ? _portalSearch : null,
       start: _startPosition,
       load: (saved, after) => _run(() async {
         final next = await _api!.positions(

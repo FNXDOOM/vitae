@@ -68,6 +68,29 @@ func TestStandaloneFlutterAgentHTTPS(t *testing.T) {
 	}
 }
 
+func TestStandaloneFlutterFindHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+		t.Skip("requires a local Flutter desktop toolchain")
+	}
+	e := standaloneAPI(t)
+	e.server.config.Positions, e.server.config.PositionStatus = true, true
+	token := e.issueToken(t, false)
+	identity, err := e.database.Store.VerifyPersonalToken(t.Context(), auth.HashToken(token), e.auth.Fingerprint(), e.database.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedPositionStatus(e.database, identity.ID, "profile-1")
+	server := httptest.NewTLSServer(e.server)
+	defer server.Close()
+	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
+		"profile": "profile-1", "application": "app-sent", "token": token, "journey": "standalone-find", "search": searchHandle,
+	})
+	var unchanged bool
+	if err := e.database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM "Job")=2 AND (SELECT COUNT(*) FROM "MobileRequest")=2 AND NOT EXISTS(SELECT 1 FROM "PostingScore")`).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatal("checking status created jobs, requests or scores", err)
+	}
+}
+
 func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
 		t.Skip("requires a local Flutter desktop toolchain")

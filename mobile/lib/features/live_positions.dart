@@ -15,6 +15,9 @@ class LivePositions extends StatefulWidget {
     required this.canUnsave,
     this.searchPortals,
     this.score,
+    this.canStartScore = true,
+    this.canStartSearch = true,
+    this.webApplication = true,
     required this.load,
     required this.save,
     required this.unsave,
@@ -24,6 +27,7 @@ class LivePositions extends StatefulWidget {
   });
   final PositionPage page;
   final bool busy, saved, canChange, canUnsave;
+  final bool canStartScore, canStartSearch, webApplication;
   final VoidCallback? searchPortals;
   final void Function(Position, bool)? score;
   final void Function(bool saved, String? after) load;
@@ -126,8 +130,14 @@ class _LivePositionsState extends State<LivePositions> {
             if (widget.searchPortals != null)
               TextButton.icon(
                 onPressed: widget.busy ? null : widget.searchPortals,
-                icon: const Icon(Icons.travel_explore),
-                label: const Text('Search portals'),
+                icon: Icon(
+                  widget.canStartSearch ? Icons.travel_explore : Icons.history,
+                ),
+                label: Text(
+                  widget.canStartSearch
+                      ? 'Search portals'
+                      : 'Check last search',
+                ),
               ),
           ],
         ),
@@ -150,9 +160,11 @@ class _LivePositionsState extends State<LivePositions> {
                 : 'End of this deck',
             message: widget.page.next != null
                 ? 'Load the next page to keep looking.'
-                : widget.searchPortals != null
+                : widget.searchPortals != null && widget.canStartSearch
                 ? 'Search portals to add positions.'
-                : 'Run a search in the web app to add positions.',
+                : widget.webApplication
+                ? 'Run a search in the web app to add positions.'
+                : 'Try a different filter or refresh the shared library.',
             icon: Icons.work_outline,
           )
         else
@@ -204,12 +216,13 @@ class _LivePositionsState extends State<LivePositions> {
                         child: const Text('Skip for now'),
                       ),
                       if (widget.score != null && job.complete) ...[
-                        TextButton(
-                          onPressed: widget.busy
-                              ? null
-                              : () => widget.score!(job, true),
-                          child: const Text('Score position'),
-                        ),
+                        if (widget.canStartScore)
+                          TextButton(
+                            onPressed: widget.busy
+                                ? null
+                                : () => widget.score!(job, true),
+                            child: const Text('Score position'),
+                          ),
                         TextButton(
                           onPressed: widget.busy
                               ? null

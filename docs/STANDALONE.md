@@ -50,6 +50,12 @@ Enable `DOSSIER_GO_INBOX_MANAGE=true` only if writable clients should be able to
 
 If the response is lost, use **Retry update** while the view is open. This repeats the exact confirmed request. After closing or reloading, check the saved message before making a new decision. To disable changes and body access, clear the management flag and restart. Clear the read flag to also hide headers. For rollback keep the receipts and enable the [corresponding bridge flags](BACKEND.md#optional-mobile-services-in-080) before switching clients.
 
+## Find job status
+
+With `DOSSIER_GO_POSITIONS=true`, set `DOSSIER_GO_POSITION_STATUS=true` to let the original writable pairing check earlier mobile jobs. In **Find**, use **Check last search** for the selected profile, or **Check score status** on a complete posting. Browser sessions and read-only devices cannot check these jobs. Go reads the saved job and receipt without calling a portal, sending profile data or starting a worker.
+
+Install the updated native client before switching servers. It saves the most recent search key in secure storage before submission, scoped to the origin, device and profile. Earlier versions kept the key only in the open dialog. The updated client cannot recover keys those versions discarded. Check the shared library or legacy history before submitting another search. An unknown score does not release the pending claim. Keep the original job runner available to finish work or drain it before cutover.
+
 ## Scheduled cleanup
 
 `DOSSIER_GO_RETENTION=true` enables a standalone worker. Leave it off while another scheduler owns the database. Test on a backup copy first. The first pass runs after 15 minutes, then every 15 minutes, with one pass at a time and a 30-second context deadline. Unlike the legacy startup sweep, each pass removes at most 500 rows per category. Large backlogs can take several passes. Monitor the logged counts, duration, database failure warnings and `download_error`.
@@ -66,7 +72,9 @@ For document and cleanup checks run `go -C backend test -tags=integration -race 
 
 For review and mail checks run `go -C backend test -tags=integration -race -count=1 -run '^TestStandalone(Agent|SavedMail|Reply|MailStatus|Web$)|^TestAgentReviewQueue$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for `TestAgentDecisionHandoffHTTPS` and `TestSavedMailHandoffHTTPS`. With `DOSSIER_TEST_FLUTTER=1`, `TestStandaloneFlutterAgentHTTPS` and `TestStandaloneFlutterMailHTTPS` test confirmation, unsent drafts, delivery receipts and lost acknowledgements.
 
-To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, Gmail status, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
+For Find checks run `TestStandalonePositionStatus` and `TestStandaloneWeb`. With the same Next and Flutter test flags, `TestPositionStatusHandoffHTTPS` compares both servers and `TestStandaloneFlutterFindHTTPS` checks saved jobs on desktop.
+
+To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, Gmail status, position status, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 
 ## Remaining dependencies
 

@@ -193,8 +193,15 @@ func TestStandaloneWeb(t *testing.T) {
 	}
 	e.server.config.GmailDrafts = true
 	e.server.config.GmailStatus = true
-	if decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities["gmail.status"] {
+	e.server.config.Positions, e.server.config.PositionStatus = true, true
+	caps := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities
+	if caps["gmail.status"] || caps["positions.status"] {
 		t.Fatal("native receipt checks advertised to browser")
+	}
+	for _, path := range []string{scoreEndpoint, searchEndpoint} {
+		if r := e.request(t, "GET", path+"profile-1", nil, first); r.Code != 404 {
+			t.Fatalf("browser job check: %d", r.Code)
+		}
 	}
 	for _, kind := range []string{"reply", "delivery"} {
 		target := "/api/mobile/v1/applications/app-sent/gmail/" + kind + "/" + auth.HashToken("fixture") + "?profileId=profile-1"

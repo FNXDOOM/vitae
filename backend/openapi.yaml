@@ -1684,6 +1684,7 @@ paths:
       - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
     get:
       summary: Check a portal search using the original device and key
+      description: Standalone requires positions.status on the original writable pairing. A missing or expired job returns 404. This operation never starts a search.
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/PortalStatus' }
@@ -1713,6 +1714,7 @@ paths:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
     get:
       summary: Check the latest mobile score attempt if owned by this pairing
+      description: Standalone requires positions.status on the original writable pairing and a complete, visible posting. An owned claim with a missing or failed job returns UNKNOWN.
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/ScoreStatus' }
@@ -3816,6 +3818,7 @@ components:
         positions.read: { type: boolean }
         positions.search: { type: boolean }
         positions.score: { type: boolean }
+        positions.status: { type: boolean, description: 'Standalone device lookup of prior portal searches and scores. Grants no job creation.' }
         agentDrafts.documents: { type: boolean }
         agentDrafts.read: { type: boolean }
         agentDrafts.decide: { type: boolean, description: Explicit approval or permanent dismissal of a pending draft. }

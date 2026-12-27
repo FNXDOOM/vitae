@@ -23,6 +23,8 @@ type Store interface {
 	Dashboard(ctx context.Context, profile string, now time.Time) (domain.Dashboard, error)
 	ListApplications(ctx context.Context, filter domain.ApplicationFilter) (domain.ApplicationPage, error)
 	Positions(ctx context.Context, profile, after string, saved bool) ([]domain.Position, error)
+	PositionScoreStatus(context.Context, string, string, string, time.Time) (domain.ScoreStatus, error)
+	PortalSearchStatus(context.Context, string, string, string, time.Time) (domain.SearchStatus, error)
 	SetPositionSaved(ctx context.Context, token, profile, id string, revision, now time.Time, saved bool) error
 	RememberListView(ctx context.Context, view, sort string, status *string, now time.Time) error
 	ReorderBoard(ctx context.Context, status domain.Status, ids []string) error
