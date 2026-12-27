@@ -103,6 +103,20 @@ Flutter gates its language form and start button with `profiles.manage.translate
 
 Fresh SQLite/PostgreSQL checks cover copying/ID remapping, replay conflicts/stale starts, final clone-only commits, supported language and skill collision handling, shared-input fences, real loopback single execution under concurrent workers, transport ambiguity/UNKNOWN, bounded invalid structured answers, restart states and standalone client disconnect/replay/crowd-token status isolation. Flutter focused tests cover 202 acceptance/status/Unicode selection, disabled older capabilities, required language and restored-marker no-auto-replay. Go non-integration race tests, build, both vet forms and Dart analysis also verify this change. Installed devices, live providers, production-scale lock contention, other AI phases and runtime retirement are not verified or complete.
 
+## Independent mobile score execution
+
+Native mobile scoring now has an independently gated Go worker. Enable `DOSSIER_GO_POSITION_SCORE_WORKER` together with standalone, `DOSSIER_GO_REGENERATION_ENABLED` and the existing `DOSSIER_GO_POSITION_SCORE` permission. It requires a real selected AI scorer. Scoring-only startup can use the saved scoring provider and its separate key purpose without configuring the main provider; main-provider requirements for unit/document/translation work are unchanged. JEV, OpenAI Decisions and OpenRouter remain outside this Go path.
+
+The worker acts only on newly issued `mobile-position-score` records. `score:queued` becomes `score:started`, then `score:done`, preserving the legacy slot. The new job includes the registered Go ownership marker. `PostingScore`, reasons/red flags/breakdown and `Job.result` receive the same guarded final result. Replaying a request uses the same token/profile/posting slot and recorded operation; it does not start another provider call.
+
+Before any provider call, and again at final save, Go recomputes the complete current posting, effective profile, levels/workplace and prior profile-score fingerprint. The `score-posting@3` task emits structured factors. Go applies the 35/25/15/10/10/5 weights, must-have triple weighting, no-requirement exclusion, cap precedence and reason lines independently. Parsing uses 40 bounded numbered lines, excludes contact/reference/photo/link data and uses no arbitrary “rules-only” substitute for an unreachable model.
+
+Provider interruption cannot be interpreted from an HTTP completion. An unfinished or uncertain job stays UNKNOWN; it is not automatically retried. Existing legacy RUNNING jobs are not adopted. A canceled initiating client does not kill the Go worker or cause a second commitment. Restart recovery excludes score records from unit/document attempt classification; queued native records remain resume-safe, and started records preserve ambiguity.
+
+Focused `TestMobileScore...`, `TestRealMobileScore...`, `TestStandaloneMobileScoreSurvivesClientDisconnect`, `TestScoringProvider...`, `TestScoringSecretPurpose` and `TestScoring...` cases cover real structured provider calls, first and replacement scores, concurrency, source/shared changes, exact request-key hashes and profile privacy on synthetic databases. The tested HTTPS cancellation/replay flow returns only `{status,score}`. These checks do not establish live-provider quality, generic posting/scoring, Google services, production contention or installed-device accessibility.
+
+Rollback stops and drains the worker, retains Job/MobileRequest/GoJobExecution/PostingScore rows, clears `DOSSIER_GO_POSITION_SCORE_WORKER` and optionally the shared global provider flag, and only restores another executor after UNKNOWN outcomes are reconciled. The ordinary position-score read bridge and all unlisted migrations remain separate.
+
 ## Verification and release boundary
 
 The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.

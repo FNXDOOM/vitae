@@ -16,6 +16,15 @@ var ErrUnreadable = errors.New("a saved secret cannot be read")
 // The encrypted bytes are bound to the provider-key associated data and no
 // secret or provider-specific value is included in errors.
 func DecryptAPIKey(stored, master string) (string, error) {
+	return decryptSecret(stored, master, "api-key-encryption", "dossier api key v1")
+}
+
+// DecryptScoringAPIKey follows the saved scoring-purpose key envelope only.
+func DecryptScoringAPIKey(stored, master string) (string, error) {
+	return decryptSecret(stored, master, "scoring-ai-key-encryption", "dossier scoring ai key v1")
+}
+
+func decryptSecret(stored, master, purpose, associatedData string) (string, error) {
 	parts := strings.Split(stored, ".")
 	if len(parts) != 3 || parts[0] != "v1" || parts[1] == "" || parts[2] == "" {
 		return "", ErrUnreadable
@@ -28,7 +37,7 @@ func DecryptAPIKey(stored, master string) (string, error) {
 	if err != nil || len(ciphertext) < 16 {
 		return "", ErrUnreadable
 	}
-	key, err := auth.DeriveKey(master, "api-key-encryption")
+	key, err := auth.DeriveKey(master, purpose)
 	if err != nil {
 		return "", ErrUnreadable
 	}
@@ -40,7 +49,7 @@ func DecryptAPIKey(stored, master string) (string, error) {
 	if err != nil {
 		return "", ErrUnreadable
 	}
-	plaintext, err := gcm.Open(nil, iv, ciphertext, []byte("dossier api key v1"))
+	plaintext, err := gcm.Open(nil, iv, ciphertext, []byte(associatedData))
 	if err != nil {
 		return "", ErrUnreadable
 	}

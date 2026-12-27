@@ -419,7 +419,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		if s.config.PositionUnsave && !identity.ReadOnly {
 			allowed["positions.unsave"] = true
 		}
-		if !identity.ReadOnly && s.config.PositionScore && s.config.NextInternalURL != "" {
+		if !identity.ReadOnly && s.config.PositionScore && (s.config.NextInternalURL != "" || s.mobileScoreReady() && !identity.Web) {
 			allowed["positions.score"] = true
 		}
 		if !identity.ReadOnly && s.config.PositionSearch && s.config.NextInternalURL != "" {

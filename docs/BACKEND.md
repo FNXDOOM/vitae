@@ -1,6 +1,6 @@
 # Vitae Go backend
 
-The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. Other AI jobs require bridge mode. Independently opted-in unit regeneration and whole-document creation/scoped refinement use the real standalone worker; legacy web rewriting and other AI jobs remain separately gated.
+The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. Other AI services retain their original bridge and protocol boundaries unless separately enabled and verified. Independently opted-in unit regeneration, whole-document creation/refinement, profile translation and mobile position scoring use real standalone workers. Legacy web rewriting and other AI jobs remain separately gated.
 
 ## Current state
 
@@ -16,7 +16,7 @@ Implemented in the current worktree:
 - First-send snapshots matching the web app's frozen-copy contract: profile data without the photo, existing edited/added marks, document or base themes, paper/date settings, references and entry-skills choices, and base sections. Existing copies and section layouts are schema-validated before normalization. Non-draft creation and draft-to-sent transitions write the snapshot and status event atomically; sentVia is optional and remains readable after later transitions.
 - Scoped document summaries/details and newest-first version metadata/detail for RESUME, COVER_LETTER, and EMAIL. Reads preserve valid empty arrays, return null for unreadable legacy JSON, omit version bodies from lists, and never expose archived, review-pending, orphaned, or cross-profile records.
 - Internal `GetDocumentLayout` resolves the resume or cover letter theme, section layout, paper, date format, reference and entry-skill settings. It returns presentation settings only. The mobile v1 responses are unchanged.
-- Default-disabled public unit-regeneration start/status routes and scoped whole-document generation/refinement. Independent provider-backed workers are separately gated in standalone mode; unit readiness never implies whole-document readiness. Legacy bridge requests retain the signed provider boundary.
+- Default-disabled public unit-regeneration start/status routes, scoped whole-document generation/refinement, profile translation and mobile scoring. Each provider-backed capability has its own real worker and enablement gate; unit readiness never implies whole-document or score readiness. Legacy bridge requests retain the signed provider boundary.
 - A Flutter viewer with lazy document and version reads. Manual edits and restoration share the optional `documents.change` capability. Unit regeneration is independently gated.
 - Bounded HTTP/server pools, strict JSON decoding, security headers, same-origin browser approval, optional HTTPS enforcement, and graceful shutdown.
 
@@ -51,6 +51,16 @@ Every start commits the durable request/job/attempt before the worker wake. Clai
 
 Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, provider protocols, structured r�sum�/letter tasks, refinement undo and cancelled HTTP clients. These are not live-service or physical-device assurances. Independently gated r�sum�/letter generation and scoped refinement are now implemented; searches, Google jobs and all remaining migration phases retain separate gates.
 
+## Independent mobile position scoring
+
+The independent `DOSSIER_GO_POSITION_SCORE_WORKER` opt-in runs native `mobile-position-score` work only. It also requires standalone, `DOSSIER_GO_REGENERATION_ENABLED` and the existing `DOSSIER_GO_POSITION_SCORE` permission. A real AI scorer is mandatory; JEV, OpenAI Decisions and OpenRouter remain on their existing paths. Scoring-only startup can use the saved scoring provider and its separate key purpose without configuring the main provider. Keep `DOSSIER_GO_POSITION_STATUS=true` to read the result in Flutter.
+
+Only newly issued jobs carry the Go ownership registry marker. Legacy `posting-score`, portal searches, paste reads and pre-existing RUNNING jobs are not adopted. The original position/profile slot keeps `score:queued`, `score:started` and `score:done`; no resettable or inferred success phase exists. The final transaction writes the profile score, breakdown and job result together. Client cancellation does not cancel worker ownership, and unknown provider outcomes never auto-retry.
+
+`score-posting@3` requests tied factors from the model. Go judges them independently with the established six-factor weights, requirement cap behavior and report formatting. The posting is sanitized and bounded to 40 numbered lines, with contact/private details, references, photo and links omitted. Provider output can be incomplete, clamped or schema-rejected; the model does not directly assign a saved final score. A dedicated scoring provider’s key is never substituted with the main provider’s key.
+
+See [STANDALONE.md](STANDALONE.md#independent-mobile-position-scoring-standalone) for operator and rollback rules. Local focused store, actual worker and HTTPS replay checks use synthetic data only; live model quality, physical-device use and coordinated production retirement remain unverified.
+
 ## Optional mobile services in 0.8.0
 
 See [Workspace operations](WORKSPACE.md) for the eight default-off areas on `GET` and `POST /api/mobile/v1/workspace`, including exact command fields, deletion permissions, manual tracking, status Undo and rollback. The [inventory](MIGRATION_INVENTORY.md) tracks direct implementations and the [parity review](MIGRATION_PARITY.md) records differences from web actions.
@@ -78,7 +88,7 @@ Additional controls for existing services:
 
   POST takes a 32 KiB maximum JSON body with the current `revision`, an `Idempotency-Key` header and one action:
 
-  - `LEVELS` takes `levels.from` and `levels.to` from `intern`, `junior`, `mid`, `senior`, `lead`. Go orders the range. Levels remain null until chosen. Scoring and AI suggestions stay in Next.js.
+  - `LEVELS` takes `levels.from` and `levels.to` from `intern`, `junior`, `mid`, `senior`, `lead`. Go orders the range. Levels remain null until chosen. Existing scoring reads these preferences; AI suggestions not explicitly listed here stay in Next.js.
   - `SEEN` marks the workplace reminder once. Flutter sends it when a writer first opens Workplace and reloads before editing. Viewing the overview or opening Workplace on a read-only device never acknowledges it.
   - `WORKPLACE` replaces all seven [workplace fields](../backend/openapi.yaml) and marks the profile seen. The form uses an explicit save. Hidden choices survive changes to work modes and relocation. Home city and country still come from shared basics.
 

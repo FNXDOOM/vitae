@@ -36,7 +36,7 @@ func (s *Store) UnitProfileJSON(ctx context.Context, execution UnitExecution) (j
 // factory; these values never cross an HTTP boundary.
 func (s *Store) UnitSettings(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT key,value FROM "Setting" WHERE key IN
-		('provider','baseUrl','model','apiKeyEnc','aiTimeoutSeconds','aiThinking','creativity','strict','docLanguage','guidance')`)
+		('provider','baseUrl','model','apiKeyEnc','aiTimeoutSeconds','aiThinking','creativity','strict','docLanguage','guidance','scorer','scoringProvider','scoringBaseUrl','scoringModel','scoringApiKeyEnc')`)
 	if err != nil {
 		return nil, err
 	}

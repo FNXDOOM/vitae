@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "f3b1a49f3f714ae73f57817de421d5f30faa0471e2052e9b7ab36632afcaae45"
+    "873b07dfccd86ec7bf8ac026bb4d3665ca8b397cd308ec9f82474c8f6fff65b7"
   ],
   "backend/.gitignore": [
     "100644",
@@ -133,7 +133,7 @@
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
-    "449e219374c201222ab8bd79adb38e8b10dea1feac996918ca3cdc43c3f038c0"
+    "9bf9976e4a762f2019f0df84a6f9c261f8a7f4e80ea14028487d8de239cc6130"
   ],
   "backend/cmd/dossier-backend/main_test.go": [
     "100644",
@@ -223,6 +223,10 @@
     "100644",
     "acf95b4c9f2a2e962f31ab1d1130c8f2cd63332f68ff94bd148ac9737bd6864a"
   ],
+  "backend/internal/ai/posting_lines.go": [
+    "100644",
+    "78b72905ff2be5c0e6cd7ff79919d1d5596d302dab10f400ccdd29f30b11451c"
+  ],
   "backend/internal/ai/profile.go": [
     "100644",
     "bc859dd94eee239d7a765bff0c18f6a14f969190ccb38912b497fabd6cf623bb"
@@ -250,6 +254,30 @@
   "backend/internal/ai/resume_choice.go": [
     "100644",
     "51d8031a59c1e1938adff4a2a78eb4be2bbfbadc3efa1e719f5a40ea02ff12d2"
+  ],
+  "backend/internal/ai/score_execution.go": [
+    "100644",
+    "677b2f52613412b744d4725977c0fcc5c2d4d6a3f8fcf6cbd69001da8f45e3e0"
+  ],
+  "backend/internal/ai/scoring_config.go": [
+    "100644",
+    "38fa6c3d6934dfcd86bed2690a666e57e4549909510134b08ab8c3fb7372bd1a"
+  ],
+  "backend/internal/ai/scoring_config_integration_test.go": [
+    "100644",
+    "e581c0914d53f8523c9cf78cd14ad5cde3c2135710543e1998fc0f9e2fefeb04"
+  ],
+  "backend/internal/ai/scoring_execution_test.go": [
+    "100644",
+    "d01093c877902dc70d8917fc5e96247edeb8315516262ad635d79efda7e8c80d"
+  ],
+  "backend/internal/ai/scoring_profile.go": [
+    "100644",
+    "761d5c62a1170ca45f59bd7811354b4fb0b98deda4138951bf599a6c4300a7f4"
+  ],
+  "backend/internal/ai/scoring_task.go": [
+    "100644",
+    "b698b6ebcff2f3d4ad7e8f413a9747f09a89965bc7f5378e45a6f18c6d0b8073"
   ],
   "backend/internal/ai/structured.go": [
     "100644",
@@ -465,7 +493,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "bc8ae0699d91b002ba457b737a1c56b8270806d84f5038e04bcf9d8a33263d93"
+    "b057f8ce6d5972f2e07e6cb804ec054b9018f35ed26431172cd5d4e29609ad61"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -473,7 +501,19 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "440ace4d6b10fc8a58ed6533c4d7651fd4b6010f80cff5f1f6f9aa3c9a13e410"
+    "709f1ec5f048f8eb8c459bab2cd83943978aa925adb63aaffc88c62f59bf6fd1"
+  ],
+  "backend/internal/api/mobile_score.go": [
+    "100644",
+    "c7cf86cea304158feb2430e7415adf24a6e14144b9a44e77c0ac2bdbe8b56080"
+  ],
+  "backend/internal/api/mobile_score_browser_integration_test.go": [
+    "100644",
+    "7243ce2fef3f547bc3a46b8c3026327d72bd516a7f12dcd2b7763bb481f28e65"
+  ],
+  "backend/internal/api/mobile_score_integration_test.go": [
+    "100644",
+    "75426eb64da73c735693a77a4ced4f3a89d50f479b8b57aa3bb18e84245e36bc"
   ],
   "backend/internal/api/mobile_test.go": [
     "100644",
@@ -509,7 +549,7 @@
   ],
   "backend/internal/api/positions.go": [
     "100644",
-    "89afb51c540a7724024c36d9f301bd98c248a66dfc58e33d4598a5726668ff3c"
+    "30f66276ff146123efe63d24fc0a91cd74529167f2cb60e32fa490a646e898ab"
   ],
   "backend/internal/api/positions_integration_test.go": [
     "100644",
@@ -657,7 +697,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "f38f44bb5a1cd3524e2189329716486e3de1a51b76324d373cea131c914cfeb0"
+    "def18b8a380e3827f82d8c4e65ad87540bdd16a3dbbdeb20b5237cfc2f300d5f"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -741,7 +781,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "0d4d705d80a28c535f385b4814e8b9fdc887045bc77af33e0b4119eaba28a8e6"
+    "aff9ca8ea6cc26bb549b435e009d89489f98ed435304873f8d16e93d75918eb1"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -750,6 +790,10 @@
   "backend/internal/config/generation_config_test.go": [
     "100644",
     "3dbc3198d59c69eb240a16788beac59b063bb6fcbde0b54c2cea4c442bca964c"
+  ],
+  "backend/internal/config/mobile_score_flag_test.go": [
+    "100644",
+    "0603738306e28ab618928084fff1ca5c6dc7034e456aa7bce68cc909b06fd703"
   ],
   "backend/internal/config/pdf_config_test.go": [
     "100644",
@@ -911,6 +955,18 @@
     "100644",
     "a9bae66128768a6de479d2f9dfd4e3ee8184fb2b7a0ca5344936a64db1266030"
   ],
+  "backend/internal/jobs/mobile_score_sql_integration_test.go": [
+    "100644",
+    "ff248ec06d8464acf49f80e150bdd9a0ea5b060d79e49ec5996e1ff7bd27acef"
+  ],
+  "backend/internal/jobs/mobile_score_worker.go": [
+    "100644",
+    "4723cacc3cb8923199d2c473b035043dcb4e93e5106a43adc7f33d83cd19bf99"
+  ],
+  "backend/internal/jobs/mobile_score_worker_integration_test.go": [
+    "100644",
+    "20d2c9ab16857d711a674ff67da11a2704b950c54c6883a41c7a47b68191b5ca"
+  ],
   "backend/internal/jobs/profile_translation_integration_test.go": [
     "100644",
     "a1e746bc4a8ba688ace39c7e4a5bf173b49809a5b93758927eedaf860ec5315c"
@@ -925,7 +981,7 @@
   ],
   "backend/internal/jobs/unit_worker.go": [
     "100644",
-    "d367c5e61b19a0f9cbde8e2494c63e87257124c27a3bd44bd73babdb873bfdde"
+    "62bde0d2717a72b0e4e061a4f707a8c9652d9b8faae8c249a14c4a6b4450b827"
   ],
   "backend/internal/jobs/unit_worker_integration_test.go": [
     "100644",
@@ -1405,11 +1461,15 @@
   ],
   "backend/internal/secret/key.go": [
     "100644",
-    "6dc71b74184a5416376f4889c70b6142eff7b7f92965f8e47b9197e9f210ded0"
+    "1ce39c394be74e0d1251c9d0297a2507c872ef44f7f26e058c866eef7f0b770a"
   ],
   "backend/internal/secret/key_test.go": [
     "100644",
     "a587c3c03bb34e7d4ae521ef3e4ea51caa96820afbf802d661efb51d988f487a"
+  ],
+  "backend/internal/secret/scoring_key_test.go": [
+    "100644",
+    "3a03ad508d5f0cbc949258f1ec1e3af30cbc2918602979cdcff843d81f0de4b6"
   ],
   "backend/internal/store/002_mobile_regeneration_attempts.sql": [
     "100644",
@@ -1673,7 +1733,7 @@
   ],
   "backend/internal/store/go_execution.go": [
     "100644",
-    "d43486ef23052632c522e4e863741e5be7b40f73bcd81e1d4aded1a6630b1bcf"
+    "10c07335113e7e6daed5fafed304f937b5e4f7d9db59f7754eb93232ca85566e"
   ],
   "backend/internal/store/inbox.go": [
     "100644",
@@ -1726,6 +1786,26 @@
   "backend/internal/store/mobile_receipt.go": [
     "100644",
     "e00e9509c5208982b2449a0afb7d1599d1715781fe0ac7eeafbc2efae11db842"
+  ],
+  "backend/internal/store/mobile_score_command.go": [
+    "100644",
+    "99ba5beb2662a18d662d68554b1f311a11b143f8cb75885a06799965247cd550"
+  ],
+  "backend/internal/store/mobile_score_command_test.go": [
+    "100644",
+    "10ed74971f785996ff3cf3b772c08ed6cdc8afda87ef770b2b5cfa07e2ff20ae"
+  ],
+  "backend/internal/store/mobile_score_execution.go": [
+    "100644",
+    "273f8210b6b85ef8b799260b8ec1899a74fb8216f3baea5b37481fb261684af8"
+  ],
+  "backend/internal/store/mobile_score_integration_test.go": [
+    "100644",
+    "88be0bc625e0e0b9862e80bff827be12d453b8352f6e2b87c72adf58e8be38a7"
+  ],
+  "backend/internal/store/mobile_score_sql_integration_test.go": [
+    "100644",
+    "c6a62e91484dbb1bcd2311f2cb68e2c2c86413fdb17f5423d9e1917849bf6e9b"
   ],
   "backend/internal/store/offer.go": [
     "100644",
@@ -1859,6 +1939,26 @@
     "100644",
     "577088ec3a311ebbda0ce3423f445acb85e714bdb5cd362d5500dde02862082f"
   ],
+  "backend/internal/store/scoring_execution_types.go": [
+    "100644",
+    "0088904a0c1473fe547c490d6e838e6c498411ba78dee6d52e1e0a5cfaa7fa14"
+  ],
+  "backend/internal/store/scoring_factors.go": [
+    "100644",
+    "4822794ad66a58d3817260a366ecd7841e4b34f55d18acbcd9025c5a386d4d1e"
+  ],
+  "backend/internal/store/scoring_factors_test.go": [
+    "100644",
+    "1e4f4633ce36a60505e7935e93ec72ae8f6d090e5491b2470c4e854303df18ac"
+  ],
+  "backend/internal/store/scoring_source.go": [
+    "100644",
+    "3bb2cec5545ee4e696138ade064d0400aee2dbc9e8aca810eac825ba6d5ed9ad"
+  ],
+  "backend/internal/store/scoring_types.go": [
+    "100644",
+    "0dcce6f66a84eff00f7b4257eb822c99a9a47ae787b0abb092672ac3363d59f4"
+  ],
   "backend/internal/store/search_countries.json": [
     "100644",
     "f1ff3600494d25367e629bbdd947f756dc33f3f4101f0c4586cfc25e74353c44"
@@ -1917,7 +2017,7 @@
   ],
   "backend/internal/store/unit_context.go": [
     "100644",
-    "54504aec4ed6390d53f3fa6c21c1367a60750b3f529f4c54f4004fd0b18555fd"
+    "d92d3657021b306429f1fa2948f232de9d747906ebed57cc002a429d171f4cd3"
   ],
   "backend/internal/store/unit_execution.go": [
     "100644",
@@ -1970,6 +2070,10 @@
   "backend/internal/storetest/regeneration.go": [
     "100644",
     "077180474881b058a3741c8d34a0ad77dcaabaf38d6687cc8b20d7e4edd083fd"
+  ],
+  "backend/internal/storetest/score_fixture.go": [
+    "100644",
+    "16c5f87d7ba56e4ac3f269e09c39e78c110be77d8d574526c1a776afa23db400"
   ],
   "backend/internal/storetest/storetest.go": [
     "100644",
@@ -2113,7 +2217,7 @@
   ],
   "docs/BACKEND.md": [
     "100644",
-    "13ff48eed12c0ba5d5a8dc4c0e894f22b54c8fbf68e0db66cbeffa1dd1b7e863"
+    "507c1a4fc0bad91d04336ac7bb21bed583955fe672932850148b6cbd43671ff0"
   ],
   "docs/CHANGELOG.md": [
     "100644",
@@ -2145,7 +2249,7 @@
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
-    "68e7d4da83692e5e3e84a4832fed66ff1e785e04b2b62e1e4e6159b1b4c80509"
+    "efe95ce7a1de77d37e2b256267c4c8016f8138cca82853652a2ef1f2099a0e64"
   ],
   "docs/MOBILE.md": [
     "100644",
@@ -2169,7 +2273,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "0eceaded2ea1006ba2f65385c9a4a01797982c0898c097be2cf0918d9c0d9fef"
+    "d7b89d13d9a299d7083e25932ffe6a40b3bcdcebce2af22647f2ec9f310bdf7b"
   ],
   "docs/WORKSPACE.md": [
     "100644",

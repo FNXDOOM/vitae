@@ -74,7 +74,8 @@ func (s *Store) StopUnit(ctx context.Context, jobID, expectedStatus string, now 
 // legacy jobs. Work never marked as QUEUED has an unknown durable outcome.
 func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT j.id,j.status FROM "GoJobExecution" g
-		JOIN "Job" j ON j.id=g."jobId" WHERE j.status IN ('QUEUED','RUNNING')`)
+		JOIN "Job" j ON j.id=g."jobId" WHERE j.status IN ('QUEUED','RUNNING')
+		AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id)`)
 	if err != nil {
 		return err
 	}

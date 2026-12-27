@@ -36,6 +36,7 @@ type Config struct {
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
+	GoScoreWorker                 bool
 	PDFRead                       bool
 	PDFChromium                   string
 	PDFStyles                     bool
@@ -158,6 +159,10 @@ func Parse(getenv func(string) string) (Config, error) {
 	if err != nil {
 		problems = append(problems, err.Error())
 	}
+	scoreWorkerFlag, err := boolValue(getenv("DOSSIER_GO_POSITION_SCORE_WORKER"))
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
@@ -224,6 +229,7 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	configuration.IndependentDocumentAI = configuration.Standalone && configuration.GoDocumentAI && configuration.GoRegenerationEnabled
 	configuration.IndependentProfileTranslation = configuration.Standalone && profileTranslationFlag && configuration.GoRegenerationEnabled
+	configuration.GoScoreWorker = configuration.Standalone && scoreWorkerFlag && configuration.GoRegenerationEnabled
 	if urlErr != nil {
 		problems = append(problems, urlErr.Error())
 	} else {
@@ -237,6 +243,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.Retention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if scoreWorkerFlag && !configuration.GoScoreWorker {
+		problems = append(problems, "DOSSIER_GO_POSITION_SCORE_WORKER requires standalone mode and DOSSIER_GO_REGENERATION_ENABLED")
 	}
 	if configuration.DocumentRegeneration && (!configuration.Standalone || !configuration.GoRegenerationEnabled) {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_REGENERATION requires standalone mode and DOSSIER_GO_REGENERATION_ENABLED")

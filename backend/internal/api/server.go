@@ -26,6 +26,7 @@ type Store interface {
 	ListApplications(ctx context.Context, filter domain.ApplicationFilter) (domain.ApplicationPage, error)
 	Positions(ctx context.Context, profile, after string, saved bool) ([]domain.Position, error)
 	PositionScoreStatus(context.Context, string, string, string, time.Time) (domain.ScoreStatus, error)
+	StartMobilePositionScore(context.Context, store.MobileScoreCommand, time.Time) (store.ScoreResult, error)
 	PortalSearchStatus(context.Context, string, string, string, time.Time) (domain.SearchStatus, error)
 	SetPositionSaved(ctx context.Context, token, profile, id string, revision, now time.Time, saved bool) error
 	RememberListView(ctx context.Context, view, sort string, status *string, now time.Time) error
@@ -119,6 +120,7 @@ type Server struct {
 	unitWorker        *jobs.UnitWorker
 	documentWorker    *jobs.UnitWorker
 	translationWorker *jobs.UnitWorker
+	scoreWorker       *jobs.UnitWorker
 	handler           http.Handler
 }
 
@@ -149,7 +151,8 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 		unitEnabled := server.config.Standalone && server.config.DocumentRegeneration && server.config.GoRegenerationEnabled
 		documentEnabled := server.config.Standalone && server.config.IndependentDocumentAI
 		translationEnabled := server.config.Standalone && server.config.IndependentProfileTranslation
-		if !unitEnabled && !documentEnabled && !translationEnabled {
+		scoreEnabled := server.config.Standalone && server.config.GoScoreWorker
+		if !unitEnabled && !documentEnabled && !translationEnabled && !scoreEnabled {
 			return nil
 		}
 		if worker == nil {
@@ -166,6 +169,12 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 		}
 		if translationEnabled {
 			server.translationWorker = worker
+		}
+		if scoreEnabled {
+			if !worker.SupportsMobileScoring() {
+				return fmt.Errorf("standalone score worker requires a real scorer")
+			}
+			server.scoreWorker = worker
 		}
 		return nil
 	}

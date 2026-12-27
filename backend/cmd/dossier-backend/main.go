@@ -89,18 +89,21 @@ func run() (err error) {
 		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
 	}
 	var worker *jobs.UnitWorker
-	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation) {
+	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation || configuration.GoScoreWorker) {
 		factory, factoryErr := ai.NewUnitFactory(database, configuration.Secret, configuration.Version)
 		if factoryErr != nil {
 			return fmt.Errorf("initialize unit generation: %w", factoryErr)
 		}
-		provider, providerErr := factory.Ready(startupContext)
-		if providerErr != nil {
-			return fmt.Errorf("configure unit generation: %w", providerErr)
-		}
+		generationTasks := configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation
 		concurrency := 3
-		if provider.Kind == ai.Local || provider.Kind == ai.LMStudio {
-			concurrency = 1
+		if generationTasks {
+			provider, providerErr := factory.Ready(startupContext)
+			if providerErr != nil {
+				return fmt.Errorf("configure unit generation: %w", providerErr)
+			}
+			if provider.Kind == ai.Local || provider.Kind == ai.LMStudio {
+				concurrency = 1
+			}
 		}
 		worker, err = jobs.NewUnitWorker(database, factory.Generate, concurrency, time.Second)
 		if err != nil {
@@ -114,6 +117,21 @@ func run() (err error) {
 		if configuration.IndependentProfileTranslation {
 			if err := worker.EnableProfileTranslation(factory.TranslateProfile); err != nil {
 				return fmt.Errorf("initialize profile translation: %w", err)
+			}
+		}
+		if configuration.GoScoreWorker {
+			selection, scoreErr := factory.ScoringConfig(startupContext)
+			if scoreErr != nil {
+				return fmt.Errorf("configure position scoring: %w", scoreErr)
+			}
+			if selection.Scorer != "AI" {
+				return fmt.Errorf("independent position scoring currently requires the AI scorer")
+			}
+			if !generationTasks && (selection.Provider.Kind == ai.Local || selection.Provider.Kind == ai.LMStudio) {
+				concurrency = 1
+			}
+			if err := worker.EnableMobileScoring(factory.ScoreMobilePosition); err != nil {
+				return fmt.Errorf("initialize mobile position scoring: %w", err)
 			}
 		}
 		options = append(options, api.WithUnitWorker(worker))

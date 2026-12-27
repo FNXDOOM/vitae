@@ -15,6 +15,9 @@ import (
 func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 	q, valid := positionQuery(r, false)
 	id := r.PathValue("id")
+	if valid && mobileResourceID.MatchString(id) && mobileResourceID.MatchString(q.Get("profileId")) && s.handleStandaloneScore(w, r, q.Get("profileId"), id) {
+		return
+	}
 	if !valid || !mobileResourceID.MatchString(id) || !mobileResourceID.MatchString(q.Get("profileId")) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Select a profile and posting."})
 		return

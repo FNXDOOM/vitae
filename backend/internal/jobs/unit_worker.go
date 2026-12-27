@@ -16,6 +16,7 @@ type BeforeDocumentProvider func(context.Context, store.DocumentExecution) error
 type UnitGenerator func(context.Context, store.UnitExecution, BeforeProvider) (store.UnitAnswer, error)
 type DocumentGenerator func(context.Context, store.DocumentExecution, BeforeDocumentProvider) (store.DocumentAnswer, error)
 type ProfileTranslator func(context.Context, store.TranslationExecution, BeforeProvider) (store.TranslatableProfile, error)
+type ScoreGenerator func(context.Context, store.MobileScoreExecution, BeforeProvider) (store.ScoreAnswer, error)
 
 // UnitWorker owns only registered Go unit jobs. API request contexts are never
 // propagated into background execution or cancellation classification.
@@ -24,6 +25,7 @@ type UnitWorker struct {
 	generate   UnitGenerator
 	document   DocumentGenerator
 	translator ProfileTranslator
+	score      ScoreGenerator
 	limit      int
 	interval   time.Duration
 	wake       chan struct{}
@@ -52,6 +54,26 @@ func (w *UnitWorker) SupportsProfileTranslation() bool {
 	w.begin.Lock()
 	defer w.begin.Unlock()
 	return w.translator != nil
+}
+
+func (w *UnitWorker) SupportsMobileScoring() bool {
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	return w.score != nil
+}
+
+// EnableMobileScoring registers only the reviewed mobile-position-score path.
+func (w *UnitWorker) EnableMobileScoring(generator ScoreGenerator) error {
+	if generator == nil {
+		return fmt.Errorf("%w: real score generator required", store.ErrValidation)
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	if w.started {
+		return fmt.Errorf("score generator cannot be added to a running worker")
+	}
+	w.score = generator
+	return nil
 }
 
 // EnableDocumentGeneration keeps one shared worker and bound for both kinds.
@@ -93,7 +115,12 @@ func (w *UnitWorker) Start(parent context.Context) error {
 		return fmt.Errorf("unit worker already started")
 	}
 	if err := w.store.RecoverGoUnits(parent, time.Now().UTC()); err != nil {
-		return err
+		return fmt.Errorf("recover unit jobs: %w", err)
+	}
+	if w.score != nil {
+		if err := w.store.RecoverMobileScores(parent, time.Now().UTC()); err != nil {
+			return fmt.Errorf("recover mobile scores: %w", err)
+		}
 	}
 	if w.translator != nil {
 		if err := w.store.RecoverProfileTranslations(parent, time.Now().UTC()); err != nil {
@@ -185,14 +212,21 @@ func (w *UnitWorker) loop() {
 			if err != nil {
 				return nil, err
 			}
-			if w.document != nil {
+			if w.document != nil && len(pending) < remaining {
 				extra, err := w.store.QueuedDocumentIDs(w.ctx, remaining-len(pending))
 				if err != nil {
 					return nil, err
 				}
 				pending = append(pending, extra...)
 			}
-			if w.translator != nil {
+			if w.score != nil && len(pending) < remaining {
+				extra, err := w.store.QueuedMobileScoreIDs(w.ctx, remaining-len(pending))
+				if err != nil {
+					return nil, err
+				}
+				pending = append(pending, extra...)
+			}
+			if w.translator != nil && len(pending) < remaining {
 				extra, err := w.store.QueuedProfileTranslationIDs(w.ctx, remaining-len(pending))
 				if err != nil {
 					return nil, err
@@ -211,6 +245,8 @@ func (w *UnitWorker) loop() {
 					var result error
 					if jobType, _ := w.store.JobType(w.ctx, jobID); jobType == "write-document" || jobType == "refine" {
 						result = w.ProcessDocument(w.ctx, jobID)
+					} else if jobType == "mobile-position-score" {
+						result = w.ProcessMobileScore(w.ctx, jobID)
 					} else if jobType == "" && w.translator != nil {
 						result = w.ProcessProfileTranslation(w.ctx, jobID)
 					} else {
