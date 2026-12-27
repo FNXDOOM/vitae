@@ -11,6 +11,7 @@ class AgentReview extends StatefulWidget {
     required this.profile,
     required this.profileName,
     required this.writable,
+    this.webReview = true,
     this.inspect = false,
     this.prepare = false,
   });
@@ -18,6 +19,7 @@ class AgentReview extends StatefulWidget {
   final Device device;
   final String profile, profileName;
   final bool writable;
+  final bool webReview;
   final bool inspect;
   final bool prepare;
   @override
@@ -31,6 +33,7 @@ class _AgentReviewState extends State<AgentReview> {
   bool busy = false;
   String? error;
   String? notice;
+  ({AgentDraft draft, bool approve})? retry;
 
   @override
   void initState() {
@@ -42,6 +45,7 @@ class _AgentReviewState extends State<AgentReview> {
     if (busy) return;
     setState(() {
       busy = true;
+      retry = null;
       error = null;
       page = null;
       candidates = null;
@@ -105,8 +109,10 @@ class _AgentReviewState extends State<AgentReview> {
               padding: const EdgeInsets.all(20),
               children: [
                 Text('${draft.company} · ${widget.profileName}'),
-                const Text(
-                  'Prepared text only. Check the final layout on the web.',
+                Text(
+                  widget.webReview
+                      ? 'Prepared text only. Check the final layout on the web.'
+                      : 'Review the prepared text before adding this draft to Track.',
                 ),
                 for (final entry in documents.entries) ...[
                   const SizedBox(height: 24),
@@ -140,8 +146,9 @@ class _AgentReviewState extends State<AgentReview> {
       if (mounted) {
         setState(() {
           page = null;
-          error =
-              'Could not verify these documents. Refresh the queue or review on the web.';
+          error = widget.webReview
+              ? 'Could not verify these documents. Refresh the queue or review on the web.'
+              : 'Could not verify these documents. Refresh the queue and try again.';
         });
       }
     } finally {
@@ -196,9 +203,16 @@ class _AgentReviewState extends State<AgentReview> {
         page?.items.contains(draft) != true) {
       return;
     }
+    await submitDecision(draft, approve);
+  }
+
+  Future<void> submitDecision(AgentDraft draft, bool approve) async {
+    if (busy || !widget.writable) return;
     setState(() {
       busy = true;
       notice = null;
+      error = null;
+      retry = null;
     });
     try {
       await widget.api.decideAgentDraft(
@@ -206,16 +220,22 @@ class _AgentReviewState extends State<AgentReview> {
         widget.profile,
         draft,
         approve,
-        draftKey(),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() {
         busy = false;
         page = null;
-        error = e is LiveError && [400, 401, 403, 404, 409].contains(e.status)
-            ? 'Decision rejected. Refresh to check the draft and your access.'
-            : 'Decision unconfirmed. Check Track and refresh this queue before deciding again.';
+        if (e is LiveError && [400, 401, 403, 404, 409].contains(e.status)) {
+          error =
+              'Decision rejected. Refresh to check the draft and your access.';
+        } else {
+          retry = (draft: draft, approve: approve);
+          error =
+              '${draft.title} · ${draft.company}\n'
+              '${approve ? "Approval" : "Dismissal"} unconfirmed. '
+              'Retry the same decision or refresh to check the queue.';
+        }
       });
       return;
     }
@@ -375,6 +395,15 @@ class _AgentReviewState extends State<AgentReview> {
                 error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            if (retry case final attempt?)
+              TextButton(
+                onPressed: busy || !widget.writable
+                    ? null
+                    : () => submitDecision(attempt.draft, attempt.approve),
+                child: Text(
+                  attempt.approve ? 'Retry approval' : 'Retry dismissal',
+                ),
+              ),
             if (current != null && current.items.isEmpty)
               const Text('No drafts awaiting review'),
             for (final draft in current?.items ?? const <AgentDraft>[])
@@ -409,11 +438,12 @@ class _AgentReviewState extends State<AgentReview> {
                           icon: const Icon(Icons.description_outlined),
                           label: const Text('Read documents'),
                         ),
-                      TextButton.icon(
-                        onPressed: busy ? null : () => review(draft),
-                        icon: const Icon(Icons.open_in_new),
-                        label: const Text('Review on the web'),
-                      ),
+                      if (widget.webReview)
+                        TextButton.icon(
+                          onPressed: busy ? null : () => review(draft),
+                          icon: const Icon(Icons.open_in_new),
+                          label: const Text('Review on the web'),
+                        ),
                       if (widget.writable)
                         Wrap(
                           spacing: 8,

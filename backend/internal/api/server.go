@@ -28,6 +28,7 @@ type Store interface {
 	ReorderBoard(ctx context.Context, status domain.Status, ids []string) error
 	GetApplication(ctx context.Context, id, profileID string) (domain.Application, error)
 	AgentDrafts(context.Context, string, string) ([]domain.AgentDraft, error)
+	DecideAgentDraft(context.Context, string, domain.AgentDecision, time.Time) (bool, error)
 	AgentCandidates(context.Context, string, string) ([]domain.AgentCandidate, error)
 	AgentDocuments(context.Context, string, string) (domain.AgentDocuments, error)
 	Activity(context.Context, string, string, time.Time, bool, string) (domain.Activity, error)

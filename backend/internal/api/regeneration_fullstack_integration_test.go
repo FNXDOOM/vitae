@@ -44,6 +44,10 @@ func TestDocumentChangeFullStackHTTPS(t *testing.T) {
 	runFullstackJourney(t, "documents")
 }
 
+func TestAgentDecisionHandoffHTTPS(t *testing.T) {
+	runFullstackJourney(t, "agent-decisions")
+}
+
 func TestDocumentAIFullStackHTTPS(t *testing.T) {
 	runFullstackJourney(t, "ai")
 }
@@ -220,6 +224,24 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 	})
 	nextTarget.Store(nextURL)
+
+	if scenario == "agent-decisions" {
+		defer next.stop(t)
+		local := configuration
+		local.Standalone, local.AgentDecisions, local.NextInternalURL = true, true, ""
+		local.TrustProxy = false
+		server, err := New(database.Store, requests.authenticator, local, application.logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		direct := httptest.NewTLSServer(server)
+		defer direct.Close()
+		verifyAgentDecisionHandoff(t, requests, publicProxy, direct)
+		if fakeAI.calls.Load() != 0 {
+			t.Fatal("review invoked a provider")
+		}
+		return
+	}
 
 	if scenario == "flutter" {
 		defer next.stop(t)

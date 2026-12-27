@@ -67,6 +67,7 @@ type Config struct {
 	MatchSkills           bool
 	ApplicationDetails    bool
 	AgentReview           bool
+	AgentDecisions        bool
 	AgentDocuments        bool
 	AgentPrepare          bool
 	ProfileSkills         bool
@@ -176,6 +177,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_MATCH_SKILLS":            &configuration.MatchSkills,
 		"DOSSIER_GO_APPLICATION_DETAILS":     &configuration.ApplicationDetails,
 		"DOSSIER_GO_AGENT_REVIEW":            &configuration.AgentReview,
+		"DOSSIER_GO_AGENT_DECISIONS":         &configuration.AgentDecisions,
 		"DOSSIER_GO_AGENT_DOCUMENTS":         &configuration.AgentDocuments,
 		"DOSSIER_GO_AGENT_PREPARE":           &configuration.AgentPrepare,
 		"DOSSIER_GO_PROFILE_SKILLS":          &configuration.ProfileSkills,
@@ -209,6 +211,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.Retention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if configuration.AgentDecisions && (!configuration.Standalone || !configuration.AgentReview || !configuration.AgentDocuments) {
+		problems = append(problems, "DOSSIER_GO_AGENT_DECISIONS requires standalone mode, agent review and agent documents")
 	}
 	if dir := configuration.RetentionDataDir; dir != "" && (!configuration.Retention || !filepath.IsAbs(dir) || filepath.Dir(filepath.Clean(dir)) == filepath.Clean(dir)) {
 		problems = append(problems, "DOSSIER_GO_RETENTION_DATA_DIR requires retention and an absolute private data directory")

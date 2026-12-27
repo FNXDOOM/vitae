@@ -153,12 +153,28 @@ func TestStandaloneWeb(t *testing.T) {
 	if r := e.request(t, "POST", resumeChanges, edit, second); r.Code != 409 {
 		t.Fatal("another session reused the receipt")
 	}
+	enableStandaloneDecisions(e)
+	decisionPath, decision := pendingDecision(e.database, "profile-1", "browser-review", "approve")
+	first["Idempotency-Key"] = "browser-agent-decision"
+	second["Idempotency-Key"] = first["Idempotency-Key"]
+	for i := range 2 {
+		if r := e.request(t, "POST", decisionPath, decision, first); r.Code != 204 || (r.Header().Get("Idempotency-Replayed") == "true") != (i == 1) {
+			t.Fatalf("browser approval attempt %d: %d", i, r.Code)
+		}
+	}
+	if r := e.request(t, "POST", decisionPath, decision, second); r.Code != 409 {
+		t.Fatal("another session replayed approval")
+	}
 	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
 		t.Fatalf("web logout: %d", r.Code)
 	}
 	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
 		t.Fatal("revoked cookie accepted")
 	}
+	if e.request(t, "POST", decisionPath, decision, first).Code != 401 {
+		t.Fatal("revoked browser replayed approval")
+	}
+	first["Idempotency-Key"] = "browser-document-edit"
 	if e.request(t, "POST", resumeChanges, edit, first).Code != 401 {
 		t.Fatal("revoked browser replayed an edit")
 	}
@@ -177,6 +193,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
+	enableStandaloneDecisions(e)
+	pendingDecision(e.database, "profile-1", "web-dismiss", "dismiss")
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -185,6 +203,13 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	cmd.Stdin = strings.NewReader(fixturePassword)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("live Flutter browser: %v\n%s", err, output)
+	}
+	var dismissed bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "AgentCandidate" WHERE id='web-dismiss' AND status='DISMISSED')
+		AND NOT EXISTS(SELECT 1 FROM "Application" WHERE id='web-dismiss')
+		AND NOT EXISTS(SELECT 1 FROM "Document" WHERE "applicationId"='web-dismiss')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-dismiss' AND operation LIKE 'agent-review:%')=1`).Scan(&dismissed); err != nil || !dismissed {
+		t.Fatal("browser dismissal did not commit exactly once", err)
 	}
 }
 

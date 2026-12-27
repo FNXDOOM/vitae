@@ -47,6 +47,27 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 }
 
+func TestStandaloneFlutterAgentHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+		t.Skip("requires a local Flutter desktop toolchain")
+	}
+	e := standaloneAPI(t)
+	enableStandaloneDecisions(e)
+	pendingDecision(e.database, "profile-1", "native-review", "approve")
+	e.database.Exec(`UPDATE "Document" SET units=`+e.database.JSONPlaceholder()+` WHERE id='native-review-resume'`,
+		`[{"id":"summary","label":"Summary","text":"Private review text"}]`)
+	e.database.Exec(`UPDATE "Application" SET company='Studio',role='Designer',title='Designer' WHERE id='native-review'`)
+	server := httptest.NewTLSServer(e.server)
+	defer server.Close()
+	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
+		"profile": "profile-1", "application": "native-review", "token": e.issueToken(t, false), "journey": "standalone-agent",
+	})
+	var n int
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Application" WHERE id='native-review' AND "awaitingReview"=false AND status='DRAFT' AND "sentAt" IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatal("reviewed draft not visible or unexpectedly sent", err)
+	}
+}
+
 func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, proxy *httptest.Server) {
 	t.Helper()
 	f := h.ready

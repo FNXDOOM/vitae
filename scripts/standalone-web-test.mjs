@@ -29,6 +29,22 @@ try {
   if (headers.authorization || !headers["x-vitae-web-session"]) throw Error("Incorrect browser credentials");
   await Promise.all([synced(), page.reload()]);
   await page.locator("flt-glass-pane").waitFor({ state: "attached" });
+  // Enable Flutter's accessibility tree so the test acts on named controls.
+  await page.locator("flt-semantics-placeholder").evaluate(node => node.click());
+  const button = name => page.getByRole("button", { name, exact: true });
+  const click = name => button(name).click({ timeout: 10000 });
+  await click("Agent drafts");
+  await click("Dismiss");
+  await click("Cancel");
+  await click("Dismiss");
+  const [dismissal] = await Promise.all([
+    page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/agent-drafts/web-dismiss?`)),
+    click("Delete draft"),
+  ]);
+  if (dismissal.status() !== 204 || !dismissal.request().headers()["idempotency-key"]) {
+    throw Error(`Browser dismissal failed: ${dismissal.status()}`);
+  }
+  await page.getByText("No drafts awaiting review", { exact: true }).waitFor({ timeout: 10000 });
   const pairing = await page.request.post(`${origin}/api/mobile/v1/pairings`, {
     data: { deviceName: "Browser test phone" },
   });

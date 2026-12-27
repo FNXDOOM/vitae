@@ -98,25 +98,8 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 	if err != nil {
 		return false, notFoundOrWrap("document", err)
 	}
-	result, err := w.exec(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt")
-		VALUES (?,?,?,?,?) ON CONFLICT ("key") DO NOTHING`, key, token, operation, r.DocumentID, timestampArg(w.s.dialect, w.now))
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	if n == 0 {
-		var match bool
-		err = w.row(`SELECT EXISTS(SELECT 1 FROM "MobileRequest" WHERE "key"=? AND "tokenId"=? AND operation=? AND "resourceId"=?)`, key, token, operation, r.DocumentID).Scan(&match)
-		if err != nil {
-			return false, err
-		}
-		if !match {
-			return false, ErrConflict
-		}
-		return true, nil
+	if replay, err := w.s.bindMobileReceipt(w.ctx, w.tx, token, key, operation, r.DocumentID, w.now); err != nil || replay {
+		return replay, err
 	}
 	var phase string
 	err = w.row(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "applicationId"=? AND kind='DOCUMENT_AI'

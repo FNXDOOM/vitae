@@ -24,6 +24,7 @@ class _Transport extends http.BaseClient {
   bool offline = false;
   bool loseNextCreate = false;
   bool loseNextEdit = false;
+  bool loseNextDecision = false;
   final attempts = <(String?, String)>[];
 
   @override
@@ -33,13 +34,20 @@ class _Transport extends http.BaseClient {
         request.method == 'POST' && request.url.path.endsWith('/applications');
     final change =
         request.method == 'POST' && request.url.path.endsWith('/changes');
-    if (create || change) {
+    final decision =
+        request.method == 'POST' && request.url.path.contains('/agent-drafts/');
+    if (create || change || decision) {
       attempts.add((
         request.headers['Idempotency-Key'],
         (request as http.Request).body,
       ));
     }
     final response = await inner.send(request);
+    if (decision && loseNextDecision && response.statusCode == 204) {
+      loseNextDecision = false;
+      await response.stream.drain<void>();
+      throw http.ClientException('Lost decision acknowledgement');
+    }
     if (change && loseNextEdit && response.statusCode == 200) {
       loseNextEdit = false;
       await response.stream.drain<void>();
@@ -127,12 +135,49 @@ void main() {
     );
     await wait(
       t,
-      config['journey'] == 'standalone-documents'
+      config['journey'] != null
           ? find.text('Forma Studio')
           : find.byTooltip('Profile sections'),
     );
     expect(find.textContaining('Northstar Health'), findsNothing);
     return controller;
+  }
+
+  if (config['journey'] == 'standalone-agent') {
+    testWidgets('Standalone: review, cancel dismissal and explicitly approve', (
+      t,
+    ) async {
+      await launch(t);
+      await tap(t, find.text('Agent drafts'));
+      await wait(t, find.text('Read documents'));
+      expect(find.text('Review on the web'), findsNothing);
+      expect(find.text('Candidates'), findsNothing);
+      await tap(t, find.text('Read documents'));
+      await wait(t, find.text('Private review text'));
+      await tap(t, find.byType(CloseButton));
+      await tap(t, find.text('Dismiss'));
+      await tap(t, find.text('Cancel'));
+      await tap(t, find.text('Approve'));
+      expect(
+        (await api.agentDrafts(
+          device,
+          profile,
+          null,
+        )).items.single.applicationId,
+        application,
+      );
+      transport.loseNextDecision = true;
+      await tap(t, find.text('Add to Track'));
+      await wait(t, find.text('Retry approval'));
+      expect((await api.agentDrafts(device, profile, null)).items, isEmpty);
+      await tap(t, find.text('Retry approval'));
+      expect(transport.attempts, hasLength(2));
+      expect(transport.attempts.first.$1, isNotEmpty);
+      expect(transport.attempts.first, transport.attempts.last);
+      await wait(t, find.text('No drafts awaiting review'));
+      expect((await api.agentDrafts(device, profile, null)).items, isEmpty);
+    });
+    return;
   }
 
   if (config['journey'] == 'standalone-documents') {

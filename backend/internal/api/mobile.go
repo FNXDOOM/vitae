@@ -387,9 +387,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.config.AgentReview {
 		allowed["agentDrafts.read"] = true
+		allowed["agentDrafts.web"] = !s.config.Standalone
 		allowed["agentDrafts.documents"] = s.config.AgentDocuments
-		allowed["agentDrafts.decide"] = s.config.NextInternalURL != "" && !identity.ReadOnly
-		allowed["agentDrafts.prepare"] = allowed["agentDrafts.decide"] && s.config.AgentPrepare
+		allowed["agentDrafts.decide"] = s.agentDecisionsReady() && !identity.ReadOnly
+		allowed["agentDrafts.prepare"] = s.config.NextInternalURL != "" && !identity.ReadOnly && s.config.AgentPrepare
 	}
 	if s.config.Activity {
 		allowed["activity.read"] = true

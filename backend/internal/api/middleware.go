@@ -155,7 +155,7 @@ func (s *Server) disabledApplicationService(path string) bool {
 		if strings.HasSuffix(path, "/documents") {
 			return !s.config.AgentReview || !s.config.AgentDocuments
 		}
-		return !s.config.AgentReview || (path != "/api/mobile/v1/agent-drafts" && s.config.NextInternalURL == "")
+		return !s.config.AgentReview || (path != "/api/mobile/v1/agent-drafts" && !s.agentDecisionsReady())
 	}
 	if path == "/api/mobile/v1/inbox/messages" {
 		return !s.config.InboxManage || !s.config.GmailRead || s.config.NextInternalURL == ""

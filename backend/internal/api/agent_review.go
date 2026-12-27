@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 func (s *Server) handleAgentDocuments(w http.ResponseWriter, r *http.Request) {
@@ -63,9 +64,16 @@ func (s *Server) handleAgentCandidates(w http.ResponseWriter, r *http.Request) {
 	s.agentCommand(w, r, map[string]any{"candidateId": id, "profileId": profile, "revision": input.Revision.UTC().Format("2006-01-02T15:04:05.000Z"), "idempotencyKey": keys[0]})
 }
 
+func (s *Server) agentDecisionsReady() bool {
+	if s.config.Standalone {
+		return s.config.AgentReview && s.config.AgentDocuments && s.config.AgentDecisions
+	}
+	return s.config.AgentReview && s.config.NextInternalURL != ""
+}
+
 func (s *Server) handleAgentDrafts(w http.ResponseWriter, r *http.Request) {
 	list := r.Method == http.MethodGet
-	if !s.config.AgentReview || (!list && s.config.NextInternalURL == "") {
+	if !s.config.AgentReview || (!list && !s.agentDecisionsReady()) {
 		w.WriteHeader(404)
 		return
 	}
@@ -96,16 +104,33 @@ func (s *Server) handleAgentDrafts(w http.ResponseWriter, r *http.Request) {
 		Revision            time.Time `json:"revision"`
 		ApplicationRevision time.Time `json:"applicationRevision"`
 	}
-	if e := s.decodeJSON(w, r, &body, 2048); e != nil {
+	var raw json.RawMessage
+	if e := s.decodeJSON(w, r, &raw, 2048); e != nil {
 		s.writeAPIError(w, r, *e)
 		return
 	}
 	id := r.PathValue("id")
 	keys := r.Header.Values("Idempotency-Key")
-	if !mobileResourceID.MatchString(id) || !mobileResourceID.MatchString(body.ApplicationID) || (body.Decision != "approve" && body.Decision != "dismiss") ||
+	if !profileFields(raw).exact("applicationId", "decision", "revision", "applicationRevision") || json.Unmarshal(raw, &body) != nil ||
+		!mobileResourceID.MatchString(id) || !mobileResourceID.MatchString(body.ApplicationID) || (body.Decision != "approve" && body.Decision != "dismiss") ||
 		body.Revision.IsZero() || body.ApplicationRevision.IsZero() || body.Revision.Nanosecond()%1e6 != 0 || body.ApplicationRevision.Nanosecond()%1e6 != 0 ||
 		len(keys) != 1 || !validIdempotencyKey(keys[0]) {
 		s.writeValidationError(w, r, map[string]string{"decision": "Choose a current draft, decision and request key."})
+		return
+	}
+	if s.config.Standalone {
+		replay, err := s.store.DecideAgentDraft(r.Context(), identityFrom(r).ID, domain.AgentDecision{
+			ProfileID: profile, CandidateID: id, ApplicationID: body.ApplicationID, Decision: body.Decision,
+			Revision: body.Revision, ApplicationRevision: body.ApplicationRevision, IdempotencyKey: keys[0],
+		}, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		if replay {
+			w.Header().Set("Idempotency-Replayed", "true")
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.agentCommand(w, r, map[string]any{

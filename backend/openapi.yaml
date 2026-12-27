@@ -1645,6 +1645,11 @@ paths:
   /api/mobile/v1/agent-drafts/{id}:
     post:
       summary: Approve a draft into Track or permanently dismiss it and its posting
+      description: |
+        Requires explicit user confirmation and the current candidate and application
+        revisions. Dismissal deletes the private draft and refuses a posting linked
+        to another application. Retry an uncertain result with the original identity,
+        profile, key and payload. Native receipts work across both writers.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, description: Candidate ID, schema: { type: string } }
@@ -1668,6 +1673,7 @@ paths:
           description: Decision committed. No email sent. Exact retries return the original acknowledgement.
           headers:
             Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Writable device required. }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3798,7 +3804,8 @@ components:
         positions.score: { type: boolean }
         agentDrafts.documents: { type: boolean }
         agentDrafts.read: { type: boolean }
-        agentDrafts.decide: { type: boolean }
+        agentDrafts.decide: { type: boolean, description: Explicit approval or permanent dismissal of a pending draft. }
+        agentDrafts.web: { type: boolean, description: Whether legacy draft review links are available. Older servers omit this field. }
         agentDrafts.prepare: { type: boolean }
         profile.skills.read: { type: boolean }
         profile.basics.read: { type: boolean }

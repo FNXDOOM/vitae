@@ -934,6 +934,7 @@ void main() {
         });
         addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
         final writes = <String>[];
+        final attempts = <(String?, String)>[];
         final revision = applicationRow()['revision'];
         var preparations = 0;
         final client = MockClient((r) async {
@@ -944,6 +945,7 @@ void main() {
                   'agentDrafts.read': true,
                   'agentDrafts.documents': true,
                   'agentDrafts.decide': writable,
+                  if (!writable) 'agentDrafts.web': false,
                   'agentDrafts.prepare': writable,
                 },
               });
@@ -1040,6 +1042,9 @@ void main() {
               expect(body['applicationRevision'], revision);
               expect(body['revision'], revision);
               expect(body['applicationId'], 'app-1');
+              attempts.add((r.headers['Idempotency-Key'], r.body));
+              if (attempts.length == 1) return http.Response('', 408);
+              if (attempts.length == 2) return http.Response('', 429);
               writes.add(body['decision']);
               return http.Response('', 204);
             default:
@@ -1076,6 +1081,10 @@ void main() {
           expect(find.text('Candidates'), findsNothing);
         }
         expect(find.text('Design books'), findsOneWidget);
+        expect(
+          find.text('Review on the web'),
+          writable ? findsOneWidget : findsNothing,
+        );
         await tap('Read documents');
         expect(find.text('Book designer'), findsOneWidget);
         expect(find.text('Verify: Awards'), findsOneWidget);
@@ -1094,6 +1103,17 @@ void main() {
         await tap('Approve');
         expect(writes, isEmpty);
         await tap('Add to Track');
+        expect(find.text('Dismiss'), findsNothing);
+        await tap('Retry approval');
+        expect(attempts, hasLength(2));
+        expect(find.text('Retry approval'), findsOneWidget);
+        await tester.tap(find.byTooltip('Close agent drafts'));
+        await tester.pumpAndSettle();
+        await tap('Agent drafts');
+        await tap('Approve');
+        await tap('Add to Track');
+        expect(attempts, hasLength(3));
+        expect(attempts.toSet(), hasLength(1));
         expect(writes, ['approve']);
         expect(find.text('No drafts awaiting review'), findsOneWidget);
         await tester.tap(find.byTooltip('Close agent drafts'));

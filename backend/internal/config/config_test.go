@@ -93,6 +93,20 @@ func TestRetentionOptIn(t *testing.T) {
 	}
 }
 
+func TestAgentDecisionOptIn(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_AGENT_DECISIONS": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	for _, name := range []string{"DOSSIER_GO_AGENT_REVIEW", "DOSSIER_GO_AGENT_DOCUMENTS", "DOSSIER_GO_STANDALONE"} {
+		if _, err := parse(); err == nil {
+			t.Fatalf("accepted decisions without %s", name)
+		}
+		env[name] = "true"
+	}
+	if c, err := parse(); err != nil || !c.AgentDecisions {
+		t.Fatalf("opt-in failed: %v", err)
+	}
+}
+
 func TestParseRegenerationConfiguration(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

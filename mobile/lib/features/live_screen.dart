@@ -423,6 +423,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         profile: profile,
         profileName: _profiles[profile]!,
         writable: _capabilities['agentDrafts.decide'] == true,
+        webReview: _capabilities['agentDrafts.web'] != false,
         inspect: _capabilities['agentDrafts.documents'] == true,
         prepare: _capabilities['agentDrafts.prepare'] == true,
       ),

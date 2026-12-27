@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show immutable, mapEquals;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -2034,8 +2035,24 @@ class LiveApi {
     String profile,
     AgentDraft draft,
     bool approve,
-    String key,
   ) async {
+    final body = {
+      'applicationId': draft.applicationId,
+      'revision': draft.revision,
+      'applicationRevision': draft.applicationRevision,
+      'decision': approve ? 'approve' : 'dismiss',
+    };
+    // A draft can only be decided once at these revisions. Reopening it
+    // after a timeout must recover the same key without saving draft text.
+    final scope = jsonEncode([
+      'agent-review-v1',
+      device.origin.origin,
+      device.deviceId,
+      profile,
+      draft.id,
+      body,
+    ]);
+    final key = sha256.convert(utf8.encode(scope)).toString();
     await _request(
       'POST',
       'agent-drafts/${draft.id}',
@@ -2043,12 +2060,7 @@ class LiveApi {
       query: {'profileId': profile},
       headers: {'Idempotency-Key': key},
       expectedStatuses: {204},
-      body: {
-        'applicationId': draft.applicationId,
-        'revision': draft.revision,
-        'applicationRevision': draft.applicationRevision,
-        'decision': approve ? 'approve' : 'dismiss',
-      },
+      body: body,
     );
   }
 

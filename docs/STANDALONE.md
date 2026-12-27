@@ -30,6 +30,14 @@ Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writ
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
 
+## Agent draft review
+
+Enable `DOSSIER_GO_AGENT_REVIEW=true` and `DOSSIER_GO_AGENT_DOCUMENTS=true` for **Track → Agent drafts → Read documents**. Check the text and verification warnings. To allow decisions, also set `DOSSIER_GO_AGENT_DECISIONS=true`. This separate flag defaults to off. Standalone mode cannot prepare new drafts or open the legacy layout editor.
+
+**Approve → Add to Track** keeps the application as an unsent draft. **Dismiss → Delete draft** permanently removes the pending application, including its documents, chat and notes, and dismisses the shared posting. Go refuses dismissal if the posting belongs to another application. Both actions require current candidate and application revisions.
+
+After a missing acknowledgement use **Retry approval** or **Retry dismissal** in the same session. Flutter reuses the same key for the same decision and revisions, including after reopening a pending draft. Check Track and refresh the queue before making a different decision. Exact native retries keep the original receipt across writer changes, even after dismissal. To stop decisions while retaining read access, turn off `DOSSIER_GO_AGENT_DECISIONS` and restart. A rollback cannot recover deleted drafts.
+
 ## Scheduled cleanup
 
 `DOSSIER_GO_RETENTION=true` enables a standalone worker. Leave it off while another scheduler owns the database. Test on a backup copy first. The first pass runs after 15 minutes, then every 15 minutes, with one pass at a time and a 30-second context deadline. Unlike the legacy startup sweep, each pass removes at most 500 rows per category. Large backlogs can take several passes. Monitor the logged counts, duration, database failure warnings and `download_error`.
@@ -44,7 +52,9 @@ Run `go -C backend test -tags=integration ./...` and, from `mobile/`, `flutter a
 
 For document and cleanup checks run `go -C backend test -tags=integration -race -count=1 -run '^(TestStandaloneDocument|TestStandaloneRetention|TestStandaloneWeb|TestDocumentChangeHandoff)' ./internal/api`. The handoff fixture uses the signed Next handler. With the Windows Flutter toolchain, set `DOSSIER_TEST_FLUTTER=1` and run `TestStandaloneFlutterDocumentsHTTPS` separately. It loses a real save acknowledgement, retries and restores an earlier résumé, then checks the database.
 
-To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) before resuming native writes through the bridge. Reconcile browser edits before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
+For decision checks run `go -C backend test -tags=integration -race -count=1 -run '^TestStandaloneAgent|^TestStandaloneWeb$|^TestAgentReviewQueue$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for `TestAgentDecisionHandoffHTTPS`. With `DOSSIER_TEST_FLUTTER=1`, `TestStandaloneFlutterAgentHTTPS` tests approval after a cancelled dismissal and a lost acknowledgement.
+
+To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 
 ## Remaining dependencies
 
