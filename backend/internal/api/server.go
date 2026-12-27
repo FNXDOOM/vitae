@@ -44,6 +44,8 @@ type Store interface {
 	Workspace(context.Context, domain.WorkspaceScope, time.Time) (map[string]any, error)
 	ChangeWorkspace(context.Context, domain.WorkspaceScope, string, string, map[string]any, time.Time) (bool, error)
 	ManageProfile(context.Context, string, string, string, domain.ProfileCommand, time.Time) (string, bool, error)
+	BeginProfileTranslation(context.Context, store.TranslationCommand, time.Time) (store.TranslationReceipt, error)
+	ProfileTranslationStatus(context.Context, string, string, string, time.Time) (store.TranslationStatus, error)
 	ChangeProfileTarget(context.Context, string, string, string, domain.ProfileTargetEdit, time.Time) (bool, error)
 	ProfileAskedSkills(context.Context, string, time.Time) (domain.AskedSkills, error)
 	ChangeAskedSkill(context.Context, string, string, string, domain.AskedSkillEdit, time.Time) (bool, error)
@@ -103,20 +105,21 @@ type Store interface {
 
 // Server is the versioned mobile and compatibility HTTP surface.
 type Server struct {
-	verifyPassword func(string) bool
-	loginSlots     chan struct{}
-	sourceLicense  []byte
-	store          Store
-	auth           *auth.Authenticator
-	config         config.Config
-	logger         *slog.Logger
-	now            func() time.Time
-	limiter        *rateLimiter
-	internalClient *http.Client
-	pdfRenderer    func(context.Context, store.DocumentRenderContext) ([]byte, error)
-	unitWorker     *jobs.UnitWorker
-	documentWorker *jobs.UnitWorker
-	handler        http.Handler
+	verifyPassword    func(string) bool
+	loginSlots        chan struct{}
+	sourceLicense     []byte
+	store             Store
+	auth              *auth.Authenticator
+	config            config.Config
+	logger            *slog.Logger
+	now               func() time.Time
+	limiter           *rateLimiter
+	internalClient    *http.Client
+	pdfRenderer       func(context.Context, store.DocumentRenderContext) ([]byte, error)
+	unitWorker        *jobs.UnitWorker
+	documentWorker    *jobs.UnitWorker
+	translationWorker *jobs.UnitWorker
+	handler           http.Handler
 }
 
 // Option configures an independently reversible server integration.
@@ -145,7 +148,8 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 	return func(server *Server) error {
 		unitEnabled := server.config.Standalone && server.config.DocumentRegeneration && server.config.GoRegenerationEnabled
 		documentEnabled := server.config.Standalone && server.config.IndependentDocumentAI
-		if !unitEnabled && !documentEnabled {
+		translationEnabled := server.config.Standalone && server.config.IndependentProfileTranslation
+		if !unitEnabled && !documentEnabled && !translationEnabled {
 			return nil
 		}
 		if worker == nil {
@@ -159,6 +163,9 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 		}
 		if documentEnabled {
 			server.documentWorker = worker
+		}
+		if translationEnabled {
+			server.translationWorker = worker
 		}
 		return nil
 	}
@@ -275,6 +282,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/profile/references", s.requireDevice(s.references, false))
 	mux.HandleFunc("POST /api/mobile/v1/profile/references", s.requireDevice(s.references, true))
 	mux.HandleFunc("GET /api/mobile/v1/profile/target", s.requireDevice(s.profileTarget, false))
+	mux.HandleFunc("GET /api/mobile/v1/profiles/{id}/translations/{copyId}", s.requireDevice(s.profileTranslationStatus, false))
 	mux.HandleFunc("GET /api/mobile/v1/profiles/manage", s.requireDevice(s.manageProfile, false))
 	mux.HandleFunc("GET /api/mobile/v1/workspace", s.requireDevice(s.workspace, false))
 	mux.HandleFunc("POST /api/mobile/v1/workspace", s.requireDevice(s.workspace, true))

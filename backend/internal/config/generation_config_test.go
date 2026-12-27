@@ -1,0 +1,81 @@
+package config_test
+
+import (
+	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+)
+
+func TestParseIndependentGenerationGates(t *testing.T) {
+	base := map[string]string{
+		"DATABASE_URL":           "file:config-document-generators.db",
+		"DOSSIER_SECRET":         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"DOSSIER_PASSWORD":       "synthetic-password-hash",
+		"DOSSIER_GO_TRUST_PROXY": "true",
+		"DOSSIER_GO_STANDALONE":  "true",
+	}
+	tests := []struct {
+		name                          string
+		environment                   map[string]string
+		units, documents, translation bool
+	}{
+		{name: "default off"},
+		{
+			name:        "global provider flag alone is not a task executor",
+			environment: map[string]string{"DOSSIER_GO_REGENERATION_ENABLED": "true"},
+		},
+		{
+			name: "documents independent after alias",
+			environment: map[string]string{
+				"DOSSIER_GO_REGENERATION_ENABLED": "true",
+				"DOSSIER_GO_DOCUMENT_AI":          "true",
+			},
+			documents: true,
+		},
+		{
+			name: "translation independent after alias",
+			environment: map[string]string{
+				"DOSSIER_GO_REGENERATION_ENABLED": "true",
+				"DOSSIER_GO_PROFILE_TRANSLATION":  "true",
+			},
+			translation: true,
+		},
+		{
+			name: "unit opt in does not implicitly enable another task",
+			environment: map[string]string{
+				"DOSSIER_GO_REGENERATION_ENABLED":  "true",
+				"DOSSIER_GO_DOCUMENT_REGENERATION": "true",
+			},
+			units: true,
+		},
+		{
+			name: "translation never uses nonstandalone bridge",
+			environment: map[string]string{
+				"DOSSIER_GO_STANDALONE":           "false",
+				"DOSSIER_GO_REGENERATION_ENABLED": "true",
+				"DOSSIER_GO_PROFILE_TRANSLATION":  "true",
+				"DOSSIER_NEXT_INTERNAL_URL":       "http://127.0.0.1:3000",
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			values := make(map[string]string, len(base)+len(test.environment))
+			for key, value := range base {
+				values[key] = value
+			}
+			for key, value := range test.environment {
+				values[key] = value
+			}
+			configuration, err := config.Parse(func(key string) string { return values[key] })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if configuration.DocumentRegeneration != test.units ||
+				configuration.IndependentDocumentAI != test.documents ||
+				configuration.IndependentProfileTranslation != test.translation {
+				t.Fatalf("units=%v documents=%v translation=%v", configuration.DocumentRegeneration, configuration.IndependentDocumentAI, configuration.IndependentProfileTranslation)
+			}
+		})
+	}
+}

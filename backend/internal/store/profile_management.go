@@ -42,6 +42,12 @@ type managementState struct {
 // links do not necessarily advance Profile.updatedAt. Keep only identifiers
 // for the subsequent INSERT SELECTs, never the text of the user's entries.
 func (s *Store) managementState(ctx context.Context, tx *sql.Tx, id string) (managementState, error) {
+	return s.managementStateExcluding(ctx, tx, id, "")
+}
+
+// managementStateExcluding keeps a newly created operation's row out of the
+// after-clone source-list comparison. Changed source content is still hashed.
+func (s *Store) managementStateExcluding(ctx context.Context, tx *sql.Tx, id string, excludeID string) (managementState, error) {
 	state := managementState{ProfileManagement: domain.ProfileManagement{ProfileID: id}, ids: make(map[string][]string)}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
@@ -82,12 +88,15 @@ func (s *Store) managementState(ctx context.Context, tx *sql.Tx, id string) (man
 			if err := rows.Scan(dest...); err != nil {
 				return err
 			}
-			if err := enc.Encode(values); err != nil {
-				return err
-			}
 			rowID, ok := values[0].(string)
 			if !ok {
 				return ErrConflict
+			}
+			if label == "profiles" && excludeID != "" && rowID == excludeID {
+				continue
+			}
+			if err := enc.Encode(values); err != nil {
+				return err
 			}
 			switch label {
 			case "profiles":

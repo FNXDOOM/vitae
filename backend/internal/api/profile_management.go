@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
@@ -52,6 +53,10 @@ func profileCommand(f resumeFields) (domain.ProfileCommand, bool) {
 		if !f.exact("action", "revision", "name") {
 			return c, false
 		}
+	case "TRANSLATE":
+		if !f.exact("action", "revision", "name", "language") {
+			return c, false
+		}
 	default:
 		return c, false
 	}
@@ -86,6 +91,15 @@ func (s *Server) manageProfile(w http.ResponseWriter, r *http.Request) {
 	keys := r.Header.Values("Idempotency-Key")
 	if !ok || len(keys) != 1 || !validIdempotencyKey(keys[0]) {
 		s.writeValidationError(w, r, map[string]string{"profile": "Check the profile change, revision and request key."})
+		return
+	}
+	if c.Action == "TRANSLATE" {
+		var language string
+		if err := json.Unmarshal(profileFields(raw)["language"], &language); err != nil || !validUnitString(language, 40) || strings.TrimSpace(language) == "" {
+			s.writeValidationError(w, r, map[string]string{"profile": "Name the language in under 40 characters."})
+			return
+		}
+		s.handleProfileTranslation(w, r, profile, c.Name, language, c.Revision)
 		return
 	}
 	if c.Action == "DELETE" && !s.config.ProfileDeletion {

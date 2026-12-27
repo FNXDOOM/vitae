@@ -15,16 +15,18 @@ type BeforeProvider func(context.Context) error
 type BeforeDocumentProvider func(context.Context, store.DocumentExecution) error
 type UnitGenerator func(context.Context, store.UnitExecution, BeforeProvider) (store.UnitAnswer, error)
 type DocumentGenerator func(context.Context, store.DocumentExecution, BeforeDocumentProvider) (store.DocumentAnswer, error)
+type ProfileTranslator func(context.Context, store.TranslationExecution, BeforeProvider) (store.TranslatableProfile, error)
 
 // UnitWorker owns only registered Go unit jobs. API request contexts are never
 // propagated into background execution or cancellation classification.
 type UnitWorker struct {
-	store    *store.Store
-	generate UnitGenerator
-	document DocumentGenerator
-	limit    int
-	interval time.Duration
-	wake     chan struct{}
+	store      *store.Store
+	generate   UnitGenerator
+	document   DocumentGenerator
+	translator ProfileTranslator
+	limit      int
+	interval   time.Duration
+	wake       chan struct{}
 
 	begin   sync.Mutex
 	started bool
@@ -46,6 +48,12 @@ func NewUnitWorker(db *store.Store, generator UnitGenerator, concurrency int, in
 	return &UnitWorker{store: db, generate: generator, limit: concurrency, interval: interval, wake: make(chan struct{}, 1)}, nil
 }
 
+func (w *UnitWorker) SupportsProfileTranslation() bool {
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	return w.translator != nil
+}
+
 // EnableDocumentGeneration keeps one shared worker and bound for both kinds.
 func (w *UnitWorker) EnableDocumentGeneration(generator DocumentGenerator) error {
 	if generator == nil {
@@ -57,6 +65,19 @@ func (w *UnitWorker) EnableDocumentGeneration(generator DocumentGenerator) error
 		return fmt.Errorf("document worker already started")
 	}
 	w.document = generator
+	return nil
+}
+
+func (w *UnitWorker) EnableProfileTranslation(translator ProfileTranslator) error {
+	if translator == nil {
+		return fmt.Errorf("%w: real profile translator required", store.ErrValidation)
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	if w.started {
+		return fmt.Errorf("profile translator cannot be added to a running worker")
+	}
+	w.translator = translator
 	return nil
 }
 
@@ -73,6 +94,11 @@ func (w *UnitWorker) Start(parent context.Context) error {
 	}
 	if err := w.store.RecoverGoUnits(parent, time.Now().UTC()); err != nil {
 		return err
+	}
+	if w.translator != nil {
+		if err := w.store.RecoverProfileTranslations(parent, time.Now().UTC()); err != nil {
+			return err
+		}
 	}
 	w.ctx, w.cancel = context.WithCancel(parent)
 	w.done = make(chan struct{})
@@ -166,6 +192,13 @@ func (w *UnitWorker) loop() {
 				}
 				pending = append(pending, extra...)
 			}
+			if w.translator != nil {
+				extra, err := w.store.QueuedProfileTranslationIDs(w.ctx, remaining-len(pending))
+				if err != nil {
+					return nil, err
+				}
+				pending = append(pending, extra...)
+			}
 			return pending, nil
 		}()
 		if err != nil && w.ctx.Err() == nil {
@@ -178,6 +211,8 @@ func (w *UnitWorker) loop() {
 					var result error
 					if jobType, _ := w.store.JobType(w.ctx, jobID); jobType == "write-document" || jobType == "refine" {
 						result = w.ProcessDocument(w.ctx, jobID)
+					} else if jobType == "" && w.translator != nil {
+						result = w.ProcessProfileTranslation(w.ctx, jobID)
 					} else {
 						result = w.Process(w.ctx, jobID)
 					}

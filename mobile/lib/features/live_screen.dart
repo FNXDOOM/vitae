@@ -1522,6 +1522,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           profile: profile,
           writable: _capabilities['profiles.manage.change'] == true,
           deletion: _capabilities['profiles.manage.delete'] == true,
+          translation: _capabilities['profiles.manage.translate'] == true,
+          translationStatus:
+              _capabilities['profiles.manage.translation_status'] == true,
         ),
       if (_capabilities['profile.basics.read'] == true)
         'Profile basics': ProfileBasicsScreen(

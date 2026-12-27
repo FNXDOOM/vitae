@@ -19,6 +19,8 @@ part 'entry_order.dart';
 part 'asked_skills.dart';
 part 'profile_target.dart';
 part 'profile_management.dart';
+part 'profile_translation.dart';
+part 'translation_bookmark.dart';
 part 'workspace.dart';
 part 'custom_sections.dart';
 

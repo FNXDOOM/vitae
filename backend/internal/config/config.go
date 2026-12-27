@@ -14,86 +14,87 @@ import (
 
 // Config contains the process settings needed by the first migration slice.
 type Config struct {
-	Addr                  string
-	DatabaseURL           string
-	Secret                string
-	PasswordHash          string
-	Version               string
-	RequireTLS            bool
-	TrustProxy            bool
-	Standalone            bool
-	Retention             bool
-	RetentionDataDir      string
-	TLSCert               string
-	TLSKey                string
-	FlutterDir            string
-	SourceArchive         string
-	GoRegenerationEnabled bool
-	DocumentRegeneration  bool
-	RegenerationStatus    bool
-	DocumentAIStatus      bool
-	GoDocumentWrites      bool
-	GoDocumentAI          bool
-	IndependentDocumentAI bool
-	PDFRead               bool
-	PDFChromium           string
-	PDFStyles             bool
-	Positions             bool
-	PositionUnsave        bool
-	WebApplications       bool
-	PositionSearch        bool
-	PositionScore         bool
-	PositionStatus        bool
-	Activity              bool
-	NoteUndo              bool
-	InterviewPrep         bool
-	ProfileExperience     bool
-	ExperienceManage      bool
-	ProfileProjects       bool
-	ProfileEducation      bool
-	ProfileCertifications bool
-	ProfilePublications   bool
-	ProfileCustomSections bool
-	ProfileReferences     bool
-	ProfileEntryOrder     bool
-	ProfileAskedSkills    bool
-	ProfileTarget         bool
-	ProfileManagement     bool
-	ProfileDeletion       bool
-	WorkspaceFacts        bool
-	WorkspacePreferences  bool
-	DisableArbeitsagentur bool
-	JobSource             string
-	WorkspaceAgent        bool
-	WorkspaceApplications bool
-	WorkspaceStartups     bool
-	WorkspaceGap          bool
-	WorkspacePostings     bool
-	WorkspaceJump         bool
-	WorkspaceDeletion     bool
-	MatchSkills           bool
-	ApplicationDetails    bool
-	AgentReview           bool
-	AgentDecisions        bool
-	AgentDocuments        bool
-	AgentPrepare          bool
-	ProfileSkills         bool
-	ProfileBasics         bool
-	ProfilePhoto          bool
-	ProfileLanguages      bool
-	GmailRead             bool
-	InboxManage           bool
-	InboxMove             bool
-	GmailDrafts           bool
-	GmailReply            bool
-	GmailDelivery         bool
-	GmailStatus           bool
-	CalendarRead          bool
-	CalendarCreate        bool
-	CalendarChange        bool
-	NextInternalURL       string
-	PairingTTL            time.Duration
-	DeviceTokenTTL        time.Duration
+	Addr                          string
+	DatabaseURL                   string
+	Secret                        string
+	PasswordHash                  string
+	Version                       string
+	RequireTLS                    bool
+	TrustProxy                    bool
+	Standalone                    bool
+	Retention                     bool
+	RetentionDataDir              string
+	TLSCert                       string
+	TLSKey                        string
+	FlutterDir                    string
+	SourceArchive                 string
+	GoRegenerationEnabled         bool
+	DocumentRegeneration          bool
+	RegenerationStatus            bool
+	DocumentAIStatus              bool
+	GoDocumentWrites              bool
+	GoDocumentAI                  bool
+	IndependentDocumentAI         bool
+	IndependentProfileTranslation bool
+	PDFRead                       bool
+	PDFChromium                   string
+	PDFStyles                     bool
+	Positions                     bool
+	PositionUnsave                bool
+	WebApplications               bool
+	PositionSearch                bool
+	PositionScore                 bool
+	PositionStatus                bool
+	Activity                      bool
+	NoteUndo                      bool
+	InterviewPrep                 bool
+	ProfileExperience             bool
+	ExperienceManage              bool
+	ProfileProjects               bool
+	ProfileEducation              bool
+	ProfileCertifications         bool
+	ProfilePublications           bool
+	ProfileCustomSections         bool
+	ProfileReferences             bool
+	ProfileEntryOrder             bool
+	ProfileAskedSkills            bool
+	ProfileTarget                 bool
+	ProfileManagement             bool
+	ProfileDeletion               bool
+	WorkspaceFacts                bool
+	WorkspacePreferences          bool
+	DisableArbeitsagentur         bool
+	JobSource                     string
+	WorkspaceAgent                bool
+	WorkspaceApplications         bool
+	WorkspaceStartups             bool
+	WorkspaceGap                  bool
+	WorkspacePostings             bool
+	WorkspaceJump                 bool
+	WorkspaceDeletion             bool
+	MatchSkills                   bool
+	ApplicationDetails            bool
+	AgentReview                   bool
+	AgentDecisions                bool
+	AgentDocuments                bool
+	AgentPrepare                  bool
+	ProfileSkills                 bool
+	ProfileBasics                 bool
+	ProfilePhoto                  bool
+	ProfileLanguages              bool
+	GmailRead                     bool
+	InboxManage                   bool
+	InboxMove                     bool
+	GmailDrafts                   bool
+	GmailReply                    bool
+	GmailDelivery                 bool
+	GmailStatus                   bool
+	CalendarRead                  bool
+	CalendarCreate                bool
+	CalendarChange                bool
+	NextInternalURL               string
+	PairingTTL                    time.Duration
+	DeviceTokenTTL                time.Duration
 }
 
 // FromEnv reads configuration from the process environment.
@@ -153,7 +154,10 @@ func Parse(getenv func(string) string) (Config, error) {
 		problems = append(problems, err.Error())
 	}
 	configuration.DocumentRegeneration = goRegenerationFlag
-	configuration.IndependentDocumentAI = configuration.Standalone && configuration.GoDocumentAI && configuration.GoRegenerationEnabled
+	profileTranslationFlag, err := boolValue(getenv("DOSSIER_GO_PROFILE_TRANSLATION"))
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
@@ -218,6 +222,8 @@ func Parse(getenv func(string) string) (Config, error) {
 			problems = append(problems, err.Error())
 		}
 	}
+	configuration.IndependentDocumentAI = configuration.Standalone && configuration.GoDocumentAI && configuration.GoRegenerationEnabled
+	configuration.IndependentProfileTranslation = configuration.Standalone && profileTranslationFlag && configuration.GoRegenerationEnabled
 	if urlErr != nil {
 		problems = append(problems, urlErr.Error())
 	} else {

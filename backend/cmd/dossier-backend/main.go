@@ -89,7 +89,7 @@ func run() (err error) {
 		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
 	}
 	var worker *jobs.UnitWorker
-	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI) {
+	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation) {
 		factory, factoryErr := ai.NewUnitFactory(database, configuration.Secret, configuration.Version)
 		if factoryErr != nil {
 			return fmt.Errorf("initialize unit generation: %w", factoryErr)
@@ -109,6 +109,11 @@ func run() (err error) {
 		if configuration.IndependentDocumentAI {
 			if err := worker.EnableDocumentGeneration(factory.GenerateDocument); err != nil {
 				return fmt.Errorf("initialize document generation: %w", err)
+			}
+		}
+		if configuration.IndependentProfileTranslation {
+			if err := worker.EnableProfileTranslation(factory.TranslateProfile); err != nil {
+				return fmt.Errorf("initialize profile translation: %w", err)
 			}
 		}
 		options = append(options, api.WithUnitWorker(worker))

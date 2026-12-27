@@ -14,7 +14,8 @@ class ProfileDialog extends StatefulWidget {
          action == 'CREATE' ||
              action == 'COPY' ||
              action == 'RENAME' ||
-             action == 'DELETE',
+             action == 'DELETE' ||
+             action == 'TRANSLATE',
        );
 
   final String action;
@@ -32,6 +33,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
   late final _nameController = TextEditingController(
     text: widget.action == 'RENAME' ? widget.currentName : '',
   );
+  final _languageController = TextEditingController();
   String? _fromLevel;
   String? _toLevel;
   bool _deleteConfirmed = false;
@@ -39,10 +41,12 @@ class _ProfileDialogState extends State<ProfileDialog> {
   bool get _isCreate => widget.action == 'CREATE';
   bool get _isCopy => widget.action == 'COPY';
   bool get _isDelete => widget.action == 'DELETE';
+  bool get _isTranslate => widget.action == 'TRANSLATE';
 
   @override
   void dispose() {
     _nameController.dispose();
+    _languageController.dispose();
     super.dispose();
   }
 
@@ -51,6 +55,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
     'COPY' => 'Copy profile',
     'RENAME' => 'Rename profile',
     'DELETE' => 'Delete profile',
+    'TRANSLATE' => 'Translate profile',
     _ => 'Profile',
   };
 
@@ -69,6 +74,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
       'action': widget.action,
       'name': _nameController.text.trim(),
       if (_isCreate) 'levels': {'from': _fromLevel, 'to': _toLevel},
+      if (_isTranslate) 'language': _languageController.text.trim(),
     };
     Navigator.of(context).pop<Json>(command);
   }
@@ -139,6 +145,21 @@ class _ProfileDialogState extends State<ProfileDialog> {
             errorText: 'Choose a target level.',
           ),
         ],
+        if (_isTranslate) ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('profile-dialog-language'),
+            controller: _languageController,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Translate into',
+              helperText:
+                  'For example, Spanish or Japanese. Up to 40 characters.',
+              helperMaxLines: 2,
+            ),
+            validator: _validateLanguage,
+          ),
+        ],
       ],
     ),
   );
@@ -200,6 +221,14 @@ class _ProfileDialogState extends State<ProfileDialog> {
       ),
     ],
   );
+
+  String? _validateLanguage(String? value) {
+    final language = value?.trim() ?? '';
+    if (language.isEmpty) return 'Enter a language.';
+    if (language.contains('\u0000')) return 'Remove the invalid character.';
+    if (language.length > 40) return 'Shorten the language name.';
+    return null;
+  }
 
   String? _validateName(String? value) {
     final name = value?.trim() ?? '';

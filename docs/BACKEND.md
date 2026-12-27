@@ -49,7 +49,7 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 Every start commits the durable request/job/attempt before the worker wake. Claims are restricted to `GoJobExecution`, which prevents legacy job adoption. An attempt goes `QUEUED → PREPARING → PROVIDER_STARTED → COMMITTED → SUCCEEDED`; only fenced compare-and-swap transitions are valid. Provider calls begin after the provider-start reservation commits. Final document mutation, version history, prompt attribution, job result and terminal phase commit atomically. Provider failures remain unknown; pre-provider failures are distinct. Caller cancellation does not transfer the worker to the HTTP request's limited lifetime.
 
-Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, provider protocols, structured r�sum�/letter tasks, refinement undo and cancelled HTTP clients. These are not live-service or physical-device assurances. Independently gated r�sum�/letter generation and scoped refinement are now implemented; profile translation, searches, Google jobs and all remaining migration phases retain separate gates.
+Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, provider protocols, structured r�sum�/letter tasks, refinement undo and cancelled HTTP clients. These are not live-service or physical-device assurances. Independently gated r�sum�/letter generation and scoped refinement are now implemented; searches, Google jobs and all remaining migration phases retain separate gates.
 
 ## Optional mobile services in 0.8.0
 
@@ -66,7 +66,7 @@ Additional controls for existing services:
   POST accepts up to 4 KiB of JSON, the current `revision`, and an `Idempotency-Key` header. Names are trimmed and limited to 60 UTF-16 units. The actions are:
 
   - `CREATE`: `name` and `levels` (`from` and `to`). Appends an empty profile with the ordered range. Basics, languages and facts remain shared.
-  - `COPY`: `name`. Appends a plain copy of the selected profile, including references, preferences, workplace answers and owned sections. New IDs preserve links within the copy, including skill assignments and custom résumé layout keys. Applications, scores, agent searches and startups stay with their original profile. File import and translation remain in Next.js.
+  - `COPY`: `name`. Appends a plain copy of the selected profile, including references, preferences, workplace answers and owned sections. New IDs preserve links within the copy, including skill assignments and custom résumé layout keys. Applications, scores, agent searches and startups stay with their original profile. File import stays on the existing Next path. Opt-in independent `TRANSLATE` is separate from a normal `COPY`, and is documented in `STANDALONE.md`; do not enable it through the ordinary copy parser or legacy Job runner.
   - `RENAME`: `name`. Leaves the remembered browser selection unchanged.
   - `DELETE`: `confirm: true`. Removes sections, settings and posting scores, moves searches to the first remaining profile, and clears the profile link on applications and startups. Documents and frozen snapshots stay with their applications. The last profile cannot be deleted.
 
