@@ -35,6 +35,10 @@ flutter:
     - assets/icons/
     - assets/fonts/licenses/
   fonts:
+    # Keep the web engine's default fallback on the same origin.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
     - family: Newsreader
       fonts:
         - asset: assets/fonts/Newsreader.ttf

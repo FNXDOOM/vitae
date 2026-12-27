@@ -46,6 +46,7 @@ are retained. The V monogram is specific to this fork.
 - Web fonts: [font sources](docs/FONTS.md) and each family's
   `src/fonts/*/OFL.txt`. Mobile fonts: [license texts](mobile/assets/fonts/licenses).
   Preserve the copyright statements, reserved names and SIL OFL 1.1 terms.
+  Roboto Regular uses the [Apache License 2.0](mobile/assets/fonts/licenses/roboto-Apache-2.0.txt).
 - The inherited mobile client used [Icons8](https://icons8.com) graphics.
   Their [standard terms](https://icons8.com/license) restrict redistribution
   of the original files. On 2026-12-25 Vitae replaced all nine with original

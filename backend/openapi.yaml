@@ -1825,7 +1825,7 @@ paths:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
     get:
       summary: Read saved incoming messages with a writable pairing
-      description: Linked mail is scoped to active applications. Unlinked mail is shared across profiles. Pages use descending message ID.
+      description: Linked mail is scoped to active applications. Unlinked mail is shared across profiles. Pages use descending message ID. Standalone reads only previously saved content.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: view, in: query, required: true, schema: { type: string, enum: [linked, unlinked] } }
@@ -1860,6 +1860,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       summary: Manage a saved message or its visible thread
+      description: |
+        Confirm before writing. Use unique field names and supply only the fields
+        required for this action. An uncertain result must be retried with the
+        same key, body, profile and identity. These actions never contact Gmail.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
@@ -1881,7 +1885,14 @@ paths:
                 applicationId: { type: string }
                 applicationRevision: { type: string, format: date-time }
       responses:
-        '204': { description: Saved or replayed. }
+        '204':
+          description: Saved or replayed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Writable pairing required. }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'Message or application changed, mixed ownership, or an unresolved reply prevents reassignment.' }
   /api/mobile/v1/inbox:
     get:

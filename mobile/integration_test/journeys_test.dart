@@ -25,6 +25,7 @@ class _Transport extends http.BaseClient {
   bool loseNextCreate = false;
   bool loseNextEdit = false;
   bool loseNextDecision = false;
+  bool loseNextMail = false;
   final attempts = <(String?, String)>[];
 
   @override
@@ -36,13 +37,21 @@ class _Transport extends http.BaseClient {
         request.method == 'POST' && request.url.path.endsWith('/changes');
     final decision =
         request.method == 'POST' && request.url.path.contains('/agent-drafts/');
-    if (create || change || decision) {
+    final mail =
+        request.method == 'POST' &&
+        request.url.path.endsWith('/inbox/messages');
+    if (create || change || decision || mail) {
       attempts.add((
         request.headers['Idempotency-Key'],
         (request as http.Request).body,
       ));
     }
     final response = await inner.send(request);
+    if (mail && loseNextMail && response.statusCode == 204) {
+      loseNextMail = false;
+      await response.stream.drain<void>();
+      throw http.ClientException('Lost mail acknowledgement');
+    }
     if (decision && loseNextDecision && response.statusCode == 204) {
       loseNextDecision = false;
       await response.stream.drain<void>();
@@ -143,6 +152,32 @@ void main() {
     return controller;
   }
 
+  if (config['journey'] == 'standalone-mail') {
+    testWidgets(
+      'Standalone: confirm saved mail handling and retry a lost acknowledgement',
+      (t) async {
+        await launch(t);
+        await tap(t, find.text('Inbox'));
+        await wait(t, find.text('Portfolio review'));
+        await tap(t, find.text('Manage saved mail'));
+        await tap(t, find.text('Portfolio review'));
+        await wait(t, find.text('Saved locally'));
+        await tap(t, find.text('No reply needed'));
+        await tap(t, find.text('Cancel'));
+        expect(transport.attempts, isEmpty);
+        await tap(t, find.text('No reply needed'));
+        transport.loseNextMail = true;
+        await tap(t, find.text('Confirm'));
+        await tap(t, find.text('Retry update'));
+        expect(transport.attempts, hasLength(2));
+        expect(transport.attempts.first, transport.attempts.last);
+        await tap(t, find.text('Portfolio review'));
+        await wait(t, find.text('Reopen'));
+        expect(await api.inbox(device, profile), isEmpty);
+      },
+    );
+    return;
+  }
   if (config['journey'] == 'standalone-agent') {
     testWidgets('Standalone: review, cancel dismissal and explicitly approve', (
       t,

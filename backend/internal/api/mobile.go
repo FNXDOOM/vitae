@@ -426,22 +426,24 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly
 	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly
 	allowed["documents.refine"] = s.documentAIReady() && !identity.ReadOnly
+	if s.savedMailReady() {
+		allowed["gmail.read"] = true
+		allowed["inbox.read"] = true
+		if s.config.InboxManage && !identity.ReadOnly {
+			allowed["inbox.manage"] = true
+			if s.config.InboxMove {
+				allowed["inbox.move"] = true
+			}
+		}
+	}
 	if s.config.NextInternalURL != "" {
 		allowed["pdf.export"] = s.config.PDFRead
 		if s.config.PDFRead {
 			allowed["pdf.styles"] = true
 		}
 		if s.config.GmailRead {
-			allowed["gmail.read"] = true
 			if s.config.GmailDelivery && !identity.ReadOnly {
 				allowed["gmail.delivery"] = true
-			}
-			allowed["inbox.read"] = true
-			if s.config.InboxManage && !identity.ReadOnly {
-				allowed["inbox.manage"] = true
-				if s.config.InboxMove {
-					allowed["inbox.move"] = true
-				}
 			}
 			if s.config.GmailDrafts && !identity.ReadOnly {
 				allowed["gmail.drafts"] = true

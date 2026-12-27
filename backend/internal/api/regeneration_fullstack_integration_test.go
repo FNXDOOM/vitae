@@ -48,6 +48,10 @@ func TestAgentDecisionHandoffHTTPS(t *testing.T) {
 	runFullstackJourney(t, "agent-decisions")
 }
 
+func TestSavedMailHandoffHTTPS(t *testing.T) {
+	runFullstackJourney(t, "saved-mail")
+}
+
 func TestDocumentAIFullStackHTTPS(t *testing.T) {
 	runFullstackJourney(t, "ai")
 }
@@ -175,7 +179,8 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_WORKSPACE_GAP", "DOSSIER_GO_WORKSPACE_POSTINGS", "DOSSIER_GO_WORKSPACE_APPLICATIONS",
 			"DOSSIER_GO_WORKSPACE_STARTUPS", "DOSSIER_GO_WORKSPACE_JUMP",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
-			if scenario == "reads" || scenario == "flutter" {
+			if scenario == "reads" || scenario == "flutter" ||
+				(scenario == "saved-mail" && (name == "DOSSIER_GO_GMAIL_READ" || name == "DOSSIER_GO_INBOX_MOVE")) {
 				return "true"
 			}
 			return "false"
@@ -225,7 +230,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	})
 	nextTarget.Store(nextURL)
 
-	if scenario == "agent-decisions" {
+	if scenario == "agent-decisions" || scenario == "saved-mail" {
 		defer next.stop(t)
 		local := configuration
 		local.Standalone, local.AgentDecisions, local.NextInternalURL = true, true, ""
@@ -236,9 +241,13 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 		direct := httptest.NewTLSServer(server)
 		defer direct.Close()
-		verifyAgentDecisionHandoff(t, requests, publicProxy, direct)
+		if scenario == "saved-mail" {
+			verifySavedMailHandoff(t, requests, publicProxy, direct)
+		} else {
+			verifyAgentDecisionHandoff(t, requests, publicProxy, direct)
+		}
 		if fakeAI.calls.Load() != 0 {
-			t.Fatal("review invoked a provider")
+			t.Fatalf("%s invoked a provider", scenario)
 		}
 		return
 	}

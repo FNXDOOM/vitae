@@ -61,9 +61,15 @@ func (s *Store) requireProfileAccess(ctx context.Context, tx *sql.Tx, token, pro
 }
 
 func (s *Store) requireWritableToken(ctx context.Context, tx *sql.Tx, token string, now time.Time) error {
-	query := `SELECT t."expiresAt" FROM "PersonalToken" t WHERE t.id=? AND t."readOnly"=false`
+	return s.requireActiveToken(ctx, tx, token, now, true)
+}
+
+func (s *Store) requireActiveToken(ctx context.Context, tx *sql.Tx, token string, now time.Time, write bool) error {
+	query := `SELECT t."expiresAt" FROM "PersonalToken" t WHERE t.id=?`
 	if strings.HasPrefix(token, "web_") {
 		query = `SELECT "expiresAt" FROM "GoWebSession" WHERE id=?`
+	} else if write {
+		query += ` AND t."readOnly"=false`
 	}
 	if s.dialect == DialectPostgres {
 		query += ` FOR SHARE`

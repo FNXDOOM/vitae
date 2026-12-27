@@ -27,6 +27,7 @@ class _SavedMailState extends State<SavedMail> {
   final pages = <String?>[null];
   Json? selected;
   ApplicationItem? target;
+  Future<void> Function()? retry;
 
   @override
   void initState() {
@@ -38,6 +39,7 @@ class _SavedMailState extends State<SavedMail> {
     setState(() {
       busy = true;
       error = null;
+      retry = null;
       selected = null;
       target = null;
       messages = [];
@@ -92,17 +94,30 @@ class _SavedMailState extends State<SavedMail> {
       ),
     );
     if (!mounted || approved != true || busy) return;
-    setState(() => busy = true);
-    try {
-      await widget.api.manageMail(
-        widget.device,
-        widget.profile,
+    final api = widget.api, device = widget.device, profile = widget.profile;
+    final key = draftKey();
+    final source = action == 'MOVE' ? target : null;
+    await submit(
+      () => api.manageMail(
+        device,
+        profile,
         message,
         action,
         app,
-        draftKey(),
-        source: action == 'MOVE' ? target : null,
-      );
+        key,
+        source: source,
+      ),
+    );
+  }
+
+  Future<void> submit(Future<void> Function() request) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      retry = null;
+    });
+    try {
+      await request();
       if (mounted) await load();
     } catch (e) {
       if (mounted) {
@@ -111,9 +126,15 @@ class _SavedMailState extends State<SavedMail> {
           selected = null;
           messages = [];
           next = null;
-          error = e is LiveError && e.status == 409
-              ? 'Message or application changed. Reload before editing.'
-              : 'Update unconfirmed. Reload to check the saved message.';
+          if (e is LiveError && [400, 401, 403, 404, 409].contains(e.status)) {
+            error = e.status == 409
+                ? 'Message or application changed. Reload before editing.'
+                : 'Update rejected. Reload to check your access.';
+          } else {
+            retry = request;
+            error =
+                'Update unconfirmed. Retry the same update or reload to check the saved message.';
+          }
         });
       }
     }
@@ -156,6 +177,11 @@ class _SavedMailState extends State<SavedMail> {
                 const LinearProgressIndicator()
               else if (error != null) ...[
                 Text(error!),
+                if (retry case final request?)
+                  FilledButton(
+                    onPressed: () => submit(request),
+                    child: const Text('Retry update'),
+                  ),
                 TextButton(onPressed: load, child: const Text('Reload')),
               ] else if (row == null) ...[
                 SwitchListTile(

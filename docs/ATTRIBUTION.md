@@ -25,4 +25,6 @@ Icons8 attribution link: https://icons8.com
 
 ## Fonts
 
-The font files in assets/fonts are sourced from the Google Fonts repository and are distributed under the SIL Open Font License 1.1. The corresponding OFL.txt files are bundled in assets/fonts/licenses. The families are Newsreader, EB Garamond, Source Serif 4, Lora, Libre Caslon Text, Playfair Display, Fraunces, Geist, IBM Plex Sans, Inter, Manrope, Work Sans, Space Grotesk, Jost, Archivo, IBM Plex Mono, JetBrains Mono, and Caveat.
+The following families in assets/fonts come from the Google Fonts repository under the SIL Open Font License 1.1: Newsreader, EB Garamond, Source Serif 4, Lora, Libre Caslon Text, Playfair Display, Fraunces, Geist, IBM Plex Sans, Inter, Manrope, Work Sans, Space Grotesk, Jost, Archivo, IBM Plex Mono, JetBrains Mono, and Caveat. The corresponding OFL.txt files are bundled in assets/fonts/licenses.
+
+The web fallback, Roboto Regular 2.137 (Copyright 2011 Google Inc.), is bundled unmodified from the Flutter SDK's `engine/src/flutter/txt/third_party/fonts/Roboto-Regular.ttf` under the [Apache License 2.0](../mobile/assets/fonts/licenses/roboto-Apache-2.0.txt).

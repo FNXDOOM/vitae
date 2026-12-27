@@ -36,7 +36,8 @@ type pdfChoice struct {
 func (s *Server) applicationRead(operation string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		enabled := map[string]bool{"pdf": s.config.PDFRead, "styles": s.config.PDFRead, "gmail": s.config.GmailRead, "inbox": s.config.GmailRead, "calendar": s.config.CalendarRead}
-		if !enabled[operation] || s.config.NextInternalURL == "" {
+		local := s.config.Standalone && (operation == "gmail" || operation == "inbox")
+		if !enabled[operation] || (!local && s.config.NextInternalURL == "") {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -75,6 +76,19 @@ func (s *Server) applicationRead(operation string) http.HandlerFunc {
 		}
 		if len(fields) > 0 {
 			s.writeValidationError(w, r, fields)
+			return
+		}
+		if local {
+			if !mobileResourceID.MatchString(profile) || (operation == "gmail" && !mobileResourceID.MatchString(app)) {
+				s.writeValidationError(w, r, map[string]string{"profileId": "Choose a valid profile and application."})
+				return
+			}
+			items, err := s.store.SavedMailHeaders(r.Context(), identityFrom(r).ID, profile, app, s.now().UTC())
+			if err != nil {
+				s.storeError(w, r, err)
+				return
+			}
+			s.writeJSON(w, r, 200, map[string]any{"items": items})
 			return
 		}
 		reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileReadPath, command)

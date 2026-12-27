@@ -165,12 +165,42 @@ func TestStandaloneWeb(t *testing.T) {
 	if r := e.request(t, "POST", decisionPath, decision, second); r.Code != 409 {
 		t.Fatal("another session replayed approval")
 	}
+	e.server.config.GmailRead = true
+	e.server.config.InboxManage = true
+	const inbox = "/api/mobile/v1/inbox?profileId=profile-1"
+	const mail = "/api/mobile/v1/inbox/messages?profileId=profile-1"
+	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId",direction,subject,body,"sentAt") VALUES ('shared-mail','test-browser','test-thread','INCOMING','Test','Private fixture',?)`, decisionStamp)
+	page := e.request(t, "GET", mail+"&view=unlinked", nil, first)
+	itemsMail := decodeBody[struct{ Items []struct{ Revision string } }](t, page).Items
+	if page.Code != 200 || len(itemsMail) != 1 || e.request(t, "GET", inbox, nil, first).Code != 200 {
+		t.Fatal("browser could not read saved mail")
+	}
+	dismiss := map[string]string{"id": "shared-mail", "revision": itemsMail[0].Revision, "action": "DISMISS"}
+	first["Idempotency-Key"] = "browser-mail-dismiss"
+	second["Idempotency-Key"] = first["Idempotency-Key"]
+	first["Origin"] = "https://other.example"
+	if e.request(t, "POST", mail, dismiss, first).Code != 403 {
+		t.Fatal("foreign dismissal accepted")
+	}
+	first["Origin"] = localOrigin
+	for i := range 2 {
+		if r := e.request(t, "POST", mail, dismiss, first); r.Code != 204 || (r.Header().Get("Idempotency-Replayed") == "true") != (i == 1) {
+			t.Fatalf("dismissal attempt %d: %d", i, r.Code)
+		}
+	}
+	if r := e.request(t, "POST", mail, dismiss, second); r.Code != 409 {
+		t.Fatal("another session replayed shared mail dismissal")
+	}
 	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
 		t.Fatalf("web logout: %d", r.Code)
 	}
 	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
 		t.Fatal("revoked cookie accepted")
 	}
+	if e.request(t, "GET", inbox, nil, first).Code != 401 || e.request(t, "POST", mail, dismiss, first).Code != 401 {
+		t.Fatal("revoked browser accessed saved mail")
+	}
+	first["Idempotency-Key"] = "browser-agent-decision"
 	if e.request(t, "POST", decisionPath, decision, first).Code != 401 {
 		t.Fatal("revoked browser replayed approval")
 	}
@@ -195,6 +225,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	enableStandaloneDecisions(e)
 	pendingDecision(e.database, "profile-1", "web-dismiss", "dismiss")
+	e.server.config.GmailRead = true
+	e.server.config.InboxManage = true
+	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
+		VALUES ('web-mail','web-gmail','web-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, decisionStamp)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -210,6 +244,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		AND NOT EXISTS(SELECT 1 FROM "Document" WHERE "applicationId"='web-dismiss')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-dismiss' AND operation LIKE 'agent-review:%')=1`).Scan(&dismissed); err != nil || !dismissed {
 		t.Fatal("browser dismissal did not commit exactly once", err)
+	}
+	var handled bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='web-mail' AND "handledAt" IS NOT NULL AND body='Saved locally')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&handled); err != nil || !handled {
+		t.Fatal("browser mail handling did not commit exactly once", err)
 	}
 }
 

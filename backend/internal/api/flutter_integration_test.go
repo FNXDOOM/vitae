@@ -68,6 +68,27 @@ func TestStandaloneFlutterAgentHTTPS(t *testing.T) {
 	}
 }
 
+func TestStandaloneFlutterMailHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+		t.Skip("requires a local Flutter desktop toolchain")
+	}
+	e := standaloneAPI(t)
+	e.server.config.GmailRead = true
+	e.server.config.InboxManage = true
+	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
+		VALUES ('native-mail','native-gmail','native-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, e.database.Now.Format(time.RFC3339Nano))
+	server := httptest.NewTLSServer(e.server)
+	defer server.Close()
+	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
+		"profile": "profile-1", "application": "app-sent", "token": e.issueToken(t, false), "journey": "standalone-mail",
+	})
+	var ok bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok {
+		t.Fatal("mail handling did not commit exactly once", err)
+	}
+}
+
 func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, proxy *httptest.Server) {
 	t.Helper()
 	f := h.ready

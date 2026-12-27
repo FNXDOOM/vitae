@@ -1209,7 +1209,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             title: 'No linked replies waiting',
             message: _capabilities['inbox.manage'] == true
                 ? 'Check unlinked messages in Manage saved mail.'
-                : 'Unlinked mail is available in the web inbox.',
+                : 'Unlinked mail requires access to Manage saved mail.',
             icon: Icons.mail_outline,
           ),
         for (final row in messages.values)

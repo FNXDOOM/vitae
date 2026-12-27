@@ -2,6 +2,15 @@ package domain
 
 import "time"
 
+// Only inbox headers carry an application ID. Conversation headers carry
+// direction instead. Neither projection exposes message or provider IDs.
+type SavedMailHeader struct {
+	ApplicationID string    `json:"applicationId,omitempty"`
+	Direction     string    `json:"direction,omitempty"`
+	Subject       string    `json:"subject"`
+	SentAt        time.Time `json:"sentAt"`
+}
+
 type InboxMessage struct {
 	ID            string    `json:"id"`
 	ApplicationID string    `json:"applicationId,omitempty"`

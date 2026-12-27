@@ -10,6 +10,7 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", msg => {
+    if (msg.type() === "error" && msg.text().includes("fonts.gstatic.com")) errors.push("External fallback font requested");
     if (msg.type() === "error") console.error(msg.text().slice(0, 250));
   });
   await page.route("**/*", route => {
@@ -45,6 +46,24 @@ try {
     throw Error(`Browser dismissal failed: ${dismissal.status()}`);
   }
   await page.getByText("No drafts awaiting review", { exact: true }).waitFor({ timeout: 10000 });
+  await click("Close agent drafts");
+  await page.getByRole("tab", { name: "Inbox", exact: true }).click({ timeout: 10000 });
+  await click("Manage saved mail");
+  const openMail = () => page.getByRole("button", { name: /Portfolio review/ }).click({ timeout: 10000 });
+  await openMail();
+  await click("No reply needed");
+  await click("Cancel");
+  await click("No reply needed");
+  const [handled] = await Promise.all([
+    page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/inbox/messages?`) &&
+      res.request().method() === "POST"),
+    click("Confirm"),
+  ]);
+  if (handled.status() !== 204 || !handled.request().headers()["idempotency-key"]) {
+    throw Error(`Browser mail update failed: ${handled.status()}`);
+  }
+  await openMail();
+  await button("Reopen").waitFor({ timeout: 10000 });
   const pairing = await page.request.post(`${origin}/api/mobile/v1/pairings`, {
     data: { deviceName: "Browser test phone" },
   });

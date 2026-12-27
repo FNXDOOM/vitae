@@ -1,12 +1,18 @@
 package api
 
 import (
-	"github.com/FNXDOOM/vitae/backend/internal/auth"
-	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
+
+func (s *Server) savedMailReady() bool {
+	return s.config.GmailRead && (s.config.Standalone || s.config.NextInternalURL != "")
+}
 
 func (s *Server) handleInboxMessages(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
@@ -22,13 +28,15 @@ func (s *Server) handleInboxMessages(w http.ResponseWriter, r *http.Request) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Choose one profile and inbox view."})
 		return
 	}
-	access, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileReadPath, map[string]string{"operation": "inboxAccess", "profileId": profile})
-	if err != nil || access.status != 200 || strings.TrimSpace(string(access.body)) != `{"allowed":true}` {
-		s.writeReadError(w, r, err)
-		return
+	if !s.config.Standalone {
+		access, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileReadPath, map[string]string{"operation": "inboxAccess", "profileId": profile})
+		if err != nil || access.status != 200 || strings.TrimSpace(string(access.body)) != `{"allowed":true}` {
+			s.writeReadError(w, r, err)
+			return
+		}
 	}
 	if read {
-		items, err := s.store.InboxMessages(r.Context(), profile, q.Get("after"), q.Get("view") == "unlinked")
+		items, err := s.store.InboxMessages(r.Context(), identityFrom(r).ID, profile, q.Get("after"), q.Get("view") == "unlinked", s.now().UTC())
 		if err != nil {
 			s.storeError(w, r, err)
 			return
@@ -42,22 +50,30 @@ func (s *Server) handleInboxMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c domain.MailChange
-	if e := s.decodeJSON(w, r, &c, 2048); e != nil {
+	var raw json.RawMessage
+	if e := s.decodeJSON(w, r, &raw, 2048); e != nil {
 		s.writeAPIError(w, r, *e)
+		return
+	}
+	fields := profileFields(raw)
+	if json.Unmarshal(raw, &c) != nil || fields == nil {
+		s.writeValidationError(w, r, map[string]string{"action": "Review the message and try again."})
 		return
 	}
 	keys := r.Header.Values("Idempotency-Key")
 	target := mobileResourceID.MatchString(c.ApplicationID) && c.ApplicationRevision != nil && !c.ApplicationRevision.IsZero()
 	switch c.Action {
 	case "MOVE":
-		target = target && s.config.InboxMove && mobileResourceID.MatchString(c.SourceID) && c.SourceID != c.ApplicationID && c.SourceRevision != nil && !c.SourceRevision.IsZero()
+		target = target && fields.exact("id", "revision", "action", "applicationId", "applicationRevision", "sourceId", "sourceRevision") &&
+			s.config.InboxMove && mobileResourceID.MatchString(c.SourceID) && c.SourceID != c.ApplicationID && c.SourceRevision != nil && !c.SourceRevision.IsZero()
 	case "LINK", "UNLINK", "HANDLE", "REOPEN":
+		target = target && fields.exact("id", "revision", "action", "applicationId", "applicationRevision")
 	case "DISMISS":
-		target = c.ApplicationID == "" && c.ApplicationRevision == nil
+		target = fields.exact("id", "revision", "action")
 	default:
 		target = false
 	}
-	if c.Action != "MOVE" && (c.SourceID != "" || c.SourceRevision != nil) || !target || len(keys) != 1 || !validIdempotencyKey(keys[0]) || !mobileResourceID.MatchString(c.ID) || len(c.Revision) != 64 {
+	if !target || len(keys) != 1 || !validIdempotencyKey(keys[0]) || !mobileResourceID.MatchString(c.ID) || len(c.Revision) != 64 {
 		s.writeValidationError(w, r, map[string]string{"action": "Review the message and try again."})
 		return
 	}

@@ -5,10 +5,72 @@ import (
 	"database/sql"
 	"encoding/json"
 	"time"
+	"unicode/utf16"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
+
+// SavedMailHeaders reads only local metadata. An empty application selects
+// the profile's unanswered inbox; a specific application includes both directions.
+func (s *Store) SavedMailHeaders(ctx context.Context, token, profile, app string, now time.Time) ([]domain.SavedMailHeader, error) {
+	items := make([]domain.SavedMailHeader, 0, 20)
+	err := s.inTransaction(ctx, func(tx *sql.Tx) error {
+		const active = `a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false`
+		if app != "" {
+			lock := ""
+			if s.dialect == DialectPostgres {
+				lock = " FOR SHARE"
+			}
+			var id string
+			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT a.id FROM "Application" a WHERE `+active+` AND a.id=?`+lock), profile, app).Scan(&id); err != nil {
+				return notFoundOrWrap("application", err)
+			}
+		}
+		query := `SELECT a.id,m.direction,substr(m.subject,1,300),m."sentAt"
+			FROM "EmailMessage" m JOIN "Application" a ON a.id=m."applicationId"
+			WHERE ` + active + ` AND m."dismissedAt" IS NULL`
+		args := []any{profile}
+		if app == "" {
+			query += ` AND m.direction='INCOMING' AND m."handledAt" IS NULL`
+		} else {
+			query += ` AND a.id=?`
+			args = append(args, app)
+		}
+		rows, err := tx.QueryContext(ctx, s.rebind(query+` ORDER BY m."sentAt" DESC,m.id DESC LIMIT 20`), args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var item domain.SavedMailHeader
+			var sent timestamp
+			if err := rows.Scan(&item.ApplicationID, &item.Direction, &item.Subject, &sent); err != nil {
+				return err
+			}
+			item.SentAt = sent.Time.UTC()
+			if app == "" {
+				item.Direction = ""
+			} else {
+				if item.Direction != "INCOMING" && item.Direction != "OUTGOING" {
+					return ErrConflict
+				}
+				item.ApplicationID = ""
+				// The original conversation uses JS slice; the inbox counts code points.
+				item.Subject, _ = snapshotTruncateJSONUnits(utf16.Encode([]rune(item.Subject)), 300)
+			}
+			items = append(items, item)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return s.requireActiveToken(ctx, tx, token, now, false)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const messageSelect = `SELECT m.id,COALESCE(m."applicationId",''),m."threadId",m."gmailId",m."fromAddress",m.subject,m.body,m."sentAt",m."handledAt",m."replyDraft"
  FROM "EmailMessage" m WHERE m."dismissedAt" IS NULL AND m.direction='INCOMING'`
@@ -35,7 +97,24 @@ func scanInbox(row rowScanner) (domain.InboxMessage, string, error) {
 	return m, thread, nil
 }
 
-func (s *Store) InboxMessages(ctx context.Context, profile, after string, unlinked bool) ([]domain.InboxMessage, error) {
+func (s *Store) InboxMessages(ctx context.Context, token, profile, after string, unlinked bool, now time.Time) ([]domain.InboxMessage, error) {
+	var items []domain.InboxMessage
+	err := s.inTransaction(ctx, func(tx *sql.Tx) error {
+		// Message bodies, including the shared queue, require write access.
+		if err := s.requireWritableToken(ctx, tx, token, now); err != nil {
+			return err
+		}
+		var err error
+		items, err = s.inboxPage(ctx, tx, profile, after, unlinked)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (s *Store) inboxPage(ctx context.Context, tx *sql.Tx, profile, after string, unlinked bool) ([]domain.InboxMessage, error) {
 	query := messageSelect + ` AND EXISTS(SELECT 1 FROM "Profile" WHERE id=?)`
 	args := []any{profile}
 	if unlinked {
@@ -48,7 +127,7 @@ func (s *Store) InboxMessages(ctx context.Context, profile, after string, unlink
 		query += ` AND m.id<?`
 		args = append(args, after)
 	}
-	rows, err := s.db.QueryContext(ctx, s.rebind(query+` ORDER BY m.id DESC LIMIT 21`), args...)
+	rows, err := tx.QueryContext(ctx, s.rebind(query+` ORDER BY m.id DESC LIMIT 21`), args...)
 	if err != nil {
 		return nil, err
 	}

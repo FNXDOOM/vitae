@@ -31,6 +31,7 @@ class _MailFixture {
   bool linked;
   bool handled = false;
   bool dismissed = false;
+  final failures = <int>[];
   final reads = <http.Request>[];
   final writes = <http.Request>[];
 
@@ -69,6 +70,7 @@ class _MailFixture {
 
     expect(request.method, 'POST');
     writes.add(request);
+    if (failures.isNotEmpty) return http.Response('', failures.removeAt(0));
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     switch (body['action']) {
       case 'MOVE':
@@ -140,6 +142,32 @@ Future<void> _confirm(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'uncertain saved mail retries reuse the confirmed move until a conflict',
+    (tester) async {
+      final fixture = _MailFixture(linked: true);
+      fixture.failures.addAll([408, 429, 409]);
+      await _open(tester, fixture, move: true);
+      await _tap(tester, find.text('Interview with Acme'));
+      await _tap(tester, find.text('Move thread'));
+      await _tap(tester, find.text('Studio · Artist'));
+      await _confirm(tester);
+      await _tap(tester, find.text('Retry update'));
+      await _tap(tester, find.text('Retry update'));
+      expect(find.text('Retry update'), findsNothing);
+      expect(
+        find.textContaining('Message or application changed'),
+        findsOneWidget,
+      );
+      expect(fixture.writes, hasLength(3));
+      expect(
+        fixture.writes
+            .map((r) => (r.headers['Idempotency-Key'], r.body))
+            .toSet(),
+        hasLength(1),
+      );
+    },
+  );
   testWidgets('move requires both application revisions and confirmation', (
     tester,
   ) async {

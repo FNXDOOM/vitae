@@ -158,10 +158,10 @@ func (s *Server) disabledApplicationService(path string) bool {
 		return !s.config.AgentReview || (path != "/api/mobile/v1/agent-drafts" && !s.agentDecisionsReady())
 	}
 	if path == "/api/mobile/v1/inbox/messages" {
-		return !s.config.InboxManage || !s.config.GmailRead || s.config.NextInternalURL == ""
+		return !s.config.InboxManage || !s.savedMailReady()
 	}
 	if path == "/api/mobile/v1/inbox" {
-		return !s.config.GmailRead || s.config.NextInternalURL == ""
+		return !s.savedMailReady()
 	}
 	if path == "/api/mobile/v1/positions/search" {
 		return !s.config.Positions || !s.config.PositionSearch || s.config.NextInternalURL == ""
@@ -204,7 +204,7 @@ func (s *Server) disabledApplicationService(path string) bool {
 		case "pdf-styles":
 			return !s.config.PDFRead || s.config.NextInternalURL == ""
 		case "gmail":
-			return !s.config.GmailRead || s.config.NextInternalURL == ""
+			return !s.savedMailReady()
 		case "calendar":
 			return !s.config.CalendarRead || s.config.NextInternalURL == ""
 		}
