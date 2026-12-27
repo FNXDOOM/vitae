@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import 'workspace_panel.dart';
 
 enum _PostingFilter { all, open, unseen, saved, applied, dismissed, archived }
 
@@ -69,6 +70,7 @@ class _PostingSearch {
 class PostingsPanel extends StatefulWidget {
   const PostingsPanel({
     super.key,
+    this.openWebReading,
     required this.data,
     required this.writable,
     required this.destructive,
@@ -76,6 +78,7 @@ class PostingsPanel extends StatefulWidget {
   });
 
   final Json data;
+  final VoidCallback? openWebReading;
   final bool writable;
   final bool destructive;
   final ValueChanged<Json> submit;
@@ -105,6 +108,7 @@ class _PostingsPanelState extends State<PostingsPanel> {
 
   String _query = '';
   String portal = '', found = '', currency = '';
+  Set<String> combined = {};
   int days = 0, pay = 0, estimate = 0;
   double coverage = 0;
   bool best = true;
@@ -159,7 +163,7 @@ class _PostingsPanelState extends State<PostingsPanel> {
   List<_Posting> _filterPostings(List<_Posting> postings) {
     final query = _query.trim().toLowerCase();
     final order = {for (final (index, p) in postings.indexed) p.id: index};
-    if (found.isNotEmpty && found != '@agent') {
+    if (found.isNotEmpty && found != '@agent' && combined.isEmpty) {
       for (final p in postings) {
         final i = p.list('finds').indexOf(found);
         final ranks = p.fields['findOrder'];
@@ -186,7 +190,9 @@ class _PostingsPanelState extends State<PostingsPanel> {
               .any(
                 (id) => found == '@agent'
                     ? agentSearches.contains(id)
-                    : id == found,
+                    : combined.isEmpty
+                    ? id == found
+                    : combined.contains(id),
               )) {
         return false;
       }
@@ -273,6 +279,62 @@ class _PostingsPanelState extends State<PostingsPanel> {
     },
   );
 
+  Future<void> combineSearches() async {
+    final searches = _searches;
+    final selected = {
+      for (final search in searches)
+        if (combined.contains(search.id) || search.id == found) search.id,
+    };
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Found by any of these searches'),
+          content: SizedBox(
+            width: 360,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: searches.length,
+              itemBuilder: (_, i) {
+                final search = searches[i];
+                return CheckboxListTile(
+                  key: ValueKey('include-search-${search.id}'),
+                  title: Text(search.keywords),
+                  value: selected.contains(search.id),
+                  onChanged: (checked) => refresh(() {
+                    if (checked == true) {
+                      selected.add(search.id);
+                    } else {
+                      selected.remove(search.id);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Apply filters'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || apply != true) return;
+    setState(() {
+      page = 0;
+      found = selected.length == 1 ? selected.single : '@group';
+      combined = selected.length == 1 ? {} : selected;
+    });
+  }
+
   Widget filters(List<_Posting> items) {
     final portals = {
       for (final p in items) ...[p.source, ...p.list('sources')],
@@ -298,12 +360,28 @@ class _PostingsPanelState extends State<PostingsPanel> {
           if (portal.isNotEmpty) portal: portal,
           for (final p in portals) p: p,
         }, (v) => portal = v),
-        choice('Found by', found, {
-          '': 'All searches',
-          '@agent': 'Job agent',
-          if (found.isNotEmpty && found != '@agent') found: 'Removed search',
-          for (final s in _searches) s.id: s.keywords,
-        }, (v) => found = v),
+        choice(
+          'Found by',
+          found,
+          {
+            '': 'All searches',
+            '@agent': 'Job agent',
+            if (combined.isNotEmpty)
+              '@group': '${combined.length} searches'
+            else if (found.isNotEmpty && found != '@agent')
+              found: 'Removed search',
+            for (final s in _searches) s.id: s.keywords,
+          },
+          (v) {
+            found = v;
+            if (v != '@group') combined = {};
+          },
+        ),
+        if (_searches.length > 1 || combined.isNotEmpty)
+          TextButton(
+            onPressed: combineSearches,
+            child: const Text('Combine searches'),
+          ),
         choice('Posted within', days, const {
           0: 'Any time',
           1: 'One day',
@@ -738,6 +816,16 @@ class _PostingsPanelState extends State<PostingsPanel> {
           'This saves the pasted text as a posting only. It is not sent to an '
           'AI or scoring provider. Pasted text deduplicates by description.',
         ),
+        if (widget.openWebReading != null) ...[
+          const Text(
+            'To keep a score from a web reading, save it from New application in your browser. Text entered here stays on this screen.',
+          ),
+          TextButton.icon(
+            onPressed: widget.openWebReading,
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Open New application in browser'),
+          ),
+        ],
         TextFormField(
           key: const ValueKey('paste-title'),
           controller: _pasteTitle,
@@ -821,7 +909,7 @@ class _PostingsPanelState extends State<PostingsPanel> {
         .map((posting) => posting.id)
         .toList(growable: false);
 
-    return ListView(
+    return WorkspacePanel(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
         Column(

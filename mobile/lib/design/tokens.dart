@@ -78,6 +78,7 @@ class AppearanceSettings {
     this.bodyFont = 'Geist',
     this.noteFont = 'Caveat',
     this.textScale = 1.0,
+    this.heavierText = false,
     this.reduceMotion = false,
     this.showDailyNote = true,
   });
@@ -87,6 +88,7 @@ class AppearanceSettings {
   final String bodyFont;
   final String noteFont;
   final double textScale;
+  final bool heavierText;
   final bool reduceMotion;
   final bool showDailyNote;
 
@@ -96,6 +98,7 @@ class AppearanceSettings {
     String? bodyFont,
     String? noteFont,
     double? textScale,
+    bool? heavierText,
     bool? reduceMotion,
     bool? showDailyNote,
   }) {
@@ -105,6 +108,7 @@ class AppearanceSettings {
       bodyFont: bodyFont ?? this.bodyFont,
       noteFont: noteFont ?? this.noteFont,
       textScale: textScale ?? this.textScale,
+      heavierText: heavierText ?? this.heavierText,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       showDailyNote: showDailyNote ?? this.showDailyNote,
     );
@@ -137,6 +141,7 @@ class AppearanceController extends ChangeNotifier {
             .clamp(0.9, 1.3)
             .toDouble(),
         reduceMotion: prefs.getBool('dossier.reduceMotion') ?? false,
+        heavierText: prefs.getBool('dossier.heavierText') ?? false,
         showDailyNote: prefs.getBool('dossier.showDailyNote') ?? true,
       );
     } catch (_) {
@@ -160,6 +165,7 @@ class AppearanceController extends ChangeNotifier {
       await prefs.setString('dossier.body', value.bodyFont);
       await prefs.setString('dossier.note', value.noteFont);
       await prefs.setDouble('dossier.textScale', value.textScale);
+      await prefs.setBool('dossier.heavierText', value.heavierText);
       await prefs.setBool('dossier.reduceMotion', value.reduceMotion);
       await prefs.setBool('dossier.showDailyNote', value.showDailyNote);
     } catch (_) {
@@ -352,11 +358,16 @@ ThemeData buildDossierTheme(
         outlineVariant: palette.lineCard,
       );
 
+  FontWeight appWeight(FontWeight weight) =>
+      settings.heavierText && weight.value < FontWeight.w600.value
+      ? FontWeight.w600
+      : weight;
+
   TextStyle heading(double size, FontWeight weight, {double height = 1.15}) {
     return TextStyle(
       fontFamily: settings.headingFont,
       fontSize: size,
-      fontWeight: weight,
+      fontWeight: appWeight(weight),
       height: height,
       letterSpacing: -0.02 * size,
       color: palette.ink,
@@ -367,7 +378,7 @@ ThemeData buildDossierTheme(
     return TextStyle(
       fontFamily: settings.bodyFont,
       fontSize: size,
-      fontWeight: weight,
+      fontWeight: appWeight(weight),
       height: 1.45,
       color: palette.ink,
     );

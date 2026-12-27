@@ -259,6 +259,10 @@
     "100644",
     "49d291d5a18669f1d0e8a3e42d4825ea472b9c2fc01fe50339411f587c63dbfa"
   ],
+  "backend/internal/api/flutter_integration_test.go": [
+    "100644",
+    "05810da9fbfd575cdcd7a3941a7f910b8f74e745736f2c691a1ccc9ac00545a5"
+  ],
   "backend/internal/api/gmail_reply.go": [
     "100644",
     "53bae330ef1bac88d26e83e0c162d4665fb9ccb52844c056acca556df37c782c"
@@ -377,7 +381,7 @@
   ],
   "backend/internal/api/regeneration_fullstack_integration_test.go": [
     "100644",
-    "b18ca8db4bdca8a32f2865296d5d78ae00267174f6ed4fe4e8eded30de8cb957"
+    "b7adcbfb5fe00d13efffcda8036a10f3f32dbc9e39196facab8bba5772352965"
   ],
   "backend/internal/api/regeneration_fullstack_process_integration_test.go": [
     "100644",
@@ -473,7 +477,11 @@
   ],
   "backend/internal/api/workspace_integration_test.go": [
     "100644",
-    "aea66870ee043329957d84b9c4c612a08527d536ce184b2ff9eb72896d5b2c68"
+    "885e6500197578526fd0396522206a2cb88aa202a77224b7693fd2f70104e96d"
+  ],
+  "backend/internal/api/workspace_load_integration_test.go": [
+    "100644",
+    "a582e1ddb12c8484d2070fa59b7ccb91079d129481b47906e6fb8298df278889"
   ],
   "backend/internal/api/workspace_records_integration_test.go": [
     "100644",
@@ -879,6 +887,10 @@
     "100644",
     "cca362b9f8022eefae264e2bea50bccd63578b49121571f27a8bbfe16d5554d6"
   ],
+  "backend/internal/store/search_countries.json": [
+    "100644",
+    "f1ff3600494d25367e629bbdd947f756dc33f3f4101f0c4586cfc25e74353c44"
+  ],
   "backend/internal/store/skills.go": [
     "100644",
     "456bb9af1c8ab922ed640527844619acac84314086fe106511fdb22131016ca6"
@@ -921,7 +933,7 @@
   ],
   "backend/internal/store/workspace.go": [
     "100644",
-    "e660452934afd816840016df77167f7a17b3b2c8b63f000a9bbce9d26f1a9e45"
+    "5ea7cfb2f00bb42a79683ec660488b4a6c4a301b4ce82932b5b3ea05a2f8bcd1"
   ],
   "backend/internal/store/workspace_jump.go": [
     "100644",
@@ -941,7 +953,7 @@
   ],
   "backend/internal/store/workspace_preferences.go": [
     "100644",
-    "fc52d738907a9cade7c0af97aba9caa6086c93bb7e8db3f99e88035103645047"
+    "08b093edbfd927c0035618a614e86362bb35a3fb3ede551d599d2e718964980e"
   ],
   "backend/internal/store/workspace_records.go": [
     "100644",
@@ -965,7 +977,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "63bf93c7945f1ae9db0f24e7fbbf55036cdc479b04a67a05ab05a174565b689b"
+    "7f9436a4c2810867e0dea8e181e23f4b5096f99581b7b9d45270b70c998b2e55"
   ],
   "captain-definition": [
     "100644",
@@ -1125,7 +1137,7 @@
   ],
   "docs/MIGRATION_CHECKLIST.md": [
     "100644",
-    "fc97503b0e3e75b519d1b6fc11b734dfb3e166395827406b22b4edf17fc4ed08"
+    "17905a83d2478b64f4431d9b93cfa8911014dc5a4fbddab46c047d5ec41ba12a"
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
@@ -1133,15 +1145,15 @@
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
-    "7f75950988455e6ff08d79822dfc2ee840085538fe7fe097ee2d86d261730dd5"
+    "50673749fe9e299f0584bf02d7892c02f32b07652002ebd5e60f3ea9cec9333a"
   ],
   "docs/MOBILE.md": [
     "100644",
-    "c8e7bd54f8a880b8fc2f697d36806b3f666aff6be0c7e1b582020782c6becf36"
+    "d20d7c6f7c860167b9ebbfced5804679a41acb4e942d3424b8d83f87e4c06a16"
   ],
   "docs/MOBILE_PLAN.md": [
     "100644",
-    "0d3b3aa8df8144148bad6d647757b54002235f118728ef664d0ba61bd037753c"
+    "01238f64cebc10bd1327b63d677cc6c0978839b315f8207b913f79436c6a29fb"
   ],
   "docs/README.md": [
     "100644",
@@ -1157,7 +1169,7 @@
   ],
   "docs/WORKSPACE.md": [
     "100644",
-    "377705fd0261dc240c0d2df1095ffcf16013b54c913957f13cbe7cbc2d95d035"
+    "097fa8888e6ddc0a9effcd1c065531eedfc3b7c87bb364b30f499a05434e7cc3"
   ],
   "e2e/accessibility.spec.ts": [
     "100644",
@@ -1659,6 +1671,10 @@
     "100644",
     "c08fdf45671166cc71fe6b863c5a4c5496dd6d77e0d13d1b77b7aedd92ea9aeb"
   ],
+  "mobile/integration_test/journeys_test.dart": [
+    "100644",
+    "d37da0e2834a5308e768c86a35cc86f56211999834cc4e018143c2b4d2d92353"
+  ],
   "mobile/ios/.gitignore": [
     "100644",
     "37380775aeb2499662b7aca80f4ac4c95ae827c3ba2bfa179aa3e9af4812c623"
@@ -1821,7 +1837,7 @@
   ],
   "mobile/lib/app_shell.dart": [
     "100644",
-    "6c3f7fb7396c4e882790ef75cd0db14a13de3e9089d3130849d667c36e41c241"
+    "6fd0d99e781511e2fdf87aa78b54694f0751e6764109ddda0e1868a641f704ec"
   ],
   "mobile/lib/data/asked_skills.dart": [
     "100644",
@@ -1889,7 +1905,7 @@
   ],
   "mobile/lib/design/tokens.dart": [
     "100644",
-    "901302fdf980d411238c43a6997e5e27ce24cf66e36ee86f4feafcbab44586dd"
+    "ac6f721cade91ef6b5466751df061e3f14b6363d8223b936c81688c2a24ebc1e"
   ],
   "mobile/lib/design/widgets.dart": [
     "100644",
@@ -1965,7 +1981,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "a0cad3e23ec0b1daea938baed7b61998a5425924aefe976dd4225325e288cda4"
+    "9c7963eb89ce3f6cc5489411fcf97e86ddb81288ef4198bcbe1f6a02ebc22f9f"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -2033,7 +2049,7 @@
   ],
   "mobile/lib/features/reply_editor.dart": [
     "100644",
-    "2e97a3cc36036682cf89f2db42e07257003738d694a765006f506a58df632360"
+    "931d17f540eb0eda4d563d280960573f6e9026a8a65d91d4d77a0d0ef38f30b5"
   ],
   "mobile/lib/features/resume_entry_form.dart": [
     "100644",
@@ -2049,7 +2065,7 @@
   ],
   "mobile/lib/features/settings_screen.dart": [
     "100644",
-    "abce438cb1d16d45061f1f1d7de152fb5890c79192bedb6d45ae050dd517a5d2"
+    "e4900c45db2731f29f9d0de1fbe56d9b02391881a735f73985a2e0ce5851beed"
   ],
   "mobile/lib/features/skill_order.dart": [
     "100644",
@@ -2065,23 +2081,27 @@
   ],
   "mobile/lib/features/workspace.dart": [
     "100644",
-    "2cbf94e5321c930f2778cdec224fbf11b304ae85c7ca2b89fd633312cf5608c7"
+    "b9d4310f9495e5eca3cb07599a31867be1cce2c57266994ee377e8b8af4bb975"
   ],
   "mobile/lib/features/workspace_agent.dart": [
     "100644",
-    "636f0274639f6198cd85261a3b16a9859b1301db2f4e603751aa9dc45c71a130"
+    "bbabbdb71178e56662c3d1c6b4f0916f62b3866368dc5316e494aad5e8eb5529"
   ],
   "mobile/lib/features/workspace_facts.dart": [
     "100644",
     "5196785120f93272d548d4ab938e6c0da5d2d0b7d454538bd289c98fb4a1132a"
   ],
+  "mobile/lib/features/workspace_panel.dart": [
+    "100644",
+    "3775f96fa8c30f6040b5abbf3713e4cec198501f5df13648f2d05ddfb26b6d6a"
+  ],
   "mobile/lib/features/workspace_postings.dart": [
     "100644",
-    "6e5ed6ce01db2b61b081c34c397a45fca3f0f8cf6fa4ac3cd6b1ed7cac7fc188"
+    "741762a603678d896594c7b7bd5a6240074efbe3fa94066f0a3c7ddcd574d826"
   ],
   "mobile/lib/features/workspace_preferences.dart": [
     "100644",
-    "7e1016ee19561620f76cb9e76e2997d02de92ec78cf5cb8b414fb472842fc065"
+    "344dc2b00723cb33f36fa4058c5efd5c00a6a0c185c598dad47e53f4602b0e7c"
   ],
   "mobile/lib/features/workspace_records.dart": [
     "100644",
@@ -2093,15 +2113,15 @@
   ],
   "mobile/lib/main.dart": [
     "100644",
-    "16c24e46f59f55827c8dd44b7dc57dd49b763b7034e2669314cc54dc9a13ac77"
+    "a16ed66ca3c51652249d8c5eedd52c598f11c1a2494f238a68393821f6694c6c"
   ],
   "mobile/pubspec.lock": [
     "100644",
-    "900b56e3e3026b62734d99c0d36cc50795f41847e75dce05e794019844320abb"
+    "8de627cb3b5a253952658fd2c2781fad53dde8a95febcd2a4844ea00bcf744c7"
   ],
   "mobile/pubspec.yaml": [
     "100644",
-    "bb91206a6b4e7995bf7a98b99726460c84480b4d9dc02125830003d14863087b"
+    "af4515ee157c69ed2a10939956002a95fba1f94654cc5949a9cd9e2808e6ac00"
   ],
   "mobile/screenshots/docs.png": [
     "100644",
@@ -2217,7 +2237,7 @@
   ],
   "mobile/test/reply_editor_test.dart": [
     "100644",
-    "013838405c2f0d07005d3d552642f9f3a441bf6e401fec2045c8775cf48c8216"
+    "601417684594816bef4b74cbb4446306ee82d206ec1ca08fea8873da46c763bb"
   ],
   "mobile/test/resume_entry_form_test.dart": [
     "100644",
@@ -2233,7 +2253,7 @@
   ],
   "mobile/test/screens_test.dart": [
     "100644",
-    "64952b93b13dd92081affd49938da1acc0f5db146938e6ee644faed030c47370"
+    "ac60566809235725f81b47976471686b1500a78d234828ede64b1b48036d1ad1"
   ],
   "mobile/test/widget_test.dart": [
     "100644",
@@ -2253,7 +2273,7 @@
   ],
   "mobile/test/workspace_postings_test.dart": [
     "100644",
-    "7c1f36fd48b0bd26bf6ff067295de0df13adb918b7dab4cde36fe8f951007f3a"
+    "2222b8b73a2c263fa78a3ea75fc6c51586576745de53f14721445cfa33d04b25"
   ],
   "mobile/test/workspace_preferences_test.dart": [
     "100644",
@@ -2265,7 +2285,7 @@
   ],
   "mobile/test/workspace_test.dart": [
     "100644",
-    "40e1fc21bcd839ed11d55d486e6acc429e7b28adc4edeb6f049c786f2f5e8845"
+    "b3b73e4b59b2dd86807622dfb0b5dca4d2da184a669c5b580dc34af4cfe55dc4"
   ],
   "mobile/web/favicon.png": [
     "100644",
@@ -2910,6 +2930,10 @@
   "scripts/mobile-icons.mjs": [
     "100644",
     "64f6b0f5b5d1deb647b0e672b0b6178b78d24d27311421e37fac5a3827b5a328"
+  ],
+  "scripts/search-countries.mjs": [
+    "100644",
+    "69046495934e6f837e5b7ca48bd8f2b6900f585adeb415211ca302efffa29611"
   ],
   "scripts/source.mjs": [
     "100644",
@@ -7443,6 +7467,10 @@
     "100644",
     "5315fa953a456e3ada9d7cc2447546d7bd510d769473ad58136b2723abb22f48"
   ],
+  "src/test/flutter-parity-helper.test.ts": [
+    "100644",
+    "a17a67e830d6031f11056596f63564b5ee56b20966a8ea8e15b2f86e33697cca"
+  ],
   "src/test/job-search-fixtures.ts": [
     "100644",
     "69b8208f535ec0d8993b3a204a6d443db3518ee402115002e9641165ce7ac64b"
@@ -7450,6 +7478,10 @@
   "src/test/mobile-attempts.ts": [
     "100644",
     "c361e94d4e6c191bf658dfa4ca0a32edc03067d1048d8f60cb4a0529bba70c96"
+  ],
+  "src/test/receipt-sweep-helper.test.ts": [
+    "100644",
+    "660fdec34279b8acfd973b0fdfe9bf273d84351b8e5452d80441347aec7317d6"
   ],
   "src/test/regeneration-journey-helper.test.ts": [
     "100644",

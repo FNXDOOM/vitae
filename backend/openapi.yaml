@@ -3249,7 +3249,7 @@ components:
             properties:
               id: {type: string}
               name: {type: string}
-              defaults: {type: object, description: Editable level and location hints when profile basics and targets are enabled. Country may be a display name.}
+              defaults: {type: object, description: Editable level and location hints when profile basics and targets are enabled. Country is a lower-case two-letter search code or empty when unknown. Older servers may return a display name.}
         items:
           type: array
           items:

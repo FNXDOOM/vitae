@@ -1,0 +1,118 @@
+//go:build integration
+
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
+)
+
+// The test app runs on the same host as the ephemeral HTTPS listener. Pass
+// only a file path to the compiler, never a token or a database URL.
+func TestFlutterJourneysHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+		t.Skip("requires a local Flutter desktop toolchain")
+	}
+	runFullstackJourney(t, "flutter")
+}
+
+func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, proxy *httptest.Server) {
+	t.Helper()
+	f := h.ready
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	next := now.Add(18 * time.Hour).Format(time.RFC3339Nano)
+	stamp := now.Format(time.RFC3339Nano)
+	h.database.Exec(`UPDATE "Application" SET status='INTERVIEW',"furthestStage"='INTERVIEW',"sentAt"=?,"nextInterviewAt"=? WHERE id=?`, stamp, next, f.ApplicationID)
+	h.database.Exec(`INSERT INTO "Interview" (id,"applicationId",round,"at",prep,"updatedAt") VALUES ('native-round',?,1,?,`+h.database.JSONPlaceholder()+`,?)`, f.ApplicationID, next, `[{"text":"Review portfolio","why":"Show examples"}]`, stamp)
+	h.database.Exec(`INSERT INTO "Posting" (id,source,"externalId",company,title,description,complete,url,"updatedAt") VALUES
+		('zz-native','portal','native','Harbor Studio','Designer','Design accessible products.',true,'https://example.test/native',?)`, stamp)
+	h.database.Exec(`INSERT INTO "PostingScore" (source,"externalId","profileId",score,reasons,"redFlags","scoredWith","updatedAt")
+		VALUES ('portal','native',?,83,'[]','[]','test',?)`, f.ProfileID, stamp)
+	credentials := testAPI{database: h.database, auth: h.authenticator}
+	reader := credentials.issueToken(t, true)
+	expired := credentials.issueToken(t, true)
+	// The full-stack server uses wall time, unlike the frozen API fixtures.
+	h.database.Exec(`UPDATE "PersonalToken" SET "expiresAt"=? WHERE hash=?`, now.Add(time.Hour).Format(time.RFC3339Nano), auth.HashToken(reader))
+	h.database.Exec(`UPDATE "PersonalToken" SET "expiresAt"=? WHERE hash=?`, now.Add(-time.Hour).Format(time.RFC3339Nano), auth.HashToken(expired))
+	data, err := json.Marshal(map[string]string{
+		"origin": proxy.URL, "profile": f.ProfileID, "application": f.ApplicationID,
+		"token": f.Token, "reader": reader, "expired": expired,
+		"certificate": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw})),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "journeys.json")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+	defer cancel()
+	device := map[string]string{"windows": "windows", "darwin": "macos", "linux": "linux"}[runtime.GOOS]
+	if device == "" {
+		t.Fatal("unsupported Flutter desktop host")
+	}
+	cmd := exec.CommandContext(ctx, "flutter", "test", "--no-pub", "-d", device, "--reporter", "expanded",
+		"--dart-define=VITAE_FIXTURE="+filepath.ToSlash(path), "integration_test/journeys_test.dart")
+	cmd.Dir = filepath.Join(root, "mobile")
+	if runtime.GOOS == "windows" {
+		// Killing flutter.bat alone leaves the runner holding the executable open.
+		cmd.Cancel = func() error {
+			return exec.Command("taskkill", "/PID", strconv.Itoa(cmd.Process.Pid), "/T", "/F").Run()
+		}
+	}
+	cmd.Env = []string{}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(strings.ToUpper(entry), "=")
+		if !strings.HasPrefix(name, "DOSSIER_") && !strings.HasSuffix(name, "DATABASE_URL") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	cmd.WaitDelay = 5 * time.Second
+	output, err := cmd.CombinedOutput()
+	log := strings.NewReplacer(f.Token, "[writer]", reader, "[reader]", expired, "[expired]").Replace(string(output))
+	t.Log(log)
+	if err != nil {
+		t.Fatalf("Flutter journeys: %v (context: %v)", err, ctx.Err())
+	}
+	for _, check := range []struct{ name, query string }{
+		{"sent posting", `SELECT COUNT(*) FROM "Application" a JOIN "Posting" p ON p."applicationId"=a.id WHERE a."profileId"=? AND p.id='zz-native' AND a.status='SENT' AND a."sentVia"='PORTAL'`},
+		{"manual tracking", `SELECT COUNT(*) FROM "Application" a JOIN "Note" n ON n."applicationId"=a.id WHERE a."profileId"=? AND a.company='Native Tracking' AND a.status='SENT' AND n.body='Follow up soon'`},
+		{"saved reply", `SELECT COUNT(*) FROM "Application" a JOIN "EmailMessage" m ON m."applicationId"=a.id WHERE a."profileId"=? AND m.id='reply-1' AND m."replyDraft"='Tuesday works.'`},
+	} {
+		if h.mustCount(check.query, f.ProfileID) != 1 {
+			t.Errorf("incorrect persisted %s", check.name)
+		}
+	}
+	if h.mustCount(`SELECT COUNT(*) FROM "EmailMessage" WHERE direction='OUTGOING'`) != 0 ||
+		h.mustCount(`SELECT COUNT(*) FROM "Application" WHERE "profileId"=?`, f.ProfileID) != 3 ||
+		h.mustCount(`SELECT COUNT(*) FROM "Application" WHERE company='Native Tracking'`) != 1 {
+		t.Fatal("unexpected delivery or duplicated application")
+	}
+	// Cross-check the saved records through the web page loaders after the
+	// native process has exited. Only the fixture database is shared.
+	web := exec.CommandContext(ctx, "node", "node_modules/vitest/vitest.mjs", "run", "--project", "node", "src/test/flutter-parity-helper.test.ts")
+	web.Dir = root
+	web.Env = regenerationMixedEnvironment(map[string]string{
+		"CI": "1", "VITAE_FLUTTER_TEST_DB": h.database.DatabaseURL(),
+		"VITAE_FLUTTER_TEST_PROFILE": f.ProfileID, "VITAE_FLUTTER_TEST_APPLICATION": f.ApplicationID,
+	}, "DOSSIER_TEST_POSTGRES_URL", "DATABASE_URL", "TEST_DATABASE_URL")
+	web.WaitDelay = 5 * time.Second
+	report, err := web.CombinedOutput()
+	if err != nil || !strings.Contains(string(report), "1 passed") {
+		t.Fatalf("web comparison: %v: %s", err, strings.ReplaceAll(string(report), h.database.DatabaseURL(), "[fixture]"))
+	}
+	t.Log("web loaders and matching tracked application passed")
+}

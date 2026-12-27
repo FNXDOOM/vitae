@@ -43,11 +43,13 @@ class DossierApp extends StatelessWidget {
     required this.controller,
     required this.repository,
     this.resumeLive = false,
+    this.apiFactory,
   });
 
   final AppearanceController controller;
   final DemoRepository repository;
   final bool resumeLive;
+  final LiveApi Function(String server)? apiFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +92,11 @@ class DossierApp extends StatelessWidget {
               ),
             );
           },
-          home: AppShell(repository: repository, resumeLive: resumeLive),
+          home: AppShell(
+            repository: repository,
+            resumeLive: resumeLive,
+            apiFactory: apiFactory,
+          ),
         );
       },
     );

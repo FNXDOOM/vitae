@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/demo_data.dart';
+import 'data/live_api.dart';
 import 'design/tokens.dart';
 import 'design/widgets.dart';
 import 'features/application_sheets.dart';
@@ -73,8 +74,10 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.repository,
     this.resumeLive = false,
+    this.apiFactory,
   });
   final bool resumeLive;
+  final LiveApi Function(String server)? apiFactory;
 
   final DemoRepository repository;
 
@@ -99,9 +102,11 @@ class _AppShellState extends State<AppShell>
     if (widget.resumeLive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const LiveScreen()));
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => LiveScreen(apiFactory: widget.apiFactory),
+            ),
+          );
         }
       });
     }

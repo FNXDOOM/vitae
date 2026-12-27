@@ -29,7 +29,7 @@ Every enabled area advertises `workspace.<area>.read`. All except `jump` also us
    {"action":"ADD","text":"Available from July","confirmShared":true,"revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
    ```
 
-4. Success is `200 {"ok":true}`. Reload with GET. If only that reload fails, repeat the read. If a write's result is uncertain, retry the identical request with the original key, scope, device and body. A committed retry returns `Idempotency-Replayed: true`. Flutter keeps pending commands and removal details in memory; after closing the screen, check persisted records before issuing another command.
+4. Success is `200 {"ok":true}`. Reload with GET. If only that reload fails, repeat the read. If a write's result is uncertain, retry the identical request with the original key, scope, device and body. A committed retry returns `Idempotency-Replayed: true`. Flutter preserves the pending request after a lost response, HTTP 408 or HTTP 429. Pending commands and removal details stay in memory; after closing the screen, check persisted records before issuing another command.
 5. `400` indicates invalid fields, `401` an invalid pairing, `403` a permission or source restriction, `404` an unavailable scope or disabled area, and `409` a stale revision, conflicting request, oversized snapshot or busy data. Reload and review conflicts. Never generate a fresh key to retry an unresolved write.
 
 The [API contract](../backend/openapi.yaml) includes an example per command family. The server checks the action against the query area and accepts only the fields below, plus `action` and `revision`. Confirmations must be `true`. Unless marked optional, include empty strings for unused text fields.
@@ -56,6 +56,8 @@ Include `confirmShared` on every shared command. Omit it on application facts. A
 - `query` includes `keywords`, `place`, `country`, `radiusKm`, `remoteOnly`, `postedWithin`. Enabled searches require a lowercase two-letter country. Use `null` or 10/25/50/100/200 km. Optional fields: `experience`, `experienceTo`, `payMin`, and true-only `payReach`, `payNeedsSalary`, `payNeedsCurrency`. Unsupported query fields are rejected on save. With both profile basics and targets enabled, new searches can inherit city, country, radius, remote-only mode and levels. Check the country selection when a localized name is unrecognized. The web settings page remains the authority for portal coverage.
 - `ENABLE(id, enabled)`, `MOVE(id, direction)` with lowercase `up` or `down`, `DELETE(id, confirm)`.
 
+Go converts names and aliases to search codes using the [embedded index](../backend/internal/store/search_countries.json). Unknown names leave the hint empty. After changing [web locales, aliases or codes](../src/lib/job-search/countries.ts), run `node scripts/search-countries.mjs` from the root with full ICU and TypeScript support. Review locale-data differences, then run `node scripts/search-countries.mjs --check`.
+
 ### Applications and tracking
 
 - `ARCHIVE(id, archived)` also clears pending email status suggestions on archive. `UNDO(id, confirm)` requires a nonempty `undoStatus`. Go verifies the latest write, prior stage and sent state. Ambiguous history fails closed.
@@ -74,8 +76,12 @@ Include `confirmShared` on every shared command. Omit it on application facts. A
 - `SEEN(ids)`, `MOVE_BACK(ids)`, `REMOVE(ids, confirm)` take 1–500 distinct IDs from the snapshot. The latter two require archived postings. A single stale or ineligible row rolls back the request. Flutter displays 50 at a time; bulk commands use all matching eligible rows across those pages. Narrow the filter above 500. Best fit uses coverage, missing must-haves and stable ordering. Salary comparisons retain unknown pay and other currencies. Applied includes direct links and normalized URL matches in the chosen profile.
 - `jump` groups at most six results per category. An empty search returns up to five recent active applications. Browser destinations use the paired origin and the browser's own session.
 
+**Combine searches** matches postings found by any selected search. A posting appears once even when multiple searches found it. Selecting just one restores that search's discovery order for ties. Check the filtered count before a bulk command.
+
 ## Rollback and verification
 
 Disable deletion first, then affected areas, before downgrading the bridge. Preserve `MobileRequest` receipts and the shared database. PostgreSQL workspace writes acquire non-waiting table locks before reading the snapshot. Track conflicts, latency, snapshot size and receipt growth; stop expansion on contention, mismatched data or uncertain outcomes. Quiesce relevant writers before restoring a backup. Reconnect clients and verify saved state and same-key replay after re-enabling.
+
+PostgreSQL GET requests check profile existence and load the projection in one repeatable-read transaction. They avoid `FOR SHARE` on `Profile`, which prevented a concurrent writer from acquiring its table locks. Mutations and link validation still lock the profile. Simultaneous writers can still receive HTTP 409. The job sweep only removes eligible operation families for deleted tokens; it does not prune `workspace.*` receipts.
 
 `TestWorkspaceFeatureFlags`, `TestWorkspaceConcurrentFacts`, `TestWorkspaceFactsAndUndo`, `TestWorkspacePortalConsent`, `TestWorkspacePreferencesAgentAndStartups`, `TestWorkspaceTracking` and `TestWorkspaceRecords` exercise the HTTP contracts. `TestApplicationReadFullStackHTTPS` and `TestWriterRollbackHTTPS` cover local bridge reads, writes, replay and downgrade recovery. See [release gates](MIGRATION_CHECKLIST.md) for device, provider, production-volume and deployment checks.

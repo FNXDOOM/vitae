@@ -1,6 +1,7 @@
 package store
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -13,6 +14,17 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/randomid"
 	"golang.org/x/text/unicode/norm"
 )
+
+//go:embed search_countries.json
+var searchCountryData []byte
+
+var searchCountries = func() map[string]string {
+	var names map[string]string
+	if err := json.Unmarshal(searchCountryData, &names); err != nil {
+		panic(err)
+	}
+	return names
+}()
 
 func foldedName(name string, employer bool) string {
 	if employer {
@@ -147,6 +159,7 @@ func (w *workspace) searchProfiles() ([]workspaceRow, error) {
 	for _, f := range fields {
 		location[f["key"].(string)] = documentTrim(f["value"].(string))
 	}
+	location["country"] = searchCountries[foldedName(location["country"], false)]
 	profiles, err := w.rows(`SELECT id,name,"levelFrom","levelTo",workplace FROM "Profile" ORDER BY sort,"createdAt",id`)
 	if err != nil {
 		return nil, err

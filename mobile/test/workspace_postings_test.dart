@@ -54,6 +54,59 @@ Future<void> visible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'combining searches preserves library order and deduplicates bulk IDs',
+    (tester) async {
+      final commands = <Json>[];
+      await tester.pumpWidget(
+        app(
+          data: panelData(
+            items: [
+              {
+                ...posting('recent', seen: false),
+                'sources': ['Board'],
+                'finds': ['s1'],
+                'findOrder': [5],
+              },
+              {
+                ...posting('both', seen: false),
+                'finds': ['s1', 's2'],
+                'findOrder': [0, 3],
+              },
+              {
+                ...posting('old', seen: false),
+                'finds': ['s2'],
+                'findOrder': [2],
+              },
+              posting('neither', seen: false),
+            ],
+            searches: [
+              {'id': 's1', 'keywords': 'Research'},
+              {'id': 's2', 'keywords': 'Engineering'},
+            ],
+          ),
+          submit: commands.add,
+        ),
+      );
+      Future<void> tap(Finder target) async {
+        await visible(tester, target.last);
+        await tester.tap(target.last);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Sort and filter'));
+      await tap(find.text('All searches'));
+      await tap(find.text('Research').hitTestable());
+      await tap(find.byKey(const ValueKey('postings-mark-filtered-seen')));
+      expect(commands.single['ids'], ['both', 'recent']);
+      expect(find.text('Combine searches'), findsOneWidget);
+      await tap(find.text('Combine searches'));
+      await tap(find.byKey(const ValueKey('include-search-s2')));
+      await tap(find.text('Apply filters'));
+      await tap(find.byKey(const ValueKey('postings-mark-filtered-seen')));
+      expect(commands.last['ids'], ['recent', 'both', 'old']);
+    },
+  );
   testWidgets('library pages keep the filtered set for bulk changes', (
     tester,
   ) async {

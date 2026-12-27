@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/live_api.dart';
 import '../data/reply_receipt_store.dart';
 
@@ -207,7 +208,21 @@ class _EditorState extends State<_Editor> {
   String? error;
   String? pending;
   bool sent = false;
+  String? copyNotice;
   bool get dirty => body != widget.draft.body;
+
+  Future<void> copyReply() async {
+    final text = body;
+    if (saving || text.trim().isEmpty || !widget.scope.current()) return;
+    String notice;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      notice = 'Reply copied.';
+    } catch (_) {
+      notice = 'Could not copy. Select the text and copy it manually.';
+    }
+    if (mounted && body == text) setState(() => copyNotice = notice);
+  }
 
   Future<void> reviewAndSend() async {
     final scope = widget.scope;
@@ -408,8 +423,13 @@ class _EditorState extends State<_Editor> {
             maxLength: 20000,
             decoration: const InputDecoration(labelText: 'Your reply'),
             readOnly: saving || error != null || pending != null,
-            onChanged: (value) => setState(() => body = value),
+            onChanged: (value) => setState(() {
+              body = value;
+              copyNotice = null;
+            }),
           ),
+          if (copyNotice != null)
+            Semantics(liveRegion: true, child: Text(copyNotice!)),
           Text(
             error ??
                 widget.sendBlocked ??
@@ -427,6 +447,10 @@ class _EditorState extends State<_Editor> {
         TextButton(
           onPressed: saving ? null : close,
           child: const Text('Close'),
+        ),
+        TextButton(
+          onPressed: saving || body.trim().isEmpty ? null : copyReply,
+          child: const Text('Copy reply'),
         ),
         if (widget.scope.canSend &&
             widget.sendBlocked == null &&

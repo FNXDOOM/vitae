@@ -213,6 +213,21 @@ void main() {
     expect(harness.controller.settings.themeMode, DossierThemeMode.system);
   });
 
+  testWidgets('Appearance preview applies the app text scale once', (
+    tester,
+  ) async {
+    await pumpDossier(tester, textScale: 1.2);
+    await tester.tap(find.text('JD').last);
+    await tester.pumpAndSettle();
+    await dragList(tester);
+    final heading = find.text('Good evening, Jane');
+    final scale = MediaQuery.of(tester.element(heading)).textScaler;
+    expect(
+      scale.scale(tester.widget<Text>(heading).style!.fontSize!),
+      closeTo(28 * 1.2, 0.01),
+    );
+  });
+
   testWidgets('tablet rail reaches every destination', (tester) async {
     await pumpDossier(tester, size: const Size(1024, 768));
     expect(find.text('Profile & settings'), findsOneWidget);

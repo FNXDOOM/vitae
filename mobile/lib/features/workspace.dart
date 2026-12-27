@@ -152,7 +152,8 @@ class _WorkspaceState extends State<WorkspaceScreen> {
         if (e is LiveError &&
             e.status >= 400 &&
             e.status < 500 &&
-            e.status != 408) {
+            e.status != 408 &&
+            e.status != 429) {
           pending = null;
           error = e.status == 409
               ? 'The list changed or is busy. Reload and review it before trying again.'
@@ -198,6 +199,7 @@ class _WorkspaceState extends State<WorkspaceScreen> {
         );
       case 'agent':
         return AgentPanel(
+          checkCoverage: () => openWeb('settings', {'section': 'agent'}),
           data: data,
           writable: writable,
           destructive: destructive,
@@ -219,6 +221,7 @@ class _WorkspaceState extends State<WorkspaceScreen> {
         );
       case 'postings':
         return PostingsPanel(
+          openWebReading: () => openWeb('new'),
           data: data,
           writable: writable,
           destructive: destructive,

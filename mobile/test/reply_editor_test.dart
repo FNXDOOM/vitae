@@ -3,6 +3,7 @@ import 'package:vitae_mobile/data/live_api.dart';
 import 'package:vitae_mobile/data/reply_receipt_store.dart';
 import 'package:vitae_mobile/features/reply_editor.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -303,6 +304,24 @@ void main() {
         expect(find.text('Earlier draft'), findsOneWidget);
         await tester.enterText(find.byType(TextFormField), 'Tuesday works');
         await tester.pump();
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = call.arguments['text'];
+            }
+            return null;
+          },
+        );
+        await tester.tap(find.text('Copy reply'));
+        await tester.pumpAndSettle();
+        expect(copied, 'Tuesday works');
+        expect(writes, 0);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
         await tester.tap(find.text('Save draft'));
         await tester.pumpAndSettle();
         expect(writes, 1);

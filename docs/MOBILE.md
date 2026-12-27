@@ -6,6 +6,13 @@ A Flutter implementation of the approved combined Vitae mobile direction. It ope
 
 On native devices, tap the cloud icon in **Docs** or the document icon in live applications. Pair if needed, choose a profile, then open an application. The full-screen Proof Room viewer shares the application screen’s permissions for edits, restoration, AI, PDF preview and sharing. Demo records stay local. Flutter web stays in demo mode.
 
+In a paired session:
+
+- Open **Appearance** from the profile menu or the text icon. Preview fonts, heavier text, size and theme. **Save** keeps the choices on this device. Back or **Cancel changes** restores the previous settings. Document layouts are separate.
+- When manual tracking is enabled, choose **New application → Just track it** before typing in the draft form. Enter a company or role, select a stage and add a sent date if needed. If saving is unconfirmed, **Retry same request** reuses the original key. After closing the form, check Track before creating another application.
+- In a reply draft, **Copy reply** copies your current edits to the system clipboard. Saving and sending are separate actions.
+- In **Posting library → Sort and filter**, choose **Combine searches** to include results found by any selected search. Check the count before applying a bulk change. [Workspace controls](WORKSPACE.md) depend on server permissions.
+
 With `pdf.styles` and `pdf.export`, choose **PDF style** on a saved resume or cover letter. Pick a server theme, heading font and body font, then **Preview style**. Share directly from the preview to use those exact bytes. Choose **Remember on this device** to prefill the style picker for this document and pairing. **Forget style** removes the local preference. Only option IDs are stored, scoped by server, pairing, profile, application, document kind and document ID. If any option disappears, the picker shows a warning and resets all fields. Ordinary preview and share actions continue to use the saved document. App appearance, stored themes and sent copies stay unchanged.
 
 When the session advertises `documents.change`, use **Edit** on a saved unit or **Restore version** in history. Restoration asks for confirmation and may also restore skill selections, omitted parts and profile details. A conflict keeps the draft available to copy before reloading. **Retry save** repeats an unconfirmed manual request with the same key. Drafts and retry keys stay in memory only. After restarting the app, check saved text and history before making another change.
@@ -52,10 +59,14 @@ iOS builds require a macOS host with Xcode and an Apple developer setup.
 
 ## Verify
 
-    dart format --output=none --set-exit-if-changed lib test
+    dart format --output=none --set-exit-if-changed lib test integration_test
     flutter analyze
     flutter test
     flutter build web
+
+### 27 December 2026
+
+Flutter analysis and 335 widget and unit tests passed. The [Windows desktop suite](../mobile/integration_test/journeys_test.dart) uses test credentials and a temporary loopback server. Run it through the [Go harness](MIGRATION_CHECKLIST.md#local-phase-2-checks) so the native app and web loaders see the same disposable records. It exercises the PDF preview and intercepts the clipboard. Test sharing, device storage and screen readers on hardware before release.
 
 ### 23 December 2026
 

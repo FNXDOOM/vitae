@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/live_api.dart';
+import 'workspace_panel.dart';
 
 const _arbeitsagenturNotice =
     "The Bundesagentur für Arbeit has no official API. Vitae searches it "
@@ -97,7 +98,7 @@ class _PreferencesPanelState extends State<PreferencesPanel> {
         ? 'Enter a number from 1 to 60.'
         : null;
 
-    return ListView(
+    return WorkspacePanel(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
         Center(
@@ -336,7 +337,7 @@ class _GapPanelState extends State<GapPanel> {
     final selectedRole = selectedRoleExists ? _roleId : '';
     final name = _nameController.text.trim();
 
-    return ListView(
+    return WorkspacePanel(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
         Center(

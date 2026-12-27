@@ -14,12 +14,14 @@ import 'portal_search.dart';
 import 'live_activity.dart';
 import 'live_details_editor.dart';
 import 'saved_mail.dart';
+import 'settings_screen.dart';
 import 'agent_review.dart';
 import 'profile_skills.dart';
 import 'asked_skills.dart';
 import 'profile_target.dart';
 import 'profile_management.dart';
 import 'workspace.dart';
+import 'workspace_tracking.dart';
 import 'profile_basics.dart';
 import 'profile_photo.dart';
 import 'profile_languages.dart';
@@ -409,11 +411,34 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   Future<void> _newDraft() async {
     final profile = _profile!;
+    final device = _device!;
+    final canTrack = _capabilities['workspace.applications.change'] == true;
     final draft = await showDialog<(String, String)>(
       context: context,
-      builder: (_) => const _DraftDialog(),
+      builder: (_) => _DraftDialog(canTrack: canTrack),
     );
-    if (!mounted || draft == null || profile != _profile || _device == null) {
+    if (!mounted || draft == null || profile != _profile || _device != device) {
+      return;
+    }
+    if (canTrack && draft == ('', '')) {
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WorkspaceTracking(
+            api: _api!,
+            device: device,
+            profile: profile,
+            capabilities: _capabilities,
+            subject: _profiles[profile]!,
+          ),
+        ),
+      );
+      if (saved == true &&
+          mounted &&
+          _device == device &&
+          _profile == profile) {
+        await _run(_sync);
+      }
       return;
     }
     final payload = (profile, draft.$1, draft.$2);
@@ -1348,6 +1373,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final device = _device!;
     final name = _profiles[profile]!;
     final screens = <String, Widget>{
+      'Appearance': const SettingsScreen(appearanceOnly: true),
       for (final area in workspaceLabels.entries)
         if (_capabilities['workspace.${area.key}.read'] == true)
           area.value: WorkspaceScreen(
@@ -1452,7 +1478,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           writable: _capabilities['profile.languages.change'] == true,
         ),
     };
-    if (screens.isEmpty) return const SizedBox.shrink();
     Future<void> open(String label) async {
       if (!mounted || _busy || _profile != profile || _device != device) return;
       if (label == 'Manage profiles') {
@@ -1483,10 +1508,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
     }
 
-    if (screens.length == 1 && screens.containsKey('Skills')) {
-      return TextButton(
-        onPressed: _busy ? null : () => open('Skills'),
-        child: const Text('Skills'),
+    if (screens.length == 1 ||
+        screens.length == 2 && screens.containsKey('Skills')) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (screens.containsKey('Skills'))
+            TextButton(
+              onPressed: _busy ? null : () => open('Skills'),
+              child: const Text('Skills'),
+            ),
+          IconButton(
+            tooltip: 'Appearance',
+            onPressed: _busy ? null : () => open('Appearance'),
+            icon: const Icon(Icons.text_fields),
+          ),
+        ],
       );
     }
     return PopupMenuButton<String>(
@@ -1825,7 +1862,8 @@ class _LiveDetailsScope {
 }
 
 class _DraftDialog extends StatefulWidget {
-  const _DraftDialog();
+  const _DraftDialog({required this.canTrack});
+  final bool canTrack;
   @override
   State<_DraftDialog> createState() => _DraftDialogState();
 }
@@ -1839,6 +1877,12 @@ class _DraftDialogState extends State<_DraftDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.canTrack && company.isEmpty && role.isEmpty)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, ('', '')),
+              icon: const Icon(Icons.checklist),
+              label: const Text('Just track it'),
+            ),
           TextField(
             maxLength: 200,
             onChanged: (v) => setState(() => company = v.trim()),

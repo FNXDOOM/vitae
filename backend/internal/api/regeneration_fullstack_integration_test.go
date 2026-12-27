@@ -103,7 +103,11 @@ func runFullstackJourney(t *testing.T, scenario string) {
 	database := storetest.New(t)
 	requests := newRegenerationMixedHarness(t, database, seedFullstackFixture(t, database.DatabaseURL()))
 	fixture := requests.ready
-	fakeAI := newFullstackFakeAI(t, fixture.RewrittenText, scenario)
+	providerScenario := scenario
+	if scenario == "flutter" {
+		providerScenario = "ai"
+	}
+	fakeAI := newFullstackFakeAI(t, fixture.RewrittenText, providerScenario)
 
 	var nextTarget atomic.Value
 	nextTarget.Store("")
@@ -167,22 +171,22 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_WORKSPACE_GAP", "DOSSIER_GO_WORKSPACE_POSTINGS", "DOSSIER_GO_WORKSPACE_APPLICATIONS",
 			"DOSSIER_GO_WORKSPACE_STARTUPS", "DOSSIER_GO_WORKSPACE_JUMP",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
-			if scenario == "reads" {
+			if scenario == "reads" || scenario == "flutter" {
 				return "true"
 			}
 			return "false"
 		case "DOSSIER_GO_PROFILE_MANAGEMENT", "DOSSIER_GO_WORKSPACE_PREFERENCES":
-			if scenario == "reads" || rollbackRoot != root {
+			if scenario == "reads" || scenario == "flutter" || rollbackRoot != root {
 				return "true"
 			}
 			return "false"
 		case "DOSSIER_GO_DOCUMENT_AI":
-			if scenario == "ai" || scenario == "ai-restart" {
+			if scenario == "ai" || scenario == "ai-restart" || scenario == "flutter" {
 				return "true"
 			}
 			return "false"
 		case "DOSSIER_GO_DOCUMENT_WRITES":
-			if scenario == "documents" {
+			if scenario == "documents" || scenario == "flutter" {
 				return "true"
 			}
 			return "false"
@@ -216,6 +220,15 @@ func runFullstackJourney(t *testing.T, scenario string) {
 		}
 	})
 	nextTarget.Store(nextURL)
+
+	if scenario == "flutter" {
+		defer next.stop(t)
+		runFlutterJourneys(t, root, requests, publicProxy)
+		if fakeAI.calls.Load() != 1 {
+			t.Fatalf("expected one local generation, got %d", fakeAI.calls.Load())
+		}
+		return
+	}
 
 	client := publicProxy.Client()
 	client.Timeout = 25 * time.Second

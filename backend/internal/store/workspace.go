@@ -127,6 +127,10 @@ func (w *workspace) load() error {
 	if err := w.lockProfile(w.ctx, w.tx, w.Profile, false); err != nil {
 		return err
 	}
+	return w.loadSnapshot()
+}
+
+func (w *workspace) loadSnapshot() error {
 	w.view = workspaceRow{"area": w.Area, "profileId": w.Profile, "applicationId": w.Application}
 	w.items = []workspaceRow{}
 	var err error
@@ -177,7 +181,14 @@ func (s *Store) Workspace(ctx context.Context, scope domain.WorkspaceScope, now 
 	var view workspaceRow
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		w := workspace{Store: s, WorkspaceScope: scope, ctx: ctx, tx: tx, now: now}
-		if err := w.load(); err != nil {
+		// The read transaction already has a consistent snapshot. FOR SHARE
+		// on Profile would make concurrent NOWAIT writers fail for the entire
+		// projection. Mutations and link checks still use load() above.
+		var id string
+		if err := w.row(`SELECT id FROM "Profile" WHERE id=?`, scope.Profile).Scan(&id); err != nil {
+			return notFoundOrWrap("profile", err)
+		}
+		if err := w.loadSnapshot(); err != nil {
 			return err
 		}
 		view = w.view

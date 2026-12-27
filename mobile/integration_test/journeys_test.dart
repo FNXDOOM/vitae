@@ -1,0 +1,408 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vitae_mobile/data/demo_data.dart';
+import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/design/tokens.dart';
+import 'package:vitae_mobile/design/widgets.dart';
+import 'package:vitae_mobile/features/pdf_proof.dart';
+import 'package:vitae_mobile/main.dart' show DossierApp;
+
+// Faults are injected on the client side only. Lose a real successful
+// acknowledgement, then require an identical retry over HTTPS.
+class _Transport extends http.BaseClient {
+  _Transport(this.inner);
+  final http.Client inner;
+  bool offline = false;
+  bool loseNextCreate = false;
+  final attempts = <(String?, String)>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (offline) throw http.ClientException('Offline');
+    final create =
+        request.method == 'POST' && request.url.path.endsWith('/applications');
+    if (create) {
+      attempts.add((
+        request.headers['Idempotency-Key'],
+        (request as http.Request).body,
+      ));
+    }
+    final response = await inner.send(request);
+    if (create && loseNextCreate && response.statusCode == 201) {
+      loseNextCreate = false;
+      await response.stream.drain<void>();
+      throw http.ClientException('Lost acknowledgement');
+    }
+    return response;
+  }
+
+  @override
+  void close() => inner.close();
+}
+
+// Started by TestFlutterJourneysHTTPS. Never touch the user's paired account,
+// system trust store or appearance preferences.
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final file = File(const String.fromEnvironment('VITAE_FIXTURE'));
+  final config = jsonDecode(file.readAsStringSync()) as Json;
+  final origin = serverOrigin(config['origin']);
+  if (origin.host != '127.0.0.1') throw StateError('Expected loopback');
+  final tls = SecurityContext()
+    ..setTrustedCertificatesBytes(utf8.encode(config['certificate']));
+  late _Transport transport;
+  LiveApi connect(String server) {
+    if (serverOrigin(server) != origin) throw StateError('Unexpected server');
+    transport = _Transport(
+      IOClient(HttpClient(context: tls)..findProxy = (_) => 'DIRECT'),
+    );
+    return LiveApi(server, client: transport);
+  }
+
+  final device = Device(origin, config['token']);
+  final profile = config['profile'] as String;
+  final application = config['application'] as String;
+  late LiveApi api;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    await device.save();
+    await device.rememberProfile(profile);
+    api = connect(origin.origin);
+  });
+  tearDown(() => api.close());
+
+  Future<void> settle(WidgetTester t) async {
+    await t.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 20),
+    );
+  }
+
+  Future<void> wait(WidgetTester t, Finder finder) async {
+    for (var i = 0; i < 120 && finder.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(finder, findsWidgets);
+    await settle(t);
+  }
+
+  Future<void> tap(WidgetTester t, Finder finder) async {
+    await wait(t, finder);
+    await t.ensureVisible(finder.last);
+    await settle(t);
+    await t.tap(finder.last);
+    await settle(t);
+  }
+
+  Future<AppearanceController> launch(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox.shrink());
+    final controller = AppearanceController();
+    await controller.load();
+    await t.pumpWidget(
+      DossierApp(
+        controller: controller,
+        repository: DemoRepository(),
+        resumeLive: await Device.load() != null,
+        apiFactory: connect,
+      ),
+    );
+    await wait(t, find.byTooltip('Profile sections'));
+    expect(find.textContaining('Northstar Health'), findsNothing);
+    return controller;
+  }
+
+  testWidgets(
+    'Find: inspect, save, draft, generate, edit, export and record first send',
+    (t) async {
+      await launch(t);
+      await tap(t, find.text('Find'));
+      await wait(t, find.text('83% match'));
+      await tap(t, find.text('Full posting'));
+      expect(find.text('Design accessible products.'), findsOneWidget);
+      await tap(t, find.text('Save'));
+      await wait(t, find.text('Saved to your shared library.'));
+      await tap(t, find.text('Saved'));
+      await tap(t, find.text('Start application'));
+      await tap(t, find.text('Create draft'));
+      await wait(t, find.text('Draft created from posting.'));
+      final item = (await api.applications(
+        device,
+        profile,
+      )).singleWhere((row) => row.company == 'Harbor Studio');
+      expect(item.stage, DossierStage.draft);
+      await tap(t, find.text('List'));
+      await tap(t, find.text('Harbor Studio'));
+      await tap(t, find.text('Application facts'));
+      await wait(t, find.text('No facts yet.'));
+      await t.binding.handlePopRoute();
+      await settle(t);
+      const kind = DocumentKind.coverLetter;
+      await tap(t, find.text('Generate Cover letter'));
+      await tap(t, find.text('Start'));
+      final letter = find.text('Cover letter');
+      final check = find.text('Check status');
+      for (var i = 0; i < 60 && letter.evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+        if (check.evaluate().isNotEmpty) await tap(t, check);
+      }
+      await tap(t, letter);
+      final original = find.text('Interested in this role.');
+      await wait(t, original);
+      final paragraph = find
+          .ancestor(of: original, matching: find.byType(PaperCard))
+          .first;
+      await tap(t, find.descendant(of: paragraph, matching: find.text('Edit')));
+      const replacement = 'I design accessible products.';
+      await t.enterText(
+        find.descendant(of: paragraph, matching: find.byType(TextFormField)),
+        replacement,
+      );
+      await t.pump();
+      await tap(t, find.descendant(of: paragraph, matching: find.text('Save')));
+      await wait(t, find.widgetWithText(PaperCard, replacement));
+      expect(find.byType(TextFormField), findsNothing);
+      final updated = await api.document(device, profile, item.id, kind);
+      expect(updated.units!.map((u) => u.text), contains(replacement));
+      await tap(t, find.text('Preview PDF'));
+      await wait(t, find.textContaining('Page 1 of '));
+      final pdf = t.widget<PdfProof>(find.byType(PdfProof)).bytes;
+      expect(ascii.decode(pdf.take(5).toList()), '%PDF-');
+      expect(find.text('Page could not be displayed.'), findsNothing);
+      await tap(t, find.byType(CloseButton));
+      await tap(t, find.text('Close'));
+      await tap(t, find.byTooltip('Change stage for Harbor Studio'));
+      // The busy indicator runs until the user chooses a channel.
+      await t.tap(find.widgetWithText(PopupMenuItem<DossierStage>, 'Sent'));
+      final portal = find.text('Company portal').hitTestable();
+      for (var i = 0; i < 50 && portal.evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await t.tap(portal);
+      await settle(t);
+      final ready = (await api.applications(
+        device,
+        profile,
+      )).singleWhere((row) => row.id == item.id);
+      expect(ready.stage, DossierStage.sent);
+    },
+  );
+  testWidgets(
+    'Track without AI: create sent with note and reopen after recreation',
+    (t) async {
+      await launch(t);
+      await tap(t, find.byTooltip('New application'));
+      await tap(t, find.text('Just track it'));
+      Future<void> enter(String key, String value) async {
+        final field = find.byKey(ValueKey('track-$key'));
+        await t.ensureVisible(field);
+        await t.enterText(field, value);
+        await t.pump();
+      }
+
+      await enter('company', 'Native Tracking');
+      await enter('role', 'Engineer');
+      await tap(t, find.byType(DropdownButtonFormField<DossierStage>));
+      await tap(t, find.text('Sent'));
+      await enter('sentOn', '2025-01-01');
+      await enter('note', 'Follow up soon');
+      transport.loseNextCreate = true;
+      await tap(t, find.text('Save application'));
+      await tap(t, find.text('Retry same request'));
+      await wait(t, find.text('List'));
+      expect(transport.attempts, hasLength(2));
+      expect(transport.attempts.first.$1, isNotEmpty);
+      expect(transport.attempts.last, transport.attempts.first);
+      await tap(t, find.text('List'));
+      await wait(t, find.text('Native Tracking'));
+      await launch(t);
+      await tap(t, find.text('List'));
+      await tap(t, find.textContaining('Native Tracking'));
+      await wait(t, find.text('Application facts'));
+      final app = (await api.applications(
+        device,
+        profile,
+      )).singleWhere((a) => a.company == 'Native Tracking');
+      expect(app.stage, DossierStage.sent);
+      expect(
+        (await api.activity(
+          device,
+          profile,
+          app.id,
+        )).entries.map((e) => e.text),
+        contains('Follow up soon'),
+      );
+    },
+  );
+  testWidgets('Prepare: revisit the same round after reading the resume', (
+    t,
+  ) async {
+    await launch(t);
+    await tap(t, find.text('Today'));
+    await tap(t, find.text('Example Co').first);
+    final history = find.text('Notes, interviews and history');
+    await tap(t, history);
+    final activity = await api.activity(device, profile, application);
+    final round = activity.entries.singleWhere((e) => e.kind == 'ROUND');
+    expect(round.prep.single.done, isFalse);
+    final check = find.byKey(ValueKey('prep-${round.id}-0'));
+    await tap(t, check);
+    await wait(t, find.textContaining('Completed '));
+    await tap(t, find.byTooltip('Close activity'));
+    await tap(t, find.text('Resume'));
+    await wait(t, find.textContaining('Calm tools for complex work.'));
+    await tap(t, history);
+    await wait(t, check);
+    expect(t.widget<CheckboxListTile>(check).value, isTrue);
+    final after = await api.activity(device, profile, application);
+    expect(
+      after.entries.singleWhere((e) => e.id == round.id).prep.single.done,
+      isTrue,
+    );
+  });
+  testWidgets('Respond: save and reopen an edited reply without dispatch', (
+    t,
+  ) async {
+    await launch(t);
+    await tap(t, find.text('Inbox'));
+    await tap(t, find.text('Example Co'));
+    await tap(t, find.text('Draft latest reply'));
+    await wait(t, find.text('Reply draft'));
+    expect(find.textContaining('hiring@example.test'), findsWidgets);
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Your reply'),
+      'Tuesday works.',
+    );
+    await t.pump();
+    // Never overwrite the test machine's clipboard.
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      },
+    );
+    try {
+      await tap(t, find.text('Copy reply'));
+      expect(copied, 'Tuesday works.');
+    } finally {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    }
+    await tap(t, find.text('Save draft'));
+    await wait(t, find.textContaining('Reply saved in Vitae'));
+    expect(
+      (await api.openReply(device, profile, application))!.body,
+      'Tuesday works.',
+    );
+  });
+  testWidgets(
+    'Personalize: persist local appearance without changing resume layout',
+    (t) async {
+      final before = await api.document(
+        device,
+        profile,
+        application,
+        DocumentKind.resume,
+      );
+      final preview = await launch(t);
+      await tap(t, find.byTooltip('Profile sections'));
+      await tap(t, find.text('Appearance'));
+      expect(find.text('Jane Doe'), findsNothing);
+      final initial = preview.settings;
+      await tap(t, find.text('Heavier text'));
+      expect(preview.settings.heavierText, isTrue);
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(preview.settings, same(initial));
+      await tap(t, find.byTooltip('Profile sections'));
+      await tap(t, find.text('Appearance'));
+      await tap(t, find.text('Dark'));
+      await tap(t, find.byType(DropdownButtonFormField<String>).first);
+      await tap(t, find.text('Lora').hitTestable());
+      await tap(t, find.text('Heavier text'));
+      await tap(t, find.byType(Slider));
+      await tap(t, find.text('Save'));
+      final controller = await launch(t);
+      expect(controller.settings.themeMode, DossierThemeMode.dark);
+      expect(controller.settings.headingFont, 'Lora');
+      expect(controller.settings.heavierText, isTrue);
+      expect(controller.settings.textScale, closeTo(1.1, 0.01));
+      final after = await api.document(
+        device,
+        profile,
+        application,
+        DocumentKind.resume,
+      );
+      expect(after.themeId, before.themeId);
+      expect(after.revision, before.revision);
+    },
+  );
+  testWidgets('Offline sync recovers without demo data or a new pairing', (
+    t,
+  ) async {
+    await launch(t);
+    transport.offline = true;
+    await tap(t, find.byTooltip('Sync now'));
+    await wait(t, find.textContaining('Could not sync'));
+    expect(find.textContaining('Northstar Health'), findsNothing);
+    transport.offline = false;
+    await tap(t, find.text('Retry'));
+    await tap(t, find.text('List'));
+    await wait(t, find.text('Example Co'));
+    expect(transport.attempts, isEmpty);
+  });
+  testWidgets('Permission boundaries reject writes and cross-profile data', (
+    t,
+  ) async {
+    final reader = Device(origin, config['reader']);
+    final session = await api.session(reader);
+    expect(session['capabilities']['applications.create'], isNot(true));
+    Matcher status(int code) =>
+        throwsA(isA<LiveError>().having((e) => e.status, 'HTTP', code));
+    await expectLater(
+      api.create(reader, profile, 'Forbidden', 'Role', draftKey()),
+      status(403),
+    );
+    await expectLater(api.activity(device, 'other', application), status(404));
+    await expectLater(
+      api.session(Device(origin, config['expired'])),
+      status(401),
+    );
+    await api.revoke(reader);
+    await expectLater(api.session(reader), status(401));
+    await expectLater(
+      api.session(Device(origin, 'dossier_pat_invalid')),
+      status(401),
+    );
+  });
+
+  testWidgets('Workspace panels render with the live profile', (t) async {
+    await launch(t);
+    for (final entry in {
+      'Posting library': 'Sort and filter',
+      'Recurring searches': 'Check portal coverage in Vitae',
+      'Add a missing skill': 'Add a skill from this gap',
+      'Dashboard and search settings': 'Workspace preferences',
+    }.entries) {
+      await tap(t, find.byTooltip('Profile sections'));
+      await tap(t, find.text(entry.key));
+      await wait(t, find.text(entry.value));
+      await t.binding.handlePopRoute();
+      await settle(t);
+    }
+  });
+}

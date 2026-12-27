@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../data/live_api.dart';
 import '../data/workplace_countries.dart';
+import 'workspace_panel.dart';
 
 const _searchLimit = 3;
 const _experienceOptions = <String, String>{
@@ -95,6 +96,7 @@ Future<bool> _confirmAction(
 class AgentPanel extends StatefulWidget {
   const AgentPanel({
     super.key,
+    this.checkCoverage,
     required this.data,
     required this.writable,
     required this.destructive,
@@ -102,6 +104,7 @@ class AgentPanel extends StatefulWidget {
   });
 
   final Json data;
+  final VoidCallback? checkCoverage;
   final bool writable;
   final bool destructive;
   final ValueChanged<Json> submit;
@@ -241,7 +244,7 @@ class _AgentPanelState extends State<AgentPanel> {
         ? null
         : items.where((search) => search['id'] == _editingSearchId).firstOrNull;
 
-    return ListView(
+    return WorkspacePanel(
       padding: const EdgeInsets.all(20),
       children: [
         Column(
@@ -273,6 +276,16 @@ class _AgentPanelState extends State<AgentPanel> {
             const Text(
               'Enabled searches run in this order. Up to three named searches are kept, including disabled ones.',
             ),
+            if (widget.checkCoverage != null) ...[
+              const Text(
+                'The agent uses enabled portals that cover the selected country. It skips the Bundesagentur für Arbeit.',
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Check portal coverage in Vitae'),
+                onPressed: widget.checkCoverage,
+              ),
+            ],
             if (items.isEmpty) ...[
               const SizedBox(height: 12),
               const Text('No recurring searches yet.'),

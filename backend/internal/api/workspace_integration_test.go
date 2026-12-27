@@ -351,8 +351,9 @@ func TestWorkspacePreferencesAgentAndStartups(t *testing.T) {
 	e.server.config.ProfileBasics = true
 	e.database.Exec(`UPDATE "Profile" SET "levelFrom"='mid',"levelTo"='senior' WHERE id='profile-1'`)
 	e.database.Exec(`INSERT INTO "ProfileField" ("key",value,"updatedAt") VALUES ('city','Berlin',?) ON CONFLICT ("key") DO UPDATE SET value='Berlin'`, e.database.Now)
+	e.database.Exec(`INSERT INTO "ProfileField" ("key",value,"updatedAt") VALUES ('country','  ALEMANÍA  ',?) ON CONFLICT ("key") DO UPDATE SET value='  ALEMANÍA  '`, e.database.Now)
 	agentBefore = workspaceRead(t, e, agentPath, writer)
-	for _, field := range []string{`"place":"Berlin"`, `"experience":"mid"`, `"experienceTo":"senior"`} {
+	for _, field := range []string{`"place":"Berlin"`, `"country":"de"`, `"experience":"mid"`, `"experienceTo":"senior"`} {
 		if !strings.Contains(string(agentBefore["profiles"]), field) {
 			t.Fatalf("missing agent default %s", field)
 		}

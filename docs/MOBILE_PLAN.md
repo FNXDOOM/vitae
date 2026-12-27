@@ -319,7 +319,7 @@ The first release focuses on these six journeys. Full desktop administration, ba
 
 ### Local checks from `mobile/`
 
-See [mobile verification and screenshots](MOBILE.md#23-december-2026). The widget suite uses demo data and mocked network responses. The [Go integration suite](BACKEND.md#verify) exercises the production Next bridge with disposable databases. The five native journeys still require a paired device and isolated accounts. There is no `integration_test/` device suite yet.
+See [mobile verification and screenshots](MOBILE.md#23-december-2026). The widget suite uses demo data and mocked network responses. The [native desktop journeys](../mobile/integration_test/journeys_test.dart) use the Go harness to start the standalone Next bridge with disposable databases. See [local Phase 2 checks](MIGRATION_CHECKLIST.md#local-phase-2-checks) for prerequisites, coverage and exclusions. Physical device and isolated provider account checks remain open.
 
 ```sh
 flutter doctor -v
