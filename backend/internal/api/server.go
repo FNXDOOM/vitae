@@ -10,6 +10,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
 // Store is the persistence boundary consumed by the HTTP API.
@@ -71,6 +72,7 @@ type Store interface {
 	InboxMessages(context.Context, string, string, string, bool, time.Time) ([]domain.InboxMessage, error)
 	SavedMailHeaders(context.Context, string, string, string, time.Time) ([]domain.SavedMailHeader, error)
 	PDFStyles(context.Context, string, string, string, time.Time) (domain.PDFStyles, error)
+	RenderPDF(context.Context, store.PDFRequest, func() time.Time, func(context.Context, store.DocumentRenderContext) ([]byte, error)) (store.PDFDownload, error)
 	ReplyDraft(context.Context, string, string, string, *domain.ReplyEdit, time.Time) (*domain.ReplyDraft, error)
 	MailSent(context.Context, string, string, string, string, bool, time.Time) (bool, error)
 	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)
@@ -108,7 +110,28 @@ type Server struct {
 	now            func() time.Time
 	limiter        *rateLimiter
 	internalClient *http.Client
+	pdfRenderer    func(context.Context, store.DocumentRenderContext) ([]byte, error)
 	handler        http.Handler
+}
+
+// Option configures an independently reversible server integration.
+type Option func(*Server) error
+
+// WithPDFHTMLRenderer injects a local offline HTML renderer. Without it,
+// standalone pdf.export is not advertised or routed.
+func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error)) Option {
+	return func(server *Server) error {
+		if renderer != nil {
+			server.pdfRenderer = func(ctx context.Context, document store.DocumentRenderContext) ([]byte, error) {
+				html, err := document.PrintHTML()
+				if err != nil {
+					return nil, err
+				}
+				return renderer(ctx, html)
+			}
+		}
+		return nil
+	}
 }
 
 // New constructs the API without opening listeners or changing traffic.
@@ -117,6 +140,7 @@ func New(
 	authenticator *auth.Authenticator,
 	configuration config.Config,
 	logger *slog.Logger,
+	options ...Option,
 ) (*Server, error) {
 	if store == nil || authenticator == nil {
 		return nil, fmt.Errorf("store and authenticator are required")
@@ -140,6 +164,13 @@ func New(
 		now:            time.Now,
 		limiter:        newRateLimiter(),
 		internalClient: newRegenerationHTTPClient(),
+	}
+	for _, option := range options {
+		if option != nil {
+			if err := option(server); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if configuration.Standalone {
 		if nextInternalURL != "" {

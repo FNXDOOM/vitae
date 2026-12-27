@@ -84,7 +84,7 @@ it.skipIf(!url)("compares Go first send with Prisma and undoes the Go event", as
         expect(response.status).toBe(200);
         const { photo, ...profile } = web.profile;
         const visible = web.application.showPhoto ?? photo?.onResumes;
-        const render = await response.json();
+        const { standalone, ...render } = await response.json();
         const { parts, ...frame } = render.letter ?? {};
         const letterUnits = kind === "COVER_LETTER" ? checkLetter(web, parts) : undefined;
         expect({ ...render, letter: render.letter === null ? null : frame }).toStrictEqual({
@@ -107,7 +107,7 @@ it.skipIf(!url)("compares Go first send with Prisma and undoes the Go event", as
         });
         if (browser && sample) {
           const { printPair } = await import("./document-browser");
-          pairs.push(printPair(sample, web, render, letterUnits));
+          pairs.push(printPair(sample, web, { ...render, standalone }, letterUnits));
         }
       }
     };

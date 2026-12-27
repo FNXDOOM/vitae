@@ -112,6 +112,14 @@ func (s *Server) storeError(writer http.ResponseWriter, request *http.Request, e
 		apiErr.status = http.StatusConflict
 		apiErr.code = "conflict"
 		apiErr.message = "The resource changed or the request was already used. Refresh and try again."
+	case errors.Is(err, store.ErrPDFRender):
+		apiErr.status = http.StatusBadGateway
+		apiErr.code = "pdf_unavailable"
+		apiErr.message = "The PDF could not be rendered. Try again."
+	case errors.Is(err, store.ErrPDFTooLarge):
+		apiErr.status = http.StatusRequestEntityTooLarge
+		apiErr.code = "pdf_too_large"
+		apiErr.message = "The PDF exceeds the mobile download limit."
 	default:
 		s.logger.Error("store request failed",
 			"error_type", fmt.Sprintf("%T", err),

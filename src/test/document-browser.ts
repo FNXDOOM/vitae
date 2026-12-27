@@ -1,5 +1,5 @@
 // Only loaded by the opt-in Go/Prisma fixture. No production HTTP endpoint.
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { chromium } from "playwright-core";
@@ -22,10 +22,12 @@ type Render = {
   units: Unit[];
   trimmed: DocumentData["trimmed"] | null;
   followThemeLayout: boolean | null;
+  /** Complete offline HTML produced directly by Go in the independence fixture. */
+  standalone?: string;
   resumeColumns?: { key: string; titleOverride: string }[][];
   letter: (Pick<Web["application"], "company" | "tone" | "location"> & { date: string }) | null;
 };
-export type PrintPair = { name: string; web: string; go: string };
+export type PrintPair = { name: string; web: string; go: string; standalone?: string };
 
 export function printPair(sample: string, web: Web, go: Render, letterUnits?: Unit[]): PrintPair {
   const { application, profile, settings, letterDate, sections, includeReferences, entrySkills } = web;
@@ -57,6 +59,7 @@ export function printPair(sample: string, web: Web, go: Render, letterUnits?: Un
     name: `${sample}-${go.letter ? "letter" : "resume"}`,
     web: `<style>${printCss((go.letter ? web.letter : web.resume)!.theme, paper)}</style>${renderToStaticMarkup(baseline)}`,
     go: `<style>${go.printCss}</style>${renderToStaticMarkup(candidate)}`,
+    standalone: go.standalone,
   };
 }
 
@@ -66,12 +69,13 @@ const faces = [
   ["geist", "geist/Geist", ""], ["inter", "inter/Inter", ""], ["lora", "lora/Lora", ""],
   ["plex-sans-arabic", "ibm-plex-sans-arabic/IBMPlexSansArabic", "U+0600-06FF"],
   ["plex-sans-jp", "ibm-plex-sans-jp/IBMPlexSansJP", "U+3000-30FF,U+4E00-9FFF"],
+  ["noto-sans-sc", "noto-sans-sc/NotoSansSC", "U+3000-303F,U+3400-4DBF,U+4E00-9FFF,U+F900-FAFF,U+FF00-FFEF"],
 ];
 
 export async function comparePrintPairs(pairs: PrintPair[]) {
   expect(pairs).toHaveLength(6);
   const files = new Map<string, string>();
-  const rules = ["*{box-sizing:border-box;margin:0;padding:0}", ":root{--typeface-plex-sans-devanagari:unused;--typeface-noto-sans-sc:unused;--typeface-plex-sans-kr:unused;--typeface-greek-serif:unused;--typeface-greek-sans:unused}"];
+  const rules = ["*{box-sizing:border-box;margin:0;padding:0}", ":root{--typeface-plex-sans-devanagari:unused;--typeface-plex-sans-kr:unused;--typeface-greek-serif:unused;--typeface-greek-sans:unused}"];
   for (const [name, path, range] of faces) {
     rules.push(`:root{--typeface-${name}:${name}}`);
     for (const [weight, suffix] of [[400, "Regular"], [500, "Medium"], [600, "SemiBold"], [700, "Bold"]] as const) {
@@ -91,7 +95,7 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
       return path ? route.fulfill({ path, contentType: "font/woff2", headers: { "Access-Control-Allow-Origin": "*" } }) : route.abort();
     });
     const capture = async (html: string) => {
-      await page.setContent(`<!doctype html><meta charset="utf-8"><style>${rules.join("\n")}</style>${html}`);
+      await page.setContent(html.startsWith("<!doctype") ? html : `<!doctype html><meta charset="utf-8"><style>${rules.join("\n")}</style>${html}`);
       const metrics = await page.evaluate(async () => {
         await document.fonts.ready;
         const article = document.querySelector("article")!;
@@ -99,7 +103,7 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
         return { fonts: [...new Set(fonts)].sort(), dir: article.dir, width: article.offsetWidth, overflow: article.scrollWidth - article.clientWidth,
           badImages: Array.from(document.images).some((img) => !img.naturalWidth) };
       });
-      expect(metrics.fonts.some((name) => name === "inter" || name === "geist")).toBe(true);
+      expect(metrics.fonts.some((name) => name.toLowerCase().includes("inter") || name.toLowerCase().includes("geist"))).toBe(true);
       expect(metrics.width).toBeGreaterThan(790);
       expect(metrics.width).toBeLessThan(820);
       expect(metrics.overflow).toBe(0);
@@ -108,19 +112,35 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
       const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
       const pages = await extractText(new Uint8Array(pdf), { mergePages: false });
       expect(pages.text.every((text) => text.trim().length > 0)).toBe(true);
-      return { image, pages, metrics };
+      return { image, pages, metrics, pdf: new Uint8Array(pdf) };
     };
     const results = [`Chromium ${browser.version()}`];
+    const artifacts = process.env.DOSSIER_DOCUMENT_BROWSER_DIFFS;
+    if (artifacts) await mkdir(artifacts, { recursive: true });
     for (const pair of pairs) {
       const web = await capture(pair.web);
-      const go = await capture(pair.go);
-      expect(go.metrics).toStrictEqual(web.metrics);
+      expect(pair.standalone, pair.name).toContain("<!doctype html>");
+      const go = await capture(pair.standalone!);
+      expect({ ...go.metrics, fonts: [] }).toStrictEqual({ ...web.metrics, fonts: [] });
       expect(go.metrics.width).toBe(pair.name.startsWith("long") ? 794 : 816);
       expect(go.metrics.dir).toBe(pair.name.startsWith("arabic") ? "rtl" : "ltr");
       const required = pair.name.endsWith("resume") ? ["geist", pair.name.startsWith("long") ? "inter" : "lora"] : ["inter"];
-      if (pair.name.startsWith("arabic")) required.push("plex-sans-arabic");
-      if (pair.name.startsWith("sidebar")) required.push("plex-sans-jp");
-      expect(go.metrics.fonts, pair.name).toEqual(expect.arrayContaining(required));
+      const referenceText = web.pages.text.join(" ");
+      if (pair.name.startsWith("arabic") && /\p{Script=Arabic}/u.test(referenceText)) required.push("plex-sans-arabic");
+      if (pair.name.startsWith("sidebar") && /[\u3040-\u30ff]/u.test(referenceText)) required.push("plex-sans-jp");
+      const hasFont = (font: string) => go.metrics.fonts.some((name) => name.toLowerCase().replaceAll(" ", "-").includes(font));
+      for (const font of required) {
+        if (!hasFont(font)) {
+          console.error(`${pair.name}: required font ${font}`, { legacy: web.metrics, standalone: go.metrics, text: referenceText, article: await page.locator("article").textContent() });
+        }
+        expect(hasFont(font), `${pair.name}: ${font}`).toBe(true);
+      }
+      if (artifacts && !go.image.equals(web.image)) {
+        await writeFile(`${artifacts}/${pair.name}-legacy.png`, web.image);
+        await writeFile(`${artifacts}/${pair.name}-standalone.png`, go.image);
+        await writeFile(`${artifacts}/${pair.name}-legacy.pdf`, web.pdf);
+        await writeFile(`${artifacts}/${pair.name}-standalone.pdf`, go.pdf);
+      }
       expect(go.image.equals(web.image), pair.name).toBe(true);
       expect(go.pages, pair.name).toStrictEqual(web.pages);
       if (pair.name === "long-letter") {

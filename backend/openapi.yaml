@@ -2606,8 +2606,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /api/mobile/v1/applications/{id}/documents/{kind}/pdf:
     get:
-      summary: Export the selected document revision using the web print renderer
-      description: Optional style IDs from pdf-styles affect this download only. Omit themeId for the saved theme and either font for its theme default.
+      summary: Export the selected document revision using the configured print renderer
+      description: Optional style IDs from pdf-styles affect this download only. Standalone export requires a configured local Chromium renderer; otherwise the signed bridge supplies it. Omit themeId for the saved theme and either font for its theme default.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -3881,7 +3881,7 @@ components:
           example: false
           description: True only when the default-off adapter is fully configured and the device is writable; status GET remains available to read-only tokens for their own existing jobs.
         documents.refine: { type: boolean, example: false }
-        pdf.export: { type: boolean, example: false }
+        pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

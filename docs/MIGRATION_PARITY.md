@@ -63,6 +63,12 @@ Compare [web actions](../src/app/%28app%29/applications/%5Bid%5D/actions.ts), [a
 | `markHandled` | Handle or reopen a linked message with the application's current revision. | [Widget tests](../mobile/test/saved_mail_test.dart) |
 | `dismissEmail` | Dismiss an unlinked message and clear its content. Require unlinking first for linked mail. | [HTTPS journey](../backend/internal/api/regeneration_fullstack_integration_test.go) |
 
+## Offline PDF renderer verification
+
+`Store.RenderPDF` retains its existing scope, revision, post-render revocation and 16 MiB checks. The supplied production renderer is now independent Go HTML plus a bounded Chromium worker, configured with `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM`; it never calls the legacy print page or a Node process. Bundled fonts, data images, layouts, scripts and temporary style choices are handled without document-authored network access.
+
+At `ded2f0a` plus the migration branch, the real disposable standalone API test passed without Next, and the legacy comparison produced identical screenshots, text and page counts for all six reference documents (Arabic resume/letter, Japanese sidebar resume/letter and long resume/letter). The long letter has three pages. Cancellation, wrong-profile access and revision/revocation changes return no partial document. PostgreSQL and physical-device evidence remain separately recorded in the agent report; native sharing and deployed operation are not implied by the local reference result.
+
 ## Verification and release boundary
 
 The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.

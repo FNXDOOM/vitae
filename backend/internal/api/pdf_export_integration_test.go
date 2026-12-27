@@ -208,6 +208,23 @@ func logoutDuringPDF(t *testing.T, e *testAPI, headers map[string]string) {
 	}
 }
 
+func TestPDFExportCancellation(t *testing.T) {
+	e := standaloneAPI(t)
+	e.database.SeedDocuments()
+	req := pdfRequest(t, e)
+	ctx, cancel := context.WithCancel(t.Context())
+	calls := 0
+	out, err := e.database.Store.RenderPDF(ctx, req, e.server.now, func(ctx context.Context, _ store.DocumentRenderContext) ([]byte, error) {
+		calls++
+		cancel()
+		<-ctx.Done()
+		return []byte(pdfFixture), ctx.Err()
+	})
+	if calls != 1 || !errors.Is(err, context.Canceled) || out.Body != nil || out.ContentDisposition != "" {
+		t.Fatalf("cancelled export: calls %d, error %v", calls, err)
+	}
+}
+
 // Only the signed bridge renders a real PDF in this comparison.
 func comparePDFExport(t *testing.T, h *regenerationMixedHarness, styled regenerationMixedResponse) {
 	t.Helper()

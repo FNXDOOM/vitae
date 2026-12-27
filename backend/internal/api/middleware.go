@@ -231,7 +231,7 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 		case "ai":
 			return !s.documentAIAllowed(method)
 		case "pdf":
-			return !s.config.PDFRead || s.config.NextInternalURL == ""
+			return !s.pdfReady()
 		}
 	}
 	return false

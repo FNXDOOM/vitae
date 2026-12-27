@@ -70,6 +70,21 @@ func TestFirstSendPrisma(t *testing.T) {
 				http.Error(w, "layout unavailable", http.StatusInternalServerError)
 				return
 			}
+			if os.Getenv("DOSSIER_TEST_DOCUMENT_BROWSER") == "1" {
+				html, renderErr := render.PrintHTML()
+				if renderErr != nil {
+					t.Errorf("standalone document HTML: %v", renderErr)
+					http.Error(w, "standalone HTML unavailable", http.StatusInternalServerError)
+					return
+				}
+				if err := json.NewEncoder(w).Encode(struct {
+					store.DocumentRenderContext
+					Standalone string `json:"standalone"`
+				}{render, string(html)}); err != nil {
+					t.Error(err)
+				}
+				return
+			}
 			if err := json.NewEncoder(w).Encode(render); err != nil {
 				t.Error(err)
 			}

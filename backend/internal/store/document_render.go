@@ -14,7 +14,9 @@ import (
 
 // DocumentRenderContext contains private renderer inputs, never a mobile DTO.
 type DocumentRenderContext struct {
-	Layout            DocumentLayout        `json:"layout"`
+	Layout            DocumentLayout `json:"layout"`
+	today             time.Time
+	profileOrders     snapshotProfileSettings
 	PrintCSS          string                `json:"printCss"`
 	Profile           snapshotProfile       `json:"profile"`
 	Units             []domain.DocumentUnit `json:"units"`
@@ -58,6 +60,8 @@ func (s *Store) documentRenderTx(ctx context.Context, tx *sql.Tx, applicationID,
 		return err
 	}
 	result.Layout = source.layout
+	result.today = now
+	result.profileOrders = source.own
 	// A temporary theme supplies its own font and layout defaults, even on
 	// a frozen copy. An explicit application layout preference still wins.
 	if style.ThemeID != "" {

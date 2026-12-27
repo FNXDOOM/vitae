@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "4f818c15f28cd1903632131b394edd4d211b6e77150b1039bb24365923680a53"
+    "9136cd7d54ac3558c0dc9ae1e3298d390665ff55445a6c5d53708df287bb84a2"
   ],
   "backend/.gitignore": [
     "100644",
@@ -133,7 +133,7 @@
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
-    "aa7ed042ccdacdd90aacbe811be211c409a62e9960fa7ea0388dc5225d37a4f3"
+    "157ee4ca134c9d32331c9c06175cf2853934b522dc27733449fb7e2faec84288"
   ],
   "backend/cmd/dossier-backend/main_test.go": [
     "100644",
@@ -161,11 +161,11 @@
   ],
   "backend/go.mod": [
     "100644",
-    "24a615a1509e47c92e843e9f29fbe2094f78c3e674a9a481333cb956fef33857"
+    "1a525c893b94232e5980d2e06aec6a71fdc3e219347f0a87220f06ce2a268156"
   ],
   "backend/go.sum": [
     "100644",
-    "0df0a48dd64f0c911ed43133aea75633a1663b4b8ea48e8ed11ad65cdb868972"
+    "cbdb9eb0b02bdf2b2206d95c1be50d36aae4548eb115f4eae079e1c4552440b6"
   ],
   "backend/internal/api/activity.go": [
     "100644",
@@ -193,7 +193,7 @@
   ],
   "backend/internal/api/application_read.go": [
     "100644",
-    "ff4abcc5475497c8e66a50a91fd3e270f3782423f514d4578c19224c4bc20bc1"
+    "b7c94c01a221294456b352d35841474549c2224c24e36ab475767ccafa1578bd"
   ],
   "backend/internal/api/applications.go": [
     "100644",
@@ -349,7 +349,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "fc2cb72bf903a2b5712ce30d7f2d165daa5ac79ae7d50dc286f94de147b5bf4a"
+    "bc8ae0699d91b002ba457b737a1c56b8270806d84f5038e04bcf9d8a33263d93"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -357,7 +357,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "94c178e35e06ab94cc71d075410ddda62e0aa0220ca15bdd571228269645af70"
+    "3300d239e6cc5d43a71b8fd9bbf51115db1699d16d75cca1902d2cb3e314f751"
   ],
   "backend/internal/api/mobile_test.go": [
     "100644",
@@ -365,11 +365,19 @@
   ],
   "backend/internal/api/pdf_export_integration_test.go": [
     "100644",
-    "372b9f6e74c53a0b77fcabd25874fe953d67750ae3baa91593cd70e0aff24135"
+    "37646592a3f98b1e92edfde9564a228af7b134dedeb5556ce012cfd561007734"
+  ],
+  "backend/internal/api/pdf_standalone_integration_test.go": [
+    "100644",
+    "c6cfccb0242f44a43ec106c7fc73746edc02adf900ef9bcecb565dbd47bc3cb7"
   ],
   "backend/internal/api/pdf_styles_integration_test.go": [
     "100644",
     "6d00fde9d6132acf8df8f82cee7f1a6c81a18631cca72a0a4031486cc726aae0"
+  ],
+  "backend/internal/api/pdf_test.go": [
+    "100644",
+    "4840420447aa01d618050df7992a5d7daf8f0e1e0268a4a0f714672ad5b2c7e2"
   ],
   "backend/internal/api/photo.go": [
     "100644",
@@ -497,7 +505,7 @@
   ],
   "backend/internal/api/respond.go": [
     "100644",
-    "296caed8bb864db7ad9d24979f3206d75c7db19ee44139475bb5a67e4b9c86b4"
+    "26816f4a93d8a57f90b0be85173584415876f43125eaa726dd05b26b2e3f4051"
   ],
   "backend/internal/api/resume_entries.go": [
     "100644",
@@ -521,7 +529,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "5938303d2b4a4adb72d428b4c5764ef6f7295c9549c5d370993ab209ecb92db8"
+    "e902c7f1ac339c7163fb65f8d54fd002ac56647b5a23bcb0155ea9409739e413"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -601,11 +609,15 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "f90115be6dbc1c23bfb383d816903cb0f803848eb1681a505ffc9ccd991c2dd8"
+    "88d82bd3674c385030bd42bbd7eb328bc5d5d43ffdcc9995ede71044b70e4e3c"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
     "f8ea8923acff1c527d1da0af921cb3542f4cdf784bbc61682a93439ec2a9f530"
+  ],
+  "backend/internal/config/pdf_config_test.go": [
+    "100644",
+    "295bc814aa3558965134b9ad878bd6b201fd37039bc053fbe8e9a17ab3a7ae89"
   ],
   "backend/internal/domain/activity.go": [
     "100644",
@@ -751,6 +763,474 @@
     "100644",
     "ef52ec816cd3e655b8d5f281fdbba3af628e641958c07e92a144cdfd30f72fd1"
   ],
+  "backend/internal/pdf/chromium.go": [
+    "100644",
+    "1a253a9ce479161d214c33bf6b6b0089e595df6070dc0d17e96f1fc55ee01bcf"
+  ],
+  "backend/internal/pdf/chromium_integration_test.go": [
+    "100644",
+    "28258334b9493b6dcbfcda7fc8b617ce57d72202727e075e3c3550fe1e35c815"
+  ],
+  "backend/internal/pdf/chromium_test.go": [
+    "100644",
+    "525f585ff4a5bb110079372f01fed2f2e52f8875666a3df751829cefcd6085f7"
+  ],
+  "backend/internal/printfont/fonts/archivo/ArchivoExpanded-Bold.woff2": [
+    "100644",
+    "611c57bb7f9288f88d2152c4ed594dda675f21c028334f69f03397c5a3f9c006"
+  ],
+  "backend/internal/printfont/fonts/archivo/ArchivoExpanded-ExtraBold.woff2": [
+    "100644",
+    "339f6d4552f6af78e66bb0cdc44cdba381bf5ed591aa086f9f8a3f722f4dcda9"
+  ],
+  "backend/internal/printfont/fonts/archivo/ArchivoExpanded-Medium.woff2": [
+    "100644",
+    "3d06e1d48a64e885bf1da9ba681f933ee98baeba10db9aa644c8f33191bd5390"
+  ],
+  "backend/internal/printfont/fonts/archivo/ArchivoExpanded-Regular.woff2": [
+    "100644",
+    "1013deb62e048cd136e6645805cd0985d145149178e8e9b755299212df2bb6b7"
+  ],
+  "backend/internal/printfont/fonts/archivo/ArchivoExpanded-SemiBold.woff2": [
+    "100644",
+    "a5e6753c29f6c23ccbfd27a7e319c3fe9b5cefeefefe4e2731df1c372d866858"
+  ],
+  "backend/internal/printfont/fonts/archivo/OFL.txt": [
+    "100644",
+    "1778201b7bd33e8c08a2eda32a4ad2f69bc38ced9731b01cc3fc47f268c8ef3c"
+  ],
+  "backend/internal/printfont/fonts/caveat/Caveat-Medium.woff2": [
+    "100644",
+    "238de00e3ca185a997ed28e1d2c913e178291a5ebe240ddf90e86ced5dd0e7f1"
+  ],
+  "backend/internal/printfont/fonts/caveat/OFL.txt": [
+    "100644",
+    "163a2b400e16916ad3196296c946c526d0efce6baf22a2164269ffc62fb9f671"
+  ],
+  "backend/internal/printfont/fonts/eb-garamond/EBGaramond-Bold.woff2": [
+    "100644",
+    "8420fc2ef7efa5c10e9587178d26b1c379a31c0231548fa3b5ef0e7c53ec5889"
+  ],
+  "backend/internal/printfont/fonts/eb-garamond/EBGaramond-Medium.woff2": [
+    "100644",
+    "cb4aa626e629a239c77db5da6813abca6c2c455b1ef22d07e2e2e2a1bfd998d8"
+  ],
+  "backend/internal/printfont/fonts/eb-garamond/EBGaramond-Regular.woff2": [
+    "100644",
+    "b8d0e86a8905ce97087df3da6f5b1bd9c6fb4721f0f49f7fed96392f8d48704f"
+  ],
+  "backend/internal/printfont/fonts/eb-garamond/EBGaramond-SemiBold.woff2": [
+    "100644",
+    "1611d5fae14cabb5159ed24783a87bd027b1389ddad988c81edd5768313adc44"
+  ],
+  "backend/internal/printfont/fonts/eb-garamond/OFL.txt": [
+    "100644",
+    "b921242b4a54e7dbb2744fd44cc008f8b421d0585f8b902360a9300e00cb48b8"
+  ],
+  "backend/internal/printfont/fonts/fraunces/Fraunces-Bold.woff2": [
+    "100644",
+    "65ba40b8468f533e7aa067be3a36deb6c22f49784e83a0f26a9f943941f38813"
+  ],
+  "backend/internal/printfont/fonts/fraunces/Fraunces-Medium.woff2": [
+    "100644",
+    "5f747e3e71cd6da30b983ebd8b340188ef20c0e2749befe068e2c04bfa7cb566"
+  ],
+  "backend/internal/printfont/fonts/fraunces/Fraunces-Regular.woff2": [
+    "100644",
+    "721af4e63094f13b6dcf5b13b919f2058a701413e3c49d852dd93483462a7e3c"
+  ],
+  "backend/internal/printfont/fonts/fraunces/Fraunces-SemiBold.woff2": [
+    "100644",
+    "42e4b1d30ddd12a4516f984193e274dd6f557915300fc11828435528354178b7"
+  ],
+  "backend/internal/printfont/fonts/fraunces/OFL.txt": [
+    "100644",
+    "6732d6cc72c5d09292ff754dc1f39d9ea14918f74e87a17afa3f00a5120c3d48"
+  ],
+  "backend/internal/printfont/fonts/geist/Geist-Bold.woff2": [
+    "100644",
+    "ff59a24cedada1b2ad7176203bc511dae14c81cfda812d64b8d516567f2e0a46"
+  ],
+  "backend/internal/printfont/fonts/geist/Geist-Medium.woff2": [
+    "100644",
+    "bb6d85f8f9db020d2533ec97b0b49f1face76c48fd129f84883af6ee3491bf58"
+  ],
+  "backend/internal/printfont/fonts/geist/Geist-Regular.woff2": [
+    "100644",
+    "d4c66025566f10b2b7ee7441259244fbb167af21149fe00ed725c8c75777a9b2"
+  ],
+  "backend/internal/printfont/fonts/geist/Geist-SemiBold.woff2": [
+    "100644",
+    "baa3e90604dd164b1d64627cd5680fbd71ecc5edf079d329914806d9b4d0a455"
+  ],
+  "backend/internal/printfont/fonts/geist/OFL.txt": [
+    "100644",
+    "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-mono/IBMPlexMono-Medium.woff2": [
+    "100644",
+    "4dc6a85b3ebb3b1fca7f900860ab0626a737ee0aa5b7fca1674a22c2ed523d07"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-mono/IBMPlexMono-Regular.woff2": [
+    "100644",
+    "2517f26d6ae162e4cf0b6acd00e101d2dd79d2c8a6cdf2dff22c096f824c884b"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-mono/IBMPlexMono-SemiBold.woff2": [
+    "100644",
+    "a381a19c1e3045b6d863e916b22ac5e36872df26dced33084001a729aea83712"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-mono/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-arabic/IBMPlexSansArabic-Medium.woff2": [
+    "100644",
+    "1935ca1c4ea2a8154a12f8a052a9b71fa4a355fb781bf3e8e62764f9b9b25ac7"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-arabic/IBMPlexSansArabic-Regular.woff2": [
+    "100644",
+    "05ce80b0028b0e0ea9d1e8b100dcb9a90a980142cafad8d54ff1af624f542775"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-arabic/IBMPlexSansArabic-SemiBold.woff2": [
+    "100644",
+    "591f6b4b6812bc85d6182a789d0dd8a9b0beddcc6aea1e7e6689e84525b1f555"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-arabic/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-devanagari/IBMPlexSansDevanagari-Medium.woff2": [
+    "100644",
+    "18d554206548d11af54f30539f2a8d8b8132616aae24a748e5846583f40d953d"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-devanagari/IBMPlexSansDevanagari-Regular.woff2": [
+    "100644",
+    "d05b5191ec3ad49e453934048b60b02a1a25bcf8bf404207750af164c48e186b"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-devanagari/IBMPlexSansDevanagari-SemiBold.woff2": [
+    "100644",
+    "4de2cc84e0768844144b017e730fdebb3f63a128f054ddf5bf03f1dd1c6fbd42"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-devanagari/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-jp/IBMPlexSansJP-Medium.woff2": [
+    "100644",
+    "e1afa34aadb7227424681a78974496c67999357964cefe276e138cfab1525b7c"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-jp/IBMPlexSansJP-Regular.woff2": [
+    "100644",
+    "b0bd626a8536fd24ecda9f3bc26996054f763d191a04b83039aba1e55e0704ed"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-jp/IBMPlexSansJP-SemiBold.woff2": [
+    "100644",
+    "0768c91094ead50f6014cff3a32cd6dfab2b081fe76545eb5733591e58fb4591"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-jp/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Medium.woff2": [
+    "100644",
+    "bbb37b40ef27c7d011dd3c7bafb683b92e629dcbc72af43fdee0323386ed5ece"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Regular.woff2": [
+    "100644",
+    "b0303dc7c887da2ce20f3b0b069c61f205606191d466eab6e364cf9a140e8457"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-kr/IBMPlexSansKR-SemiBold.woff2": [
+    "100644",
+    "eb68d7465ef88ad8bc0ec0b5b784c260c881bce399be26f6a8469fade3665b59"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans-kr/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans/IBMPlexSans-Bold.woff2": [
+    "100644",
+    "fbf21c591e02ebd4b612f4f9547f143fc82a24ce4fd67c49316a92b3e68e1248"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans/IBMPlexSans-Medium.woff2": [
+    "100644",
+    "04ef2a37fb0aa975248fa564127004b8f09bbd19cc94442bf12788c5ee908872"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans/IBMPlexSans-Regular.woff2": [
+    "100644",
+    "43c1819acc05c093f8638c929ad0fb353412dfc683c656e023c9bdb98fd4cb64"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.woff2": [
+    "100644",
+    "3059e7711a7e3632f94e3190ffab098b374a89348be5da6a613d1dbafddc54d2"
+  ],
+  "backend/internal/printfont/fonts/ibm-plex-sans/OFL.txt": [
+    "100644",
+    "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"
+  ],
+  "backend/internal/printfont/fonts/inter/Inter-Bold.woff2": [
+    "100644",
+    "e4c5722102d277cd4f85915e6177c6e5dbbd142af63bca9ef42d39de9e7e769f"
+  ],
+  "backend/internal/printfont/fonts/inter/Inter-ExtraBold.woff2": [
+    "100644",
+    "30737cebac85ca02083b5c101c2d1e8e1889eca4025d017fd02d8a47c7282481"
+  ],
+  "backend/internal/printfont/fonts/inter/Inter-Medium.woff2": [
+    "100644",
+    "3016900becb13ee2094850edbb158c29488b1b9cad64ef2c2f2ac36fa297451d"
+  ],
+  "backend/internal/printfont/fonts/inter/Inter-Regular.woff2": [
+    "100644",
+    "eebc391ac8fee94a0e3ec88007d5b9846f8f0ba7ab6bb1d1ee2000182e2e7d77"
+  ],
+  "backend/internal/printfont/fonts/inter/Inter-SemiBold.woff2": [
+    "100644",
+    "ece426392b8b8b03c3130d79fbcf379f8f50aa7ca7c10cadf36e71daeb4878f0"
+  ],
+  "backend/internal/printfont/fonts/inter/OFL.txt": [
+    "100644",
+    "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39"
+  ],
+  "backend/internal/printfont/fonts/jetbrains-mono/JetBrainsMono-Bold.woff2": [
+    "100644",
+    "1452232d6eb29882d4c6a4938536143eaae881a71fd01706bd8d77e85056ff52"
+  ],
+  "backend/internal/printfont/fonts/jetbrains-mono/JetBrainsMono-Medium.woff2": [
+    "100644",
+    "270dd404434e71c23acdc3b04f4d2198c9941a461b8c0625a5510a5760f86519"
+  ],
+  "backend/internal/printfont/fonts/jetbrains-mono/JetBrainsMono-Regular.woff2": [
+    "100644",
+    "80fc51385417a00240916fbf83af35bfeb683e84574677034707ce1053e98ae4"
+  ],
+  "backend/internal/printfont/fonts/jetbrains-mono/JetBrainsMono-SemiBold.woff2": [
+    "100644",
+    "6e068ee97aa79c16fa7e12596dd5ddb34404d36c7352159760be4217f35f37cb"
+  ],
+  "backend/internal/printfont/fonts/jetbrains-mono/OFL.txt": [
+    "100644",
+    "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d"
+  ],
+  "backend/internal/printfont/fonts/jost/Jost-Bold.woff2": [
+    "100644",
+    "d702c6045de58c1bfddbdfc7f6613fbef3636f66c5524e7c5ae440ea157638bf"
+  ],
+  "backend/internal/printfont/fonts/jost/Jost-ExtraBold.woff2": [
+    "100644",
+    "6d250ceb08bc8c57973296af89fc64040709c9aeb828c92532e83f6c78fe29c6"
+  ],
+  "backend/internal/printfont/fonts/jost/Jost-Medium.woff2": [
+    "100644",
+    "875be80e2e450b4315108a22a2ee183eb50fa924c7c1bc209445bba517ecbc3c"
+  ],
+  "backend/internal/printfont/fonts/jost/Jost-Regular.woff2": [
+    "100644",
+    "5534c039f60ce7ee14065b8eb0539d777e266c2c05e0f8eb3c9f7d29debb32fc"
+  ],
+  "backend/internal/printfont/fonts/jost/Jost-SemiBold.woff2": [
+    "100644",
+    "17b0a86ee376273ba00d40137704bf90d0c76158c38b3168a38969a5fa96cdb1"
+  ],
+  "backend/internal/printfont/fonts/jost/OFL.txt": [
+    "100644",
+    "82b806b20fb9d8f2c64669c12a44efb87d27971e743f38a78365e83641626dd2"
+  ],
+  "backend/internal/printfont/fonts/libre-caslon-text/LibreCaslonText-Bold.woff2": [
+    "100644",
+    "0d0958e4b9aea53c4e0e9411b06c72aacf8e1a00e81ee839f49662d0be0221ee"
+  ],
+  "backend/internal/printfont/fonts/libre-caslon-text/LibreCaslonText-Medium.woff2": [
+    "100644",
+    "ec804d31b6a3a9469860524e2e8fa8d24106ebd3d98880de5f402864cf0fedf7"
+  ],
+  "backend/internal/printfont/fonts/libre-caslon-text/LibreCaslonText-Regular.woff2": [
+    "100644",
+    "5969302b90f355903cc421d84c0be0e8948f957928eec4fc7aea4f3a9e440c83"
+  ],
+  "backend/internal/printfont/fonts/libre-caslon-text/LibreCaslonText-SemiBold.woff2": [
+    "100644",
+    "37cbb31fc4dbb33ee70da9bb86cb5e096a433b7b0d20c34853b2dcec24b83eff"
+  ],
+  "backend/internal/printfont/fonts/libre-caslon-text/OFL.txt": [
+    "100644",
+    "92483eac22aa610aeb83ee246c22a1040f8ce4bdd7e68273fd89a2b06ba04338"
+  ],
+  "backend/internal/printfont/fonts/lora/Lora-Bold.woff2": [
+    "100644",
+    "3a2a267ef0278c448e9e922525f2665c5e38572609e2408aa80c73258e7ba453"
+  ],
+  "backend/internal/printfont/fonts/lora/Lora-Medium.woff2": [
+    "100644",
+    "e07850078aece0215a2037a39a55110edfafa23bdfb391a0dfb571eb70a3d0d6"
+  ],
+  "backend/internal/printfont/fonts/lora/Lora-Regular.woff2": [
+    "100644",
+    "3a2ad83f7748a404125efa0805f901637ebc312941ecab9b42373fc05114d2aa"
+  ],
+  "backend/internal/printfont/fonts/lora/Lora-SemiBold.woff2": [
+    "100644",
+    "5c4161c92ea785df23edc24f8c9f50d7420b6770aa0dd4ac7e49d2a46c4821a1"
+  ],
+  "backend/internal/printfont/fonts/lora/OFL.txt": [
+    "100644",
+    "6d6bc7bbb828514925dabcaf89e4771398d12c60dd1cb2bbb90eea129535d0f4"
+  ],
+  "backend/internal/printfont/fonts/manrope/Manrope-Bold.woff2": [
+    "100644",
+    "efee802fcfa3026b066bb5984d5c66484e28c7ed76cca208b43dd8aec742c412"
+  ],
+  "backend/internal/printfont/fonts/manrope/Manrope-Medium.woff2": [
+    "100644",
+    "558cca3860062dbaf12e55f91435e8e0c7306f775506c7bc431db0dd44b75d66"
+  ],
+  "backend/internal/printfont/fonts/manrope/Manrope-Regular.woff2": [
+    "100644",
+    "2657435cdd4d4c78f0827aa652063ac76792587654255bea4be1f0529cb6f728"
+  ],
+  "backend/internal/printfont/fonts/manrope/Manrope-SemiBold.woff2": [
+    "100644",
+    "9edcd6222d5f29b794a174a99882c26896111f4c2815dd989dd17bfd710e188b"
+  ],
+  "backend/internal/printfont/fonts/manrope/OFL.txt": [
+    "100644",
+    "d6a309fcfb963d329a93baf9df66fa5f3c23a4be2b5f67edf24d6cafecde12ac"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-Bold.woff2": [
+    "100644",
+    "ff1527170ab292e6bacded6e16e76aa0ccba8657181b8739503563fca4f9f054"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-BoldItalic.woff2": [
+    "100644",
+    "108b0c5497071298ee3cb86368afdb4e2d106d2ad83816c67085694f8a49c2c2"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-Italic.woff2": [
+    "100644",
+    "a65a080adf143bcabe1cd778481ebd85e9bd2fcb71846b9cbf24a6deb1f874d7"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-Medium.woff2": [
+    "100644",
+    "206a73c7e1388a83e74f8578a35ae358fd66086dd887dc475bb8c1541c0acd6a"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-MediumItalic.woff2": [
+    "100644",
+    "ee6d5f27a57ca97b2ff3890d88f7fcce850a1f8abc8f027de6c1b48679b8e502"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-Regular.woff2": [
+    "100644",
+    "92fde6fda47b9e3772acf2c850fc2ac4e81556e786d7c22dc0e741fa9e86ed0c"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-SemiBold.woff2": [
+    "100644",
+    "5b0a86a31ce972d77648a94c9784ea7dc4db2d7b351ff96d8aa8126b7d75517e"
+  ],
+  "backend/internal/printfont/fonts/newsreader/Newsreader-SemiBoldItalic.woff2": [
+    "100644",
+    "cc81d7405eb8972b684afedabf6cdc111f4e1eb815c2a68774c0ff936125e130"
+  ],
+  "backend/internal/printfont/fonts/newsreader/OFL.txt": [
+    "100644",
+    "afdae9053282ba66bbacbc4cb20ad20b12ef46379ac587fd464fe3ff8ce1cd4a"
+  ],
+  "backend/internal/printfont/fonts/noto-sans-sc/NotoSansSC-Regular.woff2": [
+    "100644",
+    "0d3b151ab8642cd64746ef383a816b35fcd897999afbe73a4490e4f337c8f628"
+  ],
+  "backend/internal/printfont/fonts/noto-sans-sc/NotoSansSC-SemiBold.woff2": [
+    "100644",
+    "ace601cbee926d9150c3758e7448cf2a2c26c718b2f161a3780f95962df760bd"
+  ],
+  "backend/internal/printfont/fonts/noto-sans-sc/OFL.txt": [
+    "100644",
+    "babcfe66c8a098b2fa279bc724a3a342f8124f77ce18941fbcc1bbb39823cded"
+  ],
+  "backend/internal/printfont/fonts/playfair-display/OFL.txt": [
+    "100644",
+    "0bb2b43ffd21233963b5d0c0eb6f1abffa776ec53c56131b5818708f2730ffd6"
+  ],
+  "backend/internal/printfont/fonts/playfair-display/PlayfairDisplay-Bold.woff2": [
+    "100644",
+    "d4b1396a95021acafb60d7cab1d882cc235f9271b9a2ce6d598c297ea57e92f8"
+  ],
+  "backend/internal/printfont/fonts/playfair-display/PlayfairDisplay-Medium.woff2": [
+    "100644",
+    "937721d3ffb4b28ce46c0740757494b1f615a1e15eaf00534b22c973c0355ff1"
+  ],
+  "backend/internal/printfont/fonts/playfair-display/PlayfairDisplay-Regular.woff2": [
+    "100644",
+    "d5a1ef39129414fef6a6a1de6d87b4f4d10e7895ee229909c2b3b2b90fc0e57d"
+  ],
+  "backend/internal/printfont/fonts/playfair-display/PlayfairDisplay-SemiBold.woff2": [
+    "100644",
+    "b04e8f244aab6b6089b4503879cdd57ade1ff5f758bacd465cc32e6c9a0c1e45"
+  ],
+  "backend/internal/printfont/fonts/source-serif-4/OFL.txt": [
+    "100644",
+    "0fd8b796c1c6220a559a5682cfd00d1c8488b428369f7cb70deb671888cef85f"
+  ],
+  "backend/internal/printfont/fonts/source-serif-4/SourceSerif4-Bold.woff2": [
+    "100644",
+    "686c01e9585f38bdb3fdac568e905e3f9f0d7cc4405394a3bf4e77292e639f82"
+  ],
+  "backend/internal/printfont/fonts/source-serif-4/SourceSerif4-Medium.woff2": [
+    "100644",
+    "a3088c1cb69d664590dd886335ba17643b9f3a5700ce8dfeb7af06cb4086dbcc"
+  ],
+  "backend/internal/printfont/fonts/source-serif-4/SourceSerif4-Regular.woff2": [
+    "100644",
+    "6c4a550ef3b5280a5b8772bfda5e572757eb527bfa37907e48ea626fbc0327a7"
+  ],
+  "backend/internal/printfont/fonts/source-serif-4/SourceSerif4-SemiBold.woff2": [
+    "100644",
+    "bae77290f14cebae04857db649c7e55481401b4d20e488339f38450cf6a000e8"
+  ],
+  "backend/internal/printfont/fonts/space-grotesk/OFL.txt": [
+    "100644",
+    "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943"
+  ],
+  "backend/internal/printfont/fonts/space-grotesk/SpaceGrotesk-Bold.woff2": [
+    "100644",
+    "bf909ef902a72b51f6c7640c02429055efd0279de54aff355d95f861bca3584b"
+  ],
+  "backend/internal/printfont/fonts/space-grotesk/SpaceGrotesk-Medium.woff2": [
+    "100644",
+    "4a57454a97724d20eb614ed4f2167a41eecd51bdf32ca6224759e7421a00b0f3"
+  ],
+  "backend/internal/printfont/fonts/space-grotesk/SpaceGrotesk-Regular.woff2": [
+    "100644",
+    "ad22a191888bf690698c998d1557dafacbe7b135c7e60ad57ef86bb3564291c3"
+  ],
+  "backend/internal/printfont/fonts/space-grotesk/SpaceGrotesk-SemiBold.woff2": [
+    "100644",
+    "6e34ee432c1a403cf34eb7b49b1f760786b48791f96e373274ac42147f1bbdc7"
+  ],
+  "backend/internal/printfont/fonts/work-sans/OFL.txt": [
+    "100644",
+    "2786ce9d9f2272d1382d3ccb7a6e5887ac87dba5c8dd09266ba1ceb7be16d711"
+  ],
+  "backend/internal/printfont/fonts/work-sans/WorkSans-Bold.woff2": [
+    "100644",
+    "f07c31d68b7ba2efea45fafa77d66c008bf28af59a3ed56a463a1edd9b2608a5"
+  ],
+  "backend/internal/printfont/fonts/work-sans/WorkSans-Medium.woff2": [
+    "100644",
+    "93c4cb03cc615751f60ed5cf24fb11f1f525ece02b26d754c1861736a1a0eaf2"
+  ],
+  "backend/internal/printfont/fonts/work-sans/WorkSans-Regular.woff2": [
+    "100644",
+    "8f7e4b47c1520f8de36e5d7c3fe854ce8d32a319a0070a499b031269fa551973"
+  ],
+  "backend/internal/printfont/fonts/work-sans/WorkSans-SemiBold.woff2": [
+    "100644",
+    "ce97e0c6747eb9482e8a981155258b4ffbc4553046da9f22bdd2a6934ae204b6"
+  ],
+  "backend/internal/printfont/printfont.go": [
+    "100644",
+    "c82b98bf17fb936a63e75d3c248717cd5bdb8efd27aa7f3e07f63e9805e50ea8"
+  ],
+  "backend/internal/printfont/printfont_test.go": [
+    "100644",
+    "6c258bf60af4a7a7acfe12d242599d6ff4f7f7db573936bdb7a204069868e6ea"
+  ],
   "backend/internal/randomid/randomid.go": [
     "100644",
     "15116269eabc763ac34c1d2281fc36a3b00ea28071710aad93ad48c0e325e973"
@@ -839,17 +1319,53 @@
     "100644",
     "981bd78998acd0ed433b0758b4c4fc3620613af60d80c69822747f22829ef9fd"
   ],
+  "backend/internal/store/document_html.go": [
+    "100644",
+    "91564412d21fc566f51a511a9bf20a8c8611e66bb3e8d93bd59c81cebbe40e57"
+  ],
+  "backend/internal/store/document_html_parts.go": [
+    "100644",
+    "95e5b7d1173fc28f0a622134f14f5bc50ead489237e194081f7d380fed466229"
+  ],
+  "backend/internal/store/document_html_parts_letter.go": [
+    "100644",
+    "46d8d8d3eb472e82cb8a2b8c3312e1a96c2a24e6fc20d7f063b7b5a8b3711880"
+  ],
+  "backend/internal/store/document_html_test.go": [
+    "100644",
+    "f77590544600dd3b679d99110c8d649e1984a73726dd4cd40bcfb910f1d2c8d0"
+  ],
+  "backend/internal/store/document_html_theme.go": [
+    "100644",
+    "862f4e3fe5c11d8e73e529e7b6bdf84a346603c3f9db4fcbc2a2fa0a8178913d"
+  ],
+  "backend/internal/store/document_icu.go": [
+    "100644",
+    "570395b9c6580e1083dfab54e326de36c233154abb14b8cefec405505c281e53"
+  ],
   "backend/internal/store/document_integration_test.go": [
     "100644",
     "4c49c9dc32d81522201842b726ae688d2248804d23a4a22e93562e4b96502930"
+  ],
+  "backend/internal/store/document_labels.go": [
+    "100644",
+    "b3c9327774bf3b72e0891a26919e4dbc610cd48879025175a0c76d77d997ac51"
   ],
   "backend/internal/store/document_layout.go": [
     "100644",
     "6bab135bf1859cd5c1afc15e9d3603d69c6155cc6f6fc845ae20e09c0836fb20"
   ],
+  "backend/internal/store/document_markup_helpers.go": [
+    "100644",
+    "1e1965316f7ebcdbfb7421f169679002802fcebb1bee28539f548abb73a07949"
+  ],
+  "backend/internal/store/document_print.css": [
+    "100644",
+    "53b827ebd7b6e80477cf9a0879798dae1a9c5feb7d9766efff39b3bd92253bc8"
+  ],
   "backend/internal/store/document_print.go": [
     "100644",
-    "d08c3d03a727c534d5397a3651b40266e8ae454e3ff898c8dea4b88578ba7920"
+    "601cbbb928a0b0d0ec05c4ccea72b30b4610b4fb288b48c2881d1061529eace1"
   ],
   "backend/internal/store/document_print_test.go": [
     "100644",
@@ -857,7 +1373,7 @@
   ],
   "backend/internal/store/document_render.go": [
     "100644",
-    "f75f15983168ddb4bd5cbc52fef75a2203bca834fec4c416bbfbb9dafb0f15dd"
+    "341c41431da74beb1f316a74cae5f87f5d923fcb1c9f5600949e591c76c7164d"
   ],
   "backend/internal/store/document_render_test.go": [
     "100644",
@@ -866,6 +1382,10 @@
   "backend/internal/store/document_restore.go": [
     "100644",
     "8c52db49f8b2b0e5bbd1ef0f487668af4f06ab719fb09021c9e8fd240c5625e6"
+  ],
+  "backend/internal/store/document_resume_content.go": [
+    "100644",
+    "4f34c998d5bd79b9214e24222276fb19f5196a71764182a483d22f4ec0e1df1a"
   ],
   "backend/internal/store/entry_order.go": [
     "100644",
@@ -901,7 +1421,7 @@
   ],
   "backend/internal/store/frozen_prisma_integration_test.go": [
     "100644",
-    "1d912210fb0095e58c1da7e1097ad8d861cbbe4a427d5c6ecb19d00612207b55"
+    "ccce51c3eb72c539af3cf9d459f00ac940d5b274e8db8548a1b815b9baff35d7"
   ],
   "backend/internal/store/frozen_profile.go": [
     "100644",
@@ -1161,7 +1681,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "66c55f69fa8044ae629098ff438c41cbcdc2ad722c464b5f31f46aaec85c5818"
+    "d8cc225ef340174599439e7b674381240a5de4b8a097f16727b483ae23d83416"
   ],
   "captain-definition": [
     "100644",
@@ -1329,7 +1849,7 @@
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
-    "50673749fe9e299f0584bf02d7892c02f32b07652002ebd5e60f3ea9cec9333a"
+    "fd8ceade7fed236495cde77bb6b0aaff79a042e05702eebfb210382b0f3a8a80"
   ],
   "docs/MOBILE.md": [
     "100644",
@@ -1337,7 +1857,7 @@
   ],
   "docs/MOBILE_PLAN.md": [
     "100644",
-    "c5e4a5d2d64bb5207c11db17296aa66becf73079ef0bf059c8f41a606b1c9f16"
+    "89ccb7e7820db7c04b5bd85c4f5bbc489e76e509cc5c1b843ca982fa587e3a35"
   ],
   "docs/README.md": [
     "100644",
@@ -1353,7 +1873,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "7d16643e68f48e516a5322cef065f04091dcc2aaceb26a10d9121d7e7381e346"
+    "cde55f5a29385a0f066a214f639b5bbb84f9671cfb95dbc2292b037d4c2edcf1"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -7681,7 +8201,7 @@
   ],
   "src/test/document-browser.ts": [
     "100644",
-    "95d1c92b4e0805528bd8819b0c2f1302db136616e09199b27d7ee3db1b371039"
+    "6966689c9a8fce52dc5afea1686eb1ec37acea132b598535b639d69ac578e9fa"
   ],
   "src/test/empty-module.ts": [
     "100644",
@@ -7689,7 +8209,7 @@
   ],
   "src/test/first-send-helper.test.ts": [
     "100644",
-    "df33e92f892dbdab02ef5b2de5fe2a3831767279a4a56db075a63edd8dbb07de"
+    "880afe6ba16240dc6df38b79b552810800b06d2dc795688e181242bc12042a31"
   ],
   "src/test/flutter-parity-helper.test.ts": [
     "100644",

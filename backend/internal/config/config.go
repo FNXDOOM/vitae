@@ -34,6 +34,7 @@ type Config struct {
 	GoDocumentWrites      bool
 	GoDocumentAI          bool
 	PDFRead               bool
+	PDFChromium           string
 	PDFStyles             bool
 	Positions             bool
 	PositionUnsave        bool
@@ -110,6 +111,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		FlutterDir:            getenv("DOSSIER_GO_FLUTTER_DIR"),
 		SourceArchive:         getenv("DOSSIER_GO_SOURCE_ARCHIVE"),
 		RetentionDataDir:      getenv("DOSSIER_GO_RETENTION_DATA_DIR"),
+		PDFChromium:           getenv("DOSSIER_GO_PDF_CHROMIUM"),
 		Version:               valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
 		NextInternalURL:       getenv("DOSSIER_NEXT_INTERNAL_URL"),
 		DisableArbeitsagentur: strings.EqualFold(strings.TrimSpace(getenv("DOSSIER_JOBS_ARBEITSAGENTUR")), "off"),
@@ -227,6 +229,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentAIStatus && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_AI_STATUS requires standalone mode")
+	}
+	if configuration.PDFChromium != "" && (!configuration.Standalone || !configuration.PDFRead) {
+		problems = append(problems, "DOSSIER_GO_PDF_CHROMIUM requires standalone mode and DOSSIER_GO_PDF_READ")
 	}
 	if configuration.PDFStyles && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_PDF_STYLES requires standalone mode")

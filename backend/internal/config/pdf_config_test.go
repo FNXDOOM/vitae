@@ -1,0 +1,25 @@
+package config_test
+
+import (
+	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/config"
+)
+
+func TestPDFChromiumConfiguration(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_PDF_CHROMIUM": "C:/Program Files/Chrome/chrome.exe"}
+	parse := func() (config.Config, error) { return config.Parse(func(key string) string { return env[key] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("Chromium path accepted in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("Chromium path accepted without PDF export")
+	}
+	env["DOSSIER_GO_PDF_READ"] = "true"
+	configuration, err := parse()
+	if err != nil || configuration.PDFChromium == "" || configuration.PDFStyles {
+		t.Fatalf("PDF configuration: %+v, %v", configuration, err)
+	}
+}

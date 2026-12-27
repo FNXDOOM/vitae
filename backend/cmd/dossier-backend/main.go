@@ -16,6 +16,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/api"
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
@@ -77,7 +78,15 @@ func run() (err error) {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	application, err := api.New(database, authenticator, configuration, logger)
+	var options []api.Option
+	if configuration.PDFChromium != "" {
+		renderer, renderErr := pdf.NewChromium(configuration.PDFChromium, 25*time.Second)
+		if renderErr != nil {
+			return fmt.Errorf("initialize PDF renderer: %w", renderErr)
+		}
+		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
+	}
+	application, err := api.New(database, authenticator, configuration, logger, options...)
 	if err != nil {
 		return fmt.Errorf("initialize api: %w", err)
 	}

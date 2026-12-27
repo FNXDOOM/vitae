@@ -32,7 +32,7 @@ The [browser contract](../backend/browser.openapi.yaml) requires the HttpOnly se
 
 ## Editing documents
 
-Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation, refinement and PDF rendering still require the original services.
+Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation and refinement still require the original services. PDF export is independently available as described below.
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
 
@@ -40,7 +40,19 @@ For a missing acknowledgement, including a timeout or a 408 or 429 response, use
 
 `DOSSIER_GO_PDF_STYLES=true` enables `pdf.styles` for authenticated clients, including read-only pairings. The catalog lists theme and font IDs and names for a visible application. Custom theme names are shared across the installation. Normal startup leaves existing themes untouched. Earlier Go pilot databases without themes still return an empty theme list. Do not rerun `init-db` to populate an existing installation.
 
-The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selection and sharing hidden until export is available. Rendering still needs the signed bridge and its renderer. To disable catalog access, clear the flag and restart Go. Clear it before returning to bridge mode.
+The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selection and sharing hidden until export is configured and ready. To disable catalog access, clear the flag and restart Go. Clear it before returning to bridge mode.
+
+## Independent PDF export
+
+In standalone mode, set both `DOSSIER_GO_PDF_READ=true` and `DOSSIER_GO_PDF_CHROMIUM` to the absolute path of a local Chromium or Chrome executable. The two settings independently enable `pdf.export`; the signed bridge and `DOSSIER_NEXT_INTERNAL_URL` are not used. If either setting is absent, the capability and route are unavailable and the process does not fall back to an external renderer.
+
+Go generates offline résumé and cover-letter HTML from the same scoped, revision-checked inputs as the existing preview/download contract. Static WOFF2 fonts and valid data-image photos are bundled in the Go executable. Document-authored network and local-file access is blocked. Chromium uses its normal operating-system sandbox, a temporary profile and a fresh process for each render; do not run it with `--no-sandbox`. At most two renders run concurrently, 16 more may queue, each render has a 25-second deadline, and output is streamed and limited to 16 MiB. Cancellation, token revocation, application/document/theme revision changes, malformed output and timeouts discard the response before any download bytes or filename are returned.
+
+Theme and font overrides remain temporary and do not change the saved document. A4/Letter, base-resume fit levels, custom sections, entry skills, language-level graphics, contact links, frozen/live profiles, right-to-left text and bundled complex-script fonts use the same presentation rules. Flutter preview rasterizes one byte array and shares those original bytes; a failed/cancelled export does not create a partial file.
+
+Chromium 159 comparison fixtures produced identical legacy/standalone screenshots and extracted text/page counts for Arabic résumé/letter, Japanese sidebar résumé/letter and long résumé/letter, including a three-page letter. Production rendering requires no Node.js, Next.js or React runtime, and no web page from the legacy server. The optional legacy comparison tooling still uses Node only as a test fixture.
+
+To disable only export, clear `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM` and restart. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
 
 ## Checking earlier document jobs
 
@@ -99,12 +111,12 @@ For Find checks run `TestStandalonePositionStatus` and `TestStandaloneWeb`. With
 
 For theme checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(StandaloneThemeSeed|StandalonePDFStyles.*|PDFStylesHandoffHTTPS|StandaloneWeb)$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with the original web dependencies and build to compare every built-in field and the signed catalog. The standalone server and fresh initialization require neither.
 
-For the internal PDF checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(PDFExport.*|PDFFileName.*|PDFDisposition|StandaloneWeb|ApplicationReadFullStackHTTPS)$' ./internal/api ./internal/store`. With `DOSSIER_TEST_NEXT_FULLSTACK=1` these compare file names and response headers with the original implementation. The signed server supplies the PDF bytes. The other export tests use a test renderer to change records and revoke credentials while rendering. No standalone PDF endpoint is enabled by these checks.
+For the internal PDF checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(PDFExport.*|PDFFileName.*|PDFDisposition|StandalonePDFEndpoint|PDFDisposition)$' ./internal/api ./internal/store`. Set `DOSSIER_TEST_CHROMIUM` to a controlled absolute browser executable for the independent HTTPS download. Other export tests use a test renderer to change records, cancellation, access and limits during rendering. Legacy signed-response comparisons only test protocol compatibility; they do not prove renderer independence.
 
-For the print layout comparison, set `DOSSIER_TEST_FIRST_SEND_PRISMA=1` and `DOSSIER_TEST_DOCUMENT_BROWSER=1` with the generated Prisma clients and Chromium available. Run `go -C backend test -tags=integration -race -count=1 -run '^TestFirstSendPrisma$' -v ./internal/store`. The candidate uses Go document inputs and page CSS. The original web components still draw both documents.
+For the print layout comparison, set `DOSSIER_TEST_FIRST_SEND_PRISMA=1` and `DOSSIER_TEST_DOCUMENT_BROWSER=1` with the generated Prisma clients and Chromium available. Run `go -C backend test -tags=integration -race -count=1 -run '^TestFirstSendPrisma$' -v ./internal/store`. The legacy React output is the reference only; the candidate is complete offline Go HTML. The comparison checks identical screenshots, text/page order, direction, fonts and images. `DOSSIER_TEST_PDF_ALL_THEMES=1` additionally exercises every built-in theme and A4/Letter in `TestStandalonePDFAllBuiltInsAndPaper`.
 
 To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, Gmail status, position status, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 
 ## Remaining dependencies
 
-The original application remains necessary for OAuth and connector flows, provider calls, AI jobs, PDF rendering, imports, exports and additional web workflows. Some Flutter links still target legacy web pages. The standalone pilot cannot complete those handoffs. Browser parity, schema upgrades, production data measurements, real devices and providers, deployment observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).
+The original application remains necessary for OAuth and connector flows, provider calls, AI jobs, imports, exports and additional web workflows. Standalone tailored résumé and cover-letter PDFs have an independent opt-in renderer as described above. Other imports, base/document bulk exports and web-only administration still require migration. Some Flutter links still target legacy web pages. The standalone pilot cannot complete those handoffs. Browser parity, schema upgrades, production data measurements, real devices and providers, deployment observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).

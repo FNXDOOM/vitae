@@ -12,6 +12,7 @@ import (
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
 type mailHeader struct {
@@ -28,6 +29,16 @@ type calendarInterview struct {
 
 var mobileResourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
 
+func (s *Server) pdfReady() bool {
+	if !s.config.PDFRead {
+		return false
+	}
+	if s.config.Standalone {
+		return s.pdfRenderer != nil
+	}
+	return s.config.NextInternalURL != ""
+}
+
 func (s *Server) pdfStylesReady() bool {
 	if s.config.Standalone {
 		return s.config.PDFStyles
@@ -38,13 +49,14 @@ func (s *Server) pdfStylesReady() bool {
 func (s *Server) applicationRead(operation string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		enabled := map[string]bool{"pdf": s.config.PDFRead, "styles": s.pdfStylesReady(), "gmail": s.config.GmailRead, "inbox": s.config.GmailRead, "calendar": s.config.CalendarRead}
-		local := s.config.Standalone && (operation == "gmail" || operation == "inbox" || operation == "styles")
-		if !enabled[operation] || (!local && s.config.NextInternalURL == "") {
+		local := s.config.Standalone && (operation == "gmail" || operation == "inbox" || operation == "styles" || operation == "pdf" && s.pdfRenderer != nil)
+		if !enabled[operation] || (!local && s.config.NextInternalURL == "") || operation == "pdf" && !s.pdfReady() {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		app, profile, fields := documentScopeFields(r)
 		query, err := url.ParseQuery(r.URL.RawQuery)
+		var pdfRevision time.Time
 		command := map[string]any{"applicationId": app, "profileId": profile, "operation": operation}
 		if operation == "inbox" {
 			delete(fields, "id")
@@ -58,10 +70,11 @@ func (s *Server) applicationRead(operation string) http.HandlerFunc {
 				fields["kind"] = "Choose a resume or cover letter."
 			}
 			revision, parseErr := domain.ParseDocumentRevision(query.Get("revision"))
-			if len(query["revision"]) != 1 || parseErr != nil || revision.Nanosecond()%1000000 != 0 {
+			pdfRevision = revision
+			if len(query["revision"]) != 1 || parseErr != nil || pdfRevision.Nanosecond()%1000000 != 0 {
 				fields["revision"] = "Send a valid document revision."
 			}
-			command["revision"], command["kind"] = revision, kind
+			command["revision"], command["kind"] = pdfRevision, kind
 			for _, key := range []string{"themeId", "headFont", "bodyFont"} {
 				if values, ok := query[key]; ok {
 					expected++
@@ -83,6 +96,29 @@ func (s *Server) applicationRead(operation string) http.HandlerFunc {
 		if local {
 			if !mobileResourceID.MatchString(profile) || (operation != "inbox" && !mobileResourceID.MatchString(app)) {
 				s.writeValidationError(w, r, map[string]string{"profileId": "Choose a valid profile and application."})
+				return
+			}
+			if operation == "pdf" {
+				download, renderErr := s.store.RenderPDF(r.Context(), store.PDFRequest{
+					TokenID: identityFrom(r).ID, ProfileID: profile, ApplicationID: app,
+					Kind: domain.DocumentKind(documentRequestKind(r, map[string]string{})), Revision: pdfRevision,
+					Style: store.PDFStyle{ThemeID: query.Get("themeId"), HeadFont: query.Get("headFont"), BodyFont: query.Get("bodyFont")},
+				}, s.now, s.pdfRenderer)
+				if renderErr != nil {
+					if errors.Is(renderErr, store.ErrPDFTooLarge) {
+						s.writeAPIError(w, r, apiError{status: http.StatusRequestEntityTooLarge, code: "pdf_too_large", message: "The PDF exceeds the mobile download limit."})
+						return
+					}
+					if errors.Is(renderErr, store.ErrPDFRender) {
+						s.writeAPIError(w, r, apiError{status: http.StatusBadGateway, code: "pdf_unavailable", message: "The PDF could not be rendered. Try again."})
+						return
+					}
+					s.storeError(w, r, renderErr)
+					return
+				}
+				w.Header().Set("Content-Type", "application/pdf")
+				w.Header().Set("Content-Disposition", download.ContentDisposition)
+				_, _ = w.Write(download.Body)
 				return
 			}
 			if operation == "styles" {
