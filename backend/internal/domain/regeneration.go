@@ -53,6 +53,10 @@ func MobileOperationHash(input MobileOperation) (string, error) {
 		Unit:                     input.UnitID,
 		ExpectedDocumentRevision: input.ExpectedDocumentRevision,
 	}
+	return mobileJSONHash(payload)
+}
+
+func mobileJSONHash(payload any) (string, error) {
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
 	encoder.SetEscapeHTML(false)

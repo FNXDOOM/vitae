@@ -235,7 +235,9 @@ GET http://127.0.0.1:8081/api/health
 | DOSSIER_GO_PAIRING_TTL | no | 5m; allowed 30s–15m |
 | DOSSIER_GO_DEVICE_TTL | no | 720h (30 days); allowed 1h–8760h |
 | DOSSIER_GO_REGENERATION_ENABLED | no | false; public start/status routes remain 404 until explicitly enabled |
-| DOSSIER_GO_DOCUMENT_WRITES | no | false; enables edits and restores for writable devices when an internal URL is configured |
+| DOSSIER_GO_DOCUMENT_WRITES | no | false; standalone Go handles edits and restores locally, bridge mode requires the internal URL |
+| DOSSIER_GO_RETENTION | no | false; standalone only, enables [scheduled cleanup](STANDALONE.md#scheduled-cleanup) |
+| DOSSIER_GO_RETENTION_DATA_DIR | no | empty; optional absolute private data directory for old PDF ZIP cleanup |
 | DOSSIER_NEXT_INTERNAL_URL | no | empty; absolute Next origin/root required for regeneration or document writes, HTTPS except explicit loopback HTTP |
 | DOSSIER_GO_REQUIRE_TLS | no | false; reject insecure mobile requests when true |
 | DOSSIER_GO_TRUST_PROXY | no | false; trust X-Forwarded-Proto/Host for TLS and origin checks |
@@ -339,11 +341,15 @@ The database transaction cannot establish whether a remote provider processed a 
 
 ### Document edits and restoration
 
+**Standalone:** set `DOSSIER_GO_DOCUMENT_WRITES=true` with `DOSSIER_GO_STANDALONE=true` and an empty internal URL. `Store.ChangeDocument` handles the public request in one transaction for a writable device or authenticated browser session. It keeps up to 50 versions per document. Replaying an edit after a restore acknowledges the edit without replacing the restored content. Whole-document AI attempts that have not succeeded block new changes. Manual changes never call a provider.
+
+**Bridge:**
+
 The web actions and the signed Next.js `POST /api/internal/mobile/v1/document-change` share `src/lib/document-command.ts`. The internal route requires both `DOSSIER_MOBILE_INTERNAL=true` and `DOSSIER_MOBILE_DOCUMENT_WRITES=true`. Both default to off. On an isolated staging copy, configure Next first, then set `DOSSIER_NEXT_INTERNAL_URL` and `DOSSIER_GO_DOCUMENT_WRITES=true` on Go. The public endpoint is `POST /api/mobile/v1/applications/{id}/documents/{kind}/changes?profileId=…`. Older clients can ignore `documents.change`; missing means disabled. Go advertises local configuration and does not probe Next for readiness.
 
 `TestDocumentChangeFullStackHTTPS` runs through the standalone bridge on loopback with `DOSSIER_TEST_NEXT_FULLSTACK=1`. SQLite and PostgreSQL passed session capability, edit, key reuse, stale revision, restore and replay checks with zero AI calls. Keep production disabled pending deployed HTTPS and native device verification. Disable the Go flag first on unexpected errors or failed readback, drain writes, then disable the Next document flag. Preserve receipts and history. The shared internal flag also controls regeneration.
 
-The caller supplies the profile, application, document ID and kind, expected application and document revisions, expected latest version ID (null for empty history), an idempotency key and an edit or restore. Next derives the device identity from the signed bearer. Retry the same payload and key with a fresh signature and nonce. The `MobileRequest` receipt commits with the change and contains hashes instead of raw text or keys. An exact retry returns `{"applied":true}` with `Idempotency-Replayed: true` after authorization and visibility checks. This acknowledges the original commit; reload the document and history for current content. A changed payload with the same key returns 409. Receipts remain until the token is deleted and a bounded cleanup sweep removes them.
+**Both modes:** the caller supplies the profile, application, document ID and kind, expected application and document revisions, expected latest version ID (null for empty history), an idempotency key and an edit or restore. Retry the same payload and key under the original identity. The bridge signs each internal attempt with a fresh nonce. The `MobileRequest` receipt commits with the change and contains hashes instead of raw text or keys. An exact retry returns `{"applied":true}` with `Idempotency-Replayed: true` after authorization and visibility checks. This acknowledges the original commit; reload the document and history for current content. A changed payload with the same key returns 409. Cleanup preserves receipts while the token or browser session row exists.
 
 The mobile command locks the application and document, rechecks device write access and visibility, and rejects stale revisions or ambiguous history. It edits persisted units only. A restore reads the target in the same transaction, including omitted parts, resume skill choices and saved profile changes. A metadata-only version advances the document revision too. `TestDocumentChangeMixedJourney` sends signed Go requests to the Next handler through a test HTTP listener, then verifies stale edits, restored text and replay history. `document-command.db.test.ts` covers concurrent writes, rollback and authorization on both databases.
 

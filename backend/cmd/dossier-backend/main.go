@@ -93,6 +93,10 @@ func run() (err error) {
 	}
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if configuration.Retention {
+		stopRetention := startRetention(signalContext, database.SweepRetention, configuration.RetentionDataDir, logger, 15*time.Minute)
+		defer stopRetention()
+	}
 	serverErrors := make(chan error, 1)
 	go func() {
 		logger.Info("backend listening", "addr", configuration.Addr)

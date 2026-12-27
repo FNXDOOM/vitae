@@ -64,6 +64,35 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+func TestRetentionOptIn(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_RETENTION": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("bridge started retention")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	env["DOSSIER_GO_TRUST_PROXY"] = "true"
+	if c, err := parse(); err != nil || !c.Retention || c.RetentionDataDir != "" {
+		t.Fatalf("database-only retention: %v", err)
+	}
+	env["DOSSIER_GO_RETENTION_DATA_DIR"] = "."
+	if _, err := parse(); err == nil {
+		t.Fatal("accepted relative data directory")
+	}
+	env["DOSSIER_GO_RETENTION_DATA_DIR"] = t.TempDir()
+	if _, err := parse(); err != nil {
+		t.Fatal(err)
+	}
+	delete(env, "DOSSIER_GO_RETENTION")
+	if _, err := parse(); err == nil {
+		t.Fatal("download cleanup without retention")
+	}
+	delete(env, "DOSSIER_GO_RETENTION_DATA_DIR")
+	if c, err := parse(); err != nil || c.Retention {
+		t.Fatal("cleanup enabled by default")
+	}
+}
+
 func TestParseRegenerationConfiguration(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

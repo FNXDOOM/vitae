@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 // The test app runs on the same host as the ephemeral HTTPS listener. Pass
@@ -26,6 +27,24 @@ func TestFlutterJourneysHTTPS(t *testing.T) {
 		t.Skip("requires a local Flutter desktop toolchain")
 	}
 	runFullstackJourney(t, "flutter")
+}
+
+func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
+	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+		t.Skip("requires a local Flutter desktop toolchain")
+	}
+	e := standaloneAPI(t)
+	e.database.SeedDocuments()
+	e.server.config.GoDocumentWrites = true
+	server := httptest.NewTLSServer(e.server)
+	defer server.Close()
+	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
+		"profile": "profile-1", "application": "app-sent", "token": e.issueToken(t, false), "journey": "standalone-documents",
+	})
+	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil || len(doc.Units) != 1 || doc.Units[0].Text != "Old summary" || doc.VersionCount != 5 {
+		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)
+	}
 }
 
 func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, proxy *httptest.Server) {
@@ -46,11 +65,18 @@ func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, 
 	// The full-stack server uses wall time, unlike the frozen API fixtures.
 	h.database.Exec(`UPDATE "PersonalToken" SET "expiresAt"=? WHERE hash=?`, now.Add(time.Hour).Format(time.RFC3339Nano), auth.HashToken(reader))
 	h.database.Exec(`UPDATE "PersonalToken" SET "expiresAt"=? WHERE hash=?`, now.Add(-time.Hour).Format(time.RFC3339Nano), auth.HashToken(expired))
-	data, err := json.Marshal(map[string]string{
-		"origin": proxy.URL, "profile": f.ProfileID, "application": f.ApplicationID,
+	runFlutterFixture(t, root, proxy, map[string]string{
+		"profile": f.ProfileID, "application": f.ApplicationID,
 		"token": f.Token, "reader": reader, "expired": expired,
-		"certificate": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw})),
 	})
+	verifyFlutterJourneys(t, root, h)
+}
+
+func runFlutterFixture(t *testing.T, root string, proxy *httptest.Server, fixture map[string]string) {
+	t.Helper()
+	fixture["origin"] = proxy.URL
+	fixture["certificate"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw}))
+	data, err := json.Marshal(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,11 +108,23 @@ func runFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness, 
 	}
 	cmd.WaitDelay = 5 * time.Second
 	output, err := cmd.CombinedOutput()
-	log := strings.NewReplacer(f.Token, "[writer]", reader, "[reader]", expired, "[expired]").Replace(string(output))
+	log := string(output)
+	for _, field := range []string{"token", "reader", "expired"} {
+		if value := fixture[field]; value != "" {
+			log = strings.ReplaceAll(log, value, "[fixture]")
+		}
+	}
 	t.Log(log)
 	if err != nil {
 		t.Fatalf("Flutter journeys: %v (context: %v)", err, ctx.Err())
 	}
+}
+
+func verifyFlutterJourneys(t *testing.T, root string, h *regenerationMixedHarness) {
+	t.Helper()
+	f := h.ready
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
 	for _, check := range []struct{ name, query string }{
 		{"sent posting", `SELECT COUNT(*) FROM "Application" a JOIN "Posting" p ON p."applicationId"=a.id WHERE a."profileId"=? AND p.id='zz-native' AND a.status='SENT' AND a."sentVia"='PORTAL'`},
 		{"manual tracking", `SELECT COUNT(*) FROM "Application" a JOIN "Note" n ON n."applicationId"=a.id WHERE a."profileId"=? AND a.company='Native Tracking' AND a.status='SENT' AND n.body='Follow up soon'`},

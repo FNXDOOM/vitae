@@ -23,6 +23,7 @@ class _Transport extends http.BaseClient {
   final http.Client inner;
   bool offline = false;
   bool loseNextCreate = false;
+  bool loseNextEdit = false;
   final attempts = <(String?, String)>[];
 
   @override
@@ -30,13 +31,20 @@ class _Transport extends http.BaseClient {
     if (offline) throw http.ClientException('Offline');
     final create =
         request.method == 'POST' && request.url.path.endsWith('/applications');
-    if (create) {
+    final change =
+        request.method == 'POST' && request.url.path.endsWith('/changes');
+    if (create || change) {
       attempts.add((
         request.headers['Idempotency-Key'],
         (request as http.Request).body,
       ));
     }
     final response = await inner.send(request);
+    if (change && loseNextEdit && response.statusCode == 200) {
+      loseNextEdit = false;
+      await response.stream.drain<void>();
+      throw http.ClientException('Lost document acknowledgement');
+    }
     if (create && loseNextCreate && response.statusCode == 201) {
       loseNextCreate = false;
       await response.stream.drain<void>();
@@ -117,9 +125,57 @@ void main() {
         apiFactory: connect,
       ),
     );
-    await wait(t, find.byTooltip('Profile sections'));
+    await wait(
+      t,
+      config['journey'] == 'standalone-documents'
+          ? find.text('Forma Studio')
+          : find.byTooltip('Profile sections'),
+    );
     expect(find.textContaining('Northstar Health'), findsNothing);
     return controller;
+  }
+
+  if (config['journey'] == 'standalone-documents') {
+    testWidgets('Standalone: retry a lost edit then confirm a restore', (
+      t,
+    ) async {
+      await launch(t);
+      await tap(t, find.text('Docs'));
+      await tap(t, find.text('Forma Studio'));
+      await tap(t, find.text('Resume'));
+      await wait(t, find.text('Current summary'));
+      final card = find
+          .ancestor(
+            of: find.text('Current summary'),
+            matching: find.byType(PaperCard),
+          )
+          .first;
+      await tap(t, find.descendant(of: card, matching: find.text('Edit')));
+      const replacement = 'Edited through standalone Go.';
+      await t.enterText(find.byType(TextFormField).last, replacement);
+      await t.pump();
+      transport.loseNextEdit = true;
+      await tap(t, find.text('Save'));
+      await tap(t, find.text('Retry save'));
+      await wait(t, find.text(replacement));
+      expect(transport.attempts, hasLength(2));
+      expect(transport.attempts.first.$1, isNotEmpty);
+      expect(transport.attempts.first, transport.attempts.last);
+      await tap(t, find.text('Written'));
+      await tap(t, find.text('Restore version'));
+      expect(transport.attempts, hasLength(2));
+      await tap(t, find.text('Confirm restore'));
+      await wait(t, find.text('Old summary'));
+      expect(transport.attempts, hasLength(3));
+      final restored = await api.document(
+        device,
+        profile,
+        application,
+        DocumentKind.resume,
+      );
+      expect(restored.units!.single.text, 'Old summary');
+    });
+    return;
   }
 
   testWidgets(

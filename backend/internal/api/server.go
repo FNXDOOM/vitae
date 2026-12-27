@@ -75,6 +75,7 @@ type Store interface {
 	GetDocument(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) (domain.Document, error)
 	ListDocumentVersions(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) ([]domain.DocumentVersion, error)
 	GetDocumentVersion(ctx context.Context, scope domain.DocumentVersionScope) (domain.DocumentVersion, error)
+	ChangeDocument(context.Context, string, domain.DocumentChangeRequest, time.Time) (bool, error)
 	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
 	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
 	CreatePairing(ctx context.Context, pairing domain.Pairing) error

@@ -29,11 +29,13 @@ async function sweepRevokedMobileKeys(tx: Prisma.TransactionClient) {
     : await tx.$queryRaw<unknown[]>`SELECT 1 WHERE to_regclass('"MobileRequest"') IS NOT NULL`;
   if (!installed.length) return;
 
-  // Bound writes per sweep, including the first pass over legacy orphans.
+  // Go owns web_ sessions and their receipts. A browser session never
+  // appears in PersonalToken, even when it is still active.
   await tx.$executeRaw`
     DELETE FROM "MobileRequest" WHERE "key" IN (
       SELECT r."key" FROM "MobileRequest" r
       WHERE r."tokenId" NOT IN (SELECT id FROM "PersonalToken")
+        AND substr(r."tokenId", 1, 4) <> 'web_'
         AND (substr(r."operation", 1, length('document-change:')) = 'document-change:'
           OR ((substr(r."operation", 1, length('regenerate-unit:')) = 'regenerate-unit:'
             OR substr(r."operation", 1, length('document-ai:')) = 'document-ai:'

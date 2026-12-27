@@ -24,12 +24,28 @@ Go uses the existing password fingerprint and login counters. It reserves attemp
 
 The [browser contract](../backend/browser.openapi.yaml) requires the HttpOnly session cookie plus a matching public session ID for Flutter requests. Mutations require the same origin. Device bearer credentials cannot administer connections. Inactive tokens remain visible for manual removal. For uncertain writes preserve the original session, scope, request body and idempotency key. If the session ended, reconcile persisted results before attempting another change.
 
+## Editing documents
+
+Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation, refinement and PDF rendering still require the original services.
+
+For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
+
+## Scheduled cleanup
+
+`DOSSIER_GO_RETENTION=true` enables a standalone worker. Leave it off while another scheduler owns the database. Test on a backup copy first. The first pass runs after 15 minutes, then every 15 minutes, with one pass at a time and a 30-second context deadline. Unlike the legacy startup sweep, each pass removes at most 500 rows per category. Large backlogs can take several passes. Monitor the logged counts, duration, database failure warnings and `download_error`.
+
+The worker reads `jobRetentionHours` each pass (1, 24, 168 or 720 hours, default 24). It deletes older finished or failed jobs, using the last update when the finish time is missing, and removes expired pastes and browser sessions. The same transaction preserves unresolved legacy mobile rewrites as `LEGACY_UNKNOWN` and removes eligible receipts only after the issuing token or session is gone. Unresolved score claims and unrelated operations stay intact. The legacy worker skips browser receipts. Keep that change on any bridge used alongside a pilot database.
+
+Leave `DOSSIER_GO_RETENTION_DATA_DIR` empty for database-only cleanup. To remove expired PDF exports, explicitly set it to the absolute private data directory containing `downloads/`. After database commit, Go removes at most 500 regular UUID-v4 `.zip` files older than an hour there. Keep this directory private and separate from served assets. File cleanup is independent of the database transaction. Disabling the worker stops future passes; restoring deleted data requires a backup.
+
 ## Local verification and rollback
 
 Run `go -C backend test -tags=integration ./...` and, from `mobile/`, `flutter analyze` and `flutter test`. With the live build, Playwright Chromium and repository development dependencies installed, set `DOSSIER_TEST_STANDALONE_WEB=1` and run `go -C backend test -race -tags=integration -count=1 -run '^TestStandalone' ./internal/api`. The fixture starts a temporary loopback HTTPS server with a test certificate, creates a disposable database, signs in, syncs, reloads, approves a phone and signs out. For PostgreSQL point `DOSSIER_TEST_POSTGRES_URL` only at a disposable test cluster with database creation rights.
 
-To roll back a local trial, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, TLS, Flutter and source settings. Keep the existing database and Go tables intact. A fresh pilot database is disposable. Never run `init-db` against production.
+For document and cleanup checks run `go -C backend test -tags=integration -race -count=1 -run '^(TestStandaloneDocument|TestStandaloneRetention|TestStandaloneWeb|TestDocumentChangeHandoff)' ./internal/api`. The handoff fixture uses the signed Next handler. With the Windows Flutter toolchain, set `DOSSIER_TEST_FLUTTER=1` and run `TestStandaloneFlutterDocumentsHTTPS` separately. It loses a real save acknowledgement, retries and restores an earlier résumé, then checks the database.
+
+To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) before resuming native writes through the bridge. Reconcile browser edits before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 
 ## Remaining dependencies
 
-The original application remains necessary for OAuth and connector flows, provider calls, AI jobs, generated document edits and restores, PDF rendering, imports, exports and additional web workflows. Some Flutter links still target legacy web pages. The standalone pilot cannot complete those handoffs. Browser parity, schema upgrades, production data measurements, real devices and providers, deployment observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).
+The original application remains necessary for OAuth and connector flows, provider calls, AI jobs, PDF rendering, imports, exports and additional web workflows. Some Flutter links still target legacy web pages. The standalone pilot cannot complete those handoffs. Browser parity, schema upgrades, production data measurements, real devices and providers, deployment observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).

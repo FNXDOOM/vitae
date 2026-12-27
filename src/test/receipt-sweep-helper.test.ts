@@ -18,7 +18,8 @@ it.skipIf(!url)("limits each sweep and preserves active and uncertain receipts",
       const rows = await db.$queryRaw<{ key: string; tokenId: string; operation: string }[]>`
         SELECT "key","tokenId",operation FROM "MobileRequest"`;
       const scores = rows.filter((row) => row.key.startsWith("sweep-"));
-      expect(rows).toHaveLength(2001 + remaining);
+      expect(rows).toHaveLength(2002 + remaining);
+      expect(rows.some((row) => row.key === "browser-retry" && row.tokenId === "web_active")).toBe(true);
       expect(rows.filter((row) => row.operation.startsWith("workspace.facts:"))).toHaveLength(1);
       expect(scores).toHaveLength(2000 + remaining);
       expect(scores.filter((row) => row.tokenId !== "revoked")).toHaveLength(1000);

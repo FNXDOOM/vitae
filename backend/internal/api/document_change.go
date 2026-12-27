@@ -5,12 +5,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 func (s *Server) documentWritesReady() bool {
-	return s.config.GoDocumentWrites && s.config.NextInternalURL != ""
+	return s.config.GoDocumentWrites && (s.config.Standalone || s.config.NextInternalURL != "")
 }
 
 func isDocumentChangeRequest(request *http.Request) bool {
@@ -31,17 +32,16 @@ type publicDocumentChange struct {
 
 func parseDocumentChange(raw json.RawMessage) (documentChange, bool) {
 	var change documentChange
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &change) != nil {
+	fields := profileFields(raw)
+	if fields == nil || json.Unmarshal(raw, &change) != nil {
 		return change, false
 	}
 	switch change.Operation {
 	case "edit":
-		return change, len(fields) == 4 && fields["operation"] != nil && fields["unitId"] != nil &&
-			fields["expected"] != nil && fields["text"] != nil && change.Expected != nil && change.Text != nil &&
-			validRegenerationUnitID(change.UnitID) && validUnitString(*change.Text, 10000)
+		return change, fields.exact("operation", "unitId", "expected", "text") &&
+			validRegenerationUnitID(change.UnitID) && validUnitString(*change.Text, 10000) && !strings.ContainsRune(*change.Text, 0)
 	case "restore":
-		return change, len(fields) == 2 && fields["operation"] != nil && fields["versionId"] != nil && validID(change.VersionID)
+		return change, fields.exact("operation", "versionId") && validID(change.VersionID)
 	}
 	return change, false
 }
@@ -51,9 +51,17 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	var input publicDocumentChange
-	if problem := s.decodeJSON(w, r, &input, 64*1024); problem != nil {
+	var raw json.RawMessage
+	if problem := s.decodeJSON(w, r, &raw, 64*1024); problem != nil {
 		s.writeAPIError(w, r, *problem)
+		return
+	}
+	var input publicDocumentChange
+	parts := profileFields(raw)
+	if !utf8.Valid(raw) || len(parts) != 5 || parts["expectedLatestVersionId"] == nil ||
+		parts["documentId"] == nil || parts["expectedApplicationRevision"] == nil || parts["expectedDocumentRevision"] == nil ||
+		parts["change"] == nil || json.Unmarshal(raw, &input) != nil {
+		s.writeValidationError(w, r, map[string]string{"change": "Send one complete document change."})
 		return
 	}
 	app, profile, fields := documentScopeFields(r)
@@ -89,7 +97,7 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 		s.writeValidationError(w, r, fields)
 		return
 	}
-	// Next checks current visibility and the receipt before freshness under
+	// Both writers check visibility and the receipt before freshness under
 	// lock. A preflight revision check here would reject valid lost replies.
 	command := documentChangeRequest{
 		ApplicationID: app, ProfileID: profile, Kind: kind, DocumentID: input.DocumentID,
@@ -100,10 +108,19 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 		s.writeAPIError(w, r, apiError{status: 413, code: "payload_too_large", message: "The document change is too large."})
 		return
 	}
-	replayed, err := s.callDocumentChange(r.Context(), r.Header.Get("Authorization"), command)
-	if err != nil {
-		s.writeInternalError(w, r, err, false)
-		return
+	var replayed bool
+	if s.config.Standalone {
+		replayed, err = s.store.ChangeDocument(r.Context(), identityFrom(r).ID, command, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+	} else {
+		replayed, err = s.callDocumentChange(r.Context(), r.Header.Get("Authorization"), command)
+		if err != nil {
+			s.writeInternalError(w, r, err, false)
+			return
+		}
 	}
 	if replayed {
 		w.Header().Set("Idempotency-Replayed", "true")

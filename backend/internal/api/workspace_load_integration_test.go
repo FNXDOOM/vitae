@@ -169,6 +169,9 @@ func TestWorkspaceReceiptSweep(t *testing.T) {
 		t.Fatalf("revoke workspace token: %d", r.Code)
 	}
 	e.issueToken(t, false)
+	e.database.Exec(`INSERT INTO "GoWebSession" (id,"expiresAt") VALUES ('web_active',?)`, e.database.Now.Add(time.Hour))
+	e.database.Exec(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt")
+		VALUES ('browser-retry','web_active','document-change:fixture','doc',?)`, e.database.Now)
 	e.database.Exec(`WITH RECURSIVE series(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM series WHERE n<3001)
 		INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt")
 		SELECT 'sweep-' || n, CASE WHEN n<=1000 THEN (SELECT id FROM "PersonalToken" LIMIT 1) ELSE 'revoked' END,

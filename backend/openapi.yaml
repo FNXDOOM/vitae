@@ -2352,8 +2352,10 @@ paths:
       description: |
         Requires documents.change. Send the application updatedAt and document revision
         from the open viewer and the newest version ID (explicit null for no history).
-        The public body and signed internal envelope are each limited to 64 KiB.
-        On an uncertain response retry only with the same key and payload.
+        The public body and serialized command are each limited to 64 KiB.
+        Use unique field names. On an uncertain response retry only with the same
+        identity, scope, key and payload. Standalone and bridge writers share
+        native device receipts. Browser sessions are scoped separately.
         A receipt acknowledges that commit; reload current content and history.
       security: [{ bearerAuth: [] }]
       parameters:

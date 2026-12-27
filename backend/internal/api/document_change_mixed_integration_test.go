@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,6 +26,57 @@ func TestDocumentChangeMixedJourney(t *testing.T) {
 	verifyDocumentChanges(t, h, h.public)
 }
 
+// Exercise an actual cutover and rollback with lost responses in both
+// directions. Both servers must recognize the other writer's receipts.
+func TestDocumentChangeHandoff(t *testing.T) {
+	t.Run("bridge edit and standalone restore", func(t *testing.T) { documentHandoff(t, true) })
+	t.Run("standalone edit and bridge restore", func(t *testing.T) { documentHandoff(t, false) })
+}
+
+func documentHandoff(t *testing.T, bridgeEdit bool) {
+	t.Helper()
+	db := storetest.New(t)
+	h := newRegenerationMixedHarness(t, db, startRegenerationMixedProcess(t, db.DatabaseURL()))
+	t.Cleanup(func() {
+		if err := h.close(); err != nil {
+			t.Error(h.process.sanitized(err.Error()))
+		}
+	})
+	t.Setenv("DOSSIER_GO_DOCUMENT_WRITES", "true")
+	h.enable()
+	cfg := h.server.config
+	cfg.Standalone, cfg.NextInternalURL, cfg.GoRegenerationEnabled = true, "", false
+	server, err := New(db.Store, h.authenticator, cfg, h.server.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := httptest.NewTLSServer(server)
+	defer direct.Close()
+	edits, restores := 0, 0
+	verifyDocumentChanges(t, h, func(method, target string, body any, key string) regenerationMixedResponse {
+		if _, ok := body.(map[string]any); ok {
+			switch key {
+			case "mixed-document-edit":
+				edits++
+				if (edits == 1) == bridgeEdit {
+					return h.public(method, target, body, key)
+				}
+			case "mixed-document-restore":
+				restores++
+				if (restores == 2) == bridgeEdit {
+					return h.public(method, target, body, key)
+				}
+			}
+		}
+		response, err := regenerationMixedDo(direct.Client(), direct.URL, method, target, body, h.publicHeaders(key))
+		if err != nil {
+			h.fail("standalone HTTPS", err)
+		}
+		return response
+	})
+	h.check(edits == 4 && restores == 2, "missing handoff requests")
+}
+
 func verifyDocumentChanges(t *testing.T, h *regenerationMixedHarness, public func(string, string, any, string) regenerationMixedResponse) {
 	t.Helper()
 	session := public("GET", "/api/mobile/v1/session", nil, "")
@@ -37,7 +89,7 @@ func verifyDocumentChanges(t *testing.T, h *regenerationMixedHarness, public fun
 	}
 	unit, found := regenerationMixedUnit(before.Units, h.ready.UnitID)
 	h.check(found, "missing summary")
-	text := "Edited 東京"
+	text := "Edited 東京 <&> \u2028 \\u2029"
 	edit := documentChangeRequest{
 		ProfileID: h.ready.ProfileID, ApplicationID: app.ID, Kind: before.Kind, DocumentID: before.ID,
 		ExpectedApplicationRevision: app.UpdatedAt, ExpectedDocumentRevision: before.UpdatedAt,

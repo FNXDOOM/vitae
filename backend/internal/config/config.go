@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,8 @@ type Config struct {
 	RequireTLS            bool
 	TrustProxy            bool
 	Standalone            bool
+	Retention             bool
+	RetentionDataDir      string
 	TLSCert               string
 	TLSKey                string
 	FlutterDir            string
@@ -100,6 +103,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		TLSKey:                getenv("DOSSIER_GO_TLS_KEY"),
 		FlutterDir:            getenv("DOSSIER_GO_FLUTTER_DIR"),
 		SourceArchive:         getenv("DOSSIER_GO_SOURCE_ARCHIVE"),
+		RetentionDataDir:      getenv("DOSSIER_GO_RETENTION_DATA_DIR"),
 		Version:               valueOr(getenv("DOSSIER_GO_VERSION"), "0.8.0"),
 		NextInternalURL:       getenv("DOSSIER_NEXT_INTERNAL_URL"),
 		DisableArbeitsagentur: strings.EqualFold(strings.TrimSpace(getenv("DOSSIER_JOBS_ARBEITSAGENTUR")), "off"),
@@ -137,6 +141,7 @@ func Parse(getenv func(string) string) (Config, error) {
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
+		"DOSSIER_GO_RETENTION":               &configuration.Retention,
 		"DOSSIER_GO_PDF_READ":                &configuration.PDFRead,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -201,6 +206,12 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.Retention && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if dir := configuration.RetentionDataDir; dir != "" && (!configuration.Retention || !filepath.IsAbs(dir) || filepath.Dir(filepath.Clean(dir)) == filepath.Clean(dir)) {
+		problems = append(problems, "DOSSIER_GO_RETENTION_DATA_DIR requires retention and an absolute private data directory")
 	}
 	if configuration.Standalone {
 		configuration.RequireTLS = true

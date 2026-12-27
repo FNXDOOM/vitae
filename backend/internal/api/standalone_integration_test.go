@@ -138,11 +138,29 @@ func TestStandaloneWeb(t *testing.T) {
 	if r := e.request(t, "POST", path, body, first); r.Code != 200 || r.Header().Get("Idempotency-Replayed") != "true" {
 		t.Fatal("web replay failed")
 	}
+	e.server.config.GoDocumentWrites = true
+	e.database.SeedDocuments()
+	_, _, edit := resumeState(t, e)
+	edit["change"] = map[string]string{"operation": "edit", "unitId": "summary", "expected": "Current summary", "text": "Browser edit"}
+	first["Idempotency-Key"] = "browser-document-edit"
+	second["Idempotency-Key"] = first["Idempotency-Key"]
+	if r := e.request(t, "POST", resumeChanges, edit, first); r.Code != 200 {
+		t.Fatalf("browser document edit: %d", r.Code)
+	}
+	if r := e.request(t, "POST", resumeChanges, edit, first); r.Code != 200 || r.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatal("lost browser edit reply")
+	}
+	if r := e.request(t, "POST", resumeChanges, edit, second); r.Code != 409 {
+		t.Fatal("another session reused the receipt")
+	}
 	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
 		t.Fatalf("web logout: %d", r.Code)
 	}
 	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
 		t.Fatal("revoked cookie accepted")
+	}
+	if e.request(t, "POST", resumeChanges, edit, first).Code != 401 {
+		t.Fatal("revoked browser replayed an edit")
 	}
 	if e.request(t, "GET", "/api/mobile/v1/profiles", nil, second).Code != 200 {
 		t.Fatal("unrelated browser revoked")
