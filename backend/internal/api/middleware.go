@@ -193,7 +193,7 @@ func (s *Server) disabledApplicationService(path string) bool {
 		return !s.config.GmailRead || !s.config.GmailDrafts || !s.config.GmailReply || s.config.NextInternalURL == ""
 	}
 	if len(parts) == 3 && parts[1] == "gmail" && parts[2] == "draft" {
-		return !s.config.GmailRead || !s.config.GmailDrafts || s.config.NextInternalURL == ""
+		return !s.savedMailReady() || !s.config.GmailDrafts
 	}
 	if len(parts) == 2 {
 		switch parts[1] {

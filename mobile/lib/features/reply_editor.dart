@@ -138,9 +138,11 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
       );
       if (mounted && scope.current() && saved == true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Reply saved in Vitae. Review it in Conversation before sending.',
+              scope.canSend
+                  ? 'Reply saved in Vitae. Review it in Conversation before sending.'
+                  : 'Reply saved in Vitae. No email was sent.',
             ),
           ),
         );

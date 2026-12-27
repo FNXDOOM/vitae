@@ -153,6 +153,25 @@ void main() {
   }
 
   if (config['journey'] == 'standalone-mail') {
+    testWidgets('Standalone: edit an unsent reply and reopen it', (t) async {
+      await launch(t);
+      await tap(t, find.text('Inbox'));
+      await wait(t, find.text('Portfolio review'));
+      await tap(t, find.text('Forma Studio'));
+      expect(find.text('Review replies on the web'), findsNothing);
+      expect(find.text('Review email on the web'), findsNothing);
+      await tap(t, find.text('Draft latest reply'));
+      await t.enterText(
+        find.widgetWithText(TextFormField, 'Your reply'),
+        'Tuesday works.',
+      );
+      await t.pump();
+      await tap(t, find.text('Save draft'));
+      await wait(t, find.textContaining('Reply saved in Vitae'));
+      await tap(t, find.text('Draft latest reply'));
+      await wait(t, find.text('Tuesday works.'));
+      expect(find.text('Review and send'), findsNothing);
+    });
     testWidgets(
       'Standalone: confirm saved mail handling and retry a lost acknowledgement',
       (t) async {

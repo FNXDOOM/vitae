@@ -2795,6 +2795,7 @@ paths:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
     get:
       summary: Open the latest unanswered incoming reply draft on a writable device
+      description: Uses saved messages only. Requires gmail.read and gmail.drafts. An active writable browser session can also use this operation in standalone mode.
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -2823,7 +2824,7 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
     post:
       summary: Save the current Vitae reply draft without sending
-      description: Reopen on conflict or uncertain delivery. Limit 64 KiB encoded, 20000 UTF-16 code units of text.
+      description: Saves text in Vitae only. Reopen on conflict or an uncertain save. Supply each field once. Limit 64 KiB encoded, 20000 UTF-16 code units of text.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3873,6 +3874,7 @@ components:
         pdf.export: { type: boolean, example: false }
         pdf.styles: { type: boolean, example: true, description: Optional preview styles available with PDF export. }
         gmail.read: { type: boolean, example: false }
+        applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }
         gmail.drafts: { type: boolean, example: false }
         gmail.reply: { type: boolean, example: false }
         gmail.delivery: { type: boolean, example: false }

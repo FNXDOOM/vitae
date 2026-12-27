@@ -48,6 +48,17 @@ try {
   await page.getByText("No drafts awaiting review", { exact: true }).waitFor({ timeout: 10000 });
   await click("Close agent drafts");
   await page.getByRole("tab", { name: "Inbox", exact: true }).click({ timeout: 10000 });
+  await page.getByRole("button", { name: /Forma Studio correspondence/ }).click({ timeout: 10000 });
+  await click("Draft latest reply");
+  const editor = page.getByRole("textbox", { name: /Your reply/ });
+  await editor.fill("Wednesday works.", { timeout: 10000 });
+  const [saved] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/gmail/draft?") && res.request().method() === "POST"),
+    click("Save draft"),
+  ]);
+  if (saved.status() !== 200) throw Error(`Browser reply save failed: ${saved.status()}`);
+  await editor.waitFor({ state: "hidden", timeout: 10000 });
+  await click("Close");
   await click("Manage saved mail");
   const openMail = () => page.getByRole("button", { name: /Portfolio review/ }).click({ timeout: 10000 });
   await openMail();

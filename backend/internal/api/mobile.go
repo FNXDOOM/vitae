@@ -299,6 +299,9 @@ func (s *Server) handleListProfiles(writer http.ResponseWriter, request *http.Re
 
 func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
+	if s.config.Standalone {
+		allowed["applications.web"] = false
+	}
 	for area, enabled := range s.workspaceAreas() {
 		if !enabled {
 			continue
@@ -429,6 +432,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.savedMailReady() {
 		allowed["gmail.read"] = true
 		allowed["inbox.read"] = true
+		if s.config.GmailDrafts && !identity.ReadOnly {
+			allowed["gmail.drafts"] = true
+		}
 		if s.config.InboxManage && !identity.ReadOnly {
 			allowed["inbox.manage"] = true
 			if s.config.InboxMove {
@@ -445,11 +451,8 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 			if s.config.GmailDelivery && !identity.ReadOnly {
 				allowed["gmail.delivery"] = true
 			}
-			if s.config.GmailDrafts && !identity.ReadOnly {
-				allowed["gmail.drafts"] = true
-				if s.config.GmailReply {
-					allowed["gmail.reply"] = true
-				}
+			if allowed["gmail.drafts"] && s.config.GmailReply {
+				allowed["gmail.reply"] = true
 			}
 		}
 		if s.config.CalendarRead {

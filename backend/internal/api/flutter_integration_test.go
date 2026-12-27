@@ -75,6 +75,7 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	e := standaloneAPI(t)
 	e.server.config.GmailRead = true
 	e.server.config.InboxManage = true
+	e.server.config.GmailDrafts = true
 	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
 		VALUES ('native-mail','native-gmail','native-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, e.database.Now.Format(time.RFC3339Nano))
 	server := httptest.NewTLSServer(e.server)
@@ -83,7 +84,9 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 		"profile": "profile-1", "application": "app-sent", "token": e.issueToken(t, false), "journey": "standalone-mail",
 	})
 	var ok bool
-	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally')
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally' AND "replyDraft"='Tuesday works.')
+		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
+		AND NOT EXISTS(SELECT 1 FROM "GmailReplyDelivery")
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok {
 		t.Fatal("mail handling did not commit exactly once", err)
 	}

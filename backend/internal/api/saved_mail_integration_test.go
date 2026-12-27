@@ -40,6 +40,9 @@ func verifySavedMailHandoff(t *testing.T, h *regenerationMixedHarness, bridge, d
 		return local.body
 	}
 	for i, action := range []string{"LINK", "HANDLE", "REOPEN", "MOVE", "UNLINK", "DISMISS"} {
+		if action == "HANDLE" {
+			verifyReplyHandoff(t, h, bridge, direct, compare)
+		}
 		view := "linked"
 		if action == "LINK" || action == "DISMISS" {
 			view = "unlinked"
@@ -102,7 +105,6 @@ func TestStandaloneSavedMail(t *testing.T) {
 		get(path, writer, 404)
 	}
 	e.server.config.GmailRead = true
-	e.server.config.GmailDrafts = true
 	e.server.config.GmailDelivery = true
 	e.server.config.GmailReply = true
 	get(linked, writer, 404)

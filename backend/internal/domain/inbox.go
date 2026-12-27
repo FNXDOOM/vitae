@@ -2,6 +2,18 @@ package domain
 
 import "time"
 
+type ReplyEdit struct {
+	EmailID  string `json:"emailId"`
+	Revision string `json:"revision"`
+	Body     string `json:"body"`
+}
+
+type ReplyDraft struct {
+	ReplyEdit
+	Subject string `json:"subject"`
+	From    string `json:"from"`
+}
+
 // Only inbox headers carry an application ID. Conversation headers carry
 // direction instead. Neither projection exposes message or provider IDs.
 type SavedMailHeader struct {

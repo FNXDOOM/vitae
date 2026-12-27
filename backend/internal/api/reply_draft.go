@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 var draftRevision = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -26,22 +27,45 @@ func (s *Server) replyDraft(w http.ResponseWriter, r *http.Request) {
 		fields["profileId"] = "Choose one profile."
 	}
 	payload := map[string]any{"operation": "open", "applicationId": app, "profileId": profile}
+	var edit *domain.ReplyEdit
 	if r.Method == http.MethodPost {
-		var input draftUpdate
-		if problem := s.decodeJSON(w, r, &input, 64<<10); problem != nil {
+		var input domain.ReplyEdit
+		var raw json.RawMessage
+		if problem := s.decodeJSON(w, r, &raw, 64<<10); problem != nil {
 			s.writeAPIError(w, r, *problem)
 			return
 		}
-		if !validID(input.EmailID) || !draftRevision.MatchString(input.Revision) {
+		if !profileFields(raw).exact("emailId", "revision", "body") || json.Unmarshal(raw, &input) != nil {
+			s.writeValidationError(w, r, map[string]string{"body": "Send one reply with its ID and revision."})
+			return
+		}
+		if !mobileResourceID.MatchString(input.EmailID) || !draftRevision.MatchString(input.Revision) {
 			fields["revision"] = "Open the latest reply."
 		}
-		if input.Body == nil || !validUnitString(*input.Body, 20000) || strings.ContainsRune(*input.Body, 0) {
+		if !validUnitString(input.Body, 20000) || strings.ContainsRune(input.Body, 0) {
 			fields["body"] = "Enter up to 20,000 characters."
 		}
+		edit = &input
 		payload["operation"], payload["emailId"], payload["revision"], payload["body"] = "save", input.EmailID, input.Revision, input.Body
+	}
+	if !mobileResourceID.MatchString(app) || !mobileResourceID.MatchString(profile) {
+		fields["profileId"] = "Choose a valid profile and application."
 	}
 	if len(fields) > 0 {
 		s.writeValidationError(w, r, fields)
+		return
+	}
+	if s.config.Standalone {
+		draft, err := s.store.ReplyDraft(r.Context(), identityFrom(r).ID, profile, app, edit, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+		} else if edit != nil {
+			s.writeJSON(w, r, 200, map[string]bool{"applied": true})
+		} else if draft != nil && (!validID(draft.EmailID) || !validUnitString(draft.Body, 20000)) {
+			s.replyDraftError(w, r, errRegenerationUnavailable)
+		} else {
+			s.writeJSON(w, r, 200, map[string]any{"draft": draft})
+		}
 		return
 	}
 	reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileDraftPath, payload)

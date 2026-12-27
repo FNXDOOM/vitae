@@ -180,7 +180,7 @@ func runFullstackJourney(t *testing.T, scenario string) {
 			"DOSSIER_GO_WORKSPACE_STARTUPS", "DOSSIER_GO_WORKSPACE_JUMP",
 			"DOSSIER_GO_POSITIONS", "DOSSIER_GO_PDF_READ", "DOSSIER_GO_GMAIL_READ", "DOSSIER_GO_CALENDAR_READ", "DOSSIER_GO_GMAIL_DRAFTS", "DOSSIER_GO_GMAIL_REPLY", "DOSSIER_GO_CALENDAR_CREATE", "DOSSIER_GO_CALENDAR_CHANGE":
 			if scenario == "reads" || scenario == "flutter" ||
-				(scenario == "saved-mail" && (name == "DOSSIER_GO_GMAIL_READ" || name == "DOSSIER_GO_INBOX_MOVE")) {
+				(scenario == "saved-mail" && (name == "DOSSIER_GO_GMAIL_READ" || name == "DOSSIER_GO_INBOX_MOVE" || name == "DOSSIER_GO_GMAIL_DRAFTS")) {
 				return "true"
 			}
 			return "false"

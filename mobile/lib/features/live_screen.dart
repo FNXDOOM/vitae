@@ -506,6 +506,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       pdf: _capabilities['pdf.export'] == true,
       styles: _capabilities['pdf.styles'] == true,
       gmail: _capabilities['gmail.read'] == true,
+      webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
       reply: _capabilities['gmail.reply'] == true,
       delivery: _capabilities['gmail.delivery'] == true,
@@ -557,6 +558,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.pdf == next.pdf &&
         open.styles == next.styles &&
         open.gmail == next.gmail &&
+        open.webApplication == next.webApplication &&
         open.drafts == next.drafts &&
         open.reply == next.reply &&
         open.delivery == next.delivery &&
@@ -733,7 +735,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                 if (item.interviewAt != null)
                   'Interview ${formatLongDate(item.interviewAt!)} · ${formatClock(item.interviewAt!)}',
                 if (item.sentAt == null)
-                  'Mark it as sent from the stage menu, or send it from the web app.',
+                  scope.webApplication
+                      ? 'Mark it as sent from the stage menu, or send it from the web app.'
+                      : 'Mark it as sent from the stage menu.',
               ].where((text) => text.isNotEmpty).join('\n'),
             ),
             if (_capabilities['workspace.facts.read'] == true)
@@ -871,13 +875,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                           generation == _detailsGeneration &&
                           identical(_detailsScope.value, scope),
                     ),
-                  if (scope.drafts)
+                  if (scope.drafts && scope.webApplication)
                     TextButton.icon(
                       onPressed: () => openWeb(tab: 'conversation'),
                       icon: const Icon(Icons.open_in_new),
                       label: const Text('Review replies on the web'),
                     ),
-                  if (scope.gmail)
+                  if (scope.gmail && scope.webApplication)
                     TextButton.icon(
                       onPressed: () => openWeb(tab: 'email'),
                       icon: const Icon(Icons.open_in_new),
@@ -903,7 +907,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                           identical(_detailsScope.value, scope),
                       refresh: () => unawaited(_run(_sync)),
                     ),
-                  if (scope.calendar)
+                  if (scope.calendar && scope.webApplication)
                     TextButton.icon(
                       onPressed: () => openWeb(),
                       icon: const Icon(Icons.open_in_new),
@@ -1877,6 +1881,7 @@ class _LiveDetailsScope {
     required this.pdf,
     required this.styles,
     required this.gmail,
+    required this.webApplication,
     required this.drafts,
     required this.reply,
     required this.delivery,
@@ -1899,6 +1904,7 @@ class _LiveDetailsScope {
   final bool pdf;
   final bool styles;
   final bool gmail;
+  final bool webApplication;
   final bool drafts;
   final bool reply;
   final bool delivery;

@@ -68,6 +68,7 @@ type Store interface {
 	ChangeProfileSkill(context.Context, string, string, string, domain.SkillEdit, time.Time) (bool, error)
 	InboxMessages(context.Context, string, string, string, bool, time.Time) ([]domain.InboxMessage, error)
 	SavedMailHeaders(context.Context, string, string, string, time.Time) ([]domain.SavedMailHeader, error)
+	ReplyDraft(context.Context, string, string, string, *domain.ReplyEdit, time.Time) (*domain.ReplyDraft, error)
 	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)
 	EditDetails(context.Context, string, string, string, string, domain.DetailEdit, time.Time) (bool, error)
 	ChangeActivity(context.Context, string, string, string, string, domain.ActivityChange, time.Time) (bool, error)

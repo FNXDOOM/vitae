@@ -191,6 +191,16 @@ func TestStandaloneWeb(t *testing.T) {
 	if r := e.request(t, "POST", mail, dismiss, second); r.Code != 409 {
 		t.Fatal("another session replayed shared mail dismissal")
 	}
+	e.server.config.GmailDrafts = true
+	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,"sentAt")
+		VALUES ('browser-draft','browser-gmail','browser-thread','app-sent','INCOMING',?)`, decisionStamp)
+	reply := map[string]string{"emailId": "browser-draft", "revision": auth.HashToken(""), "body": "Browser reply"}
+	if e.request(t, "POST", localReplyPath, reply, first).Code != 200 || e.request(t, "POST", localReplyPath, reply, second).Code != 409 {
+		t.Fatal("stale browser reply edit")
+	}
+	if saved := decodeBody[openedReply](t, e.request(t, "GET", localReplyPath, nil, second)); saved.Draft == nil || saved.Draft.Body != "Browser reply" {
+		t.Fatal("missing browser reply")
+	}
 	if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, first); r.Code != 204 {
 		t.Fatalf("web logout: %d", r.Code)
 	}
@@ -199,6 +209,9 @@ func TestStandaloneWeb(t *testing.T) {
 	}
 	if e.request(t, "GET", inbox, nil, first).Code != 401 || e.request(t, "POST", mail, dismiss, first).Code != 401 {
 		t.Fatal("revoked browser accessed saved mail")
+	}
+	if e.request(t, "GET", localReplyPath, nil, first).Code != 401 || e.request(t, "POST", localReplyPath, reply, first).Code != 401 {
+		t.Fatal("revoked browser accessed reply draft")
 	}
 	first["Idempotency-Key"] = "browser-agent-decision"
 	if e.request(t, "POST", decisionPath, decision, first).Code != 401 {
@@ -226,6 +239,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	enableStandaloneDecisions(e)
 	pendingDecision(e.database, "profile-1", "web-dismiss", "dismiss")
 	e.server.config.GmailRead = true
+	e.server.config.GmailDrafts = true
 	e.server.config.InboxManage = true
 	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
 		VALUES ('web-mail','web-gmail','web-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, decisionStamp)
@@ -246,7 +260,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser dismissal did not commit exactly once", err)
 	}
 	var handled bool
-	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='web-mail' AND "handledAt" IS NOT NULL AND body='Saved locally')
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='web-mail' AND "handledAt" IS NOT NULL AND body='Saved locally' AND "replyDraft"='Wednesday works.')
+		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
+		AND NOT EXISTS(SELECT 1 FROM "GmailReplyDelivery")
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&handled); err != nil || !handled {
 		t.Fatal("browser mail handling did not commit exactly once", err)
 	}
