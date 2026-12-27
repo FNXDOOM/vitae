@@ -192,6 +192,16 @@ func TestStandaloneWeb(t *testing.T) {
 		t.Fatal("another session replayed shared mail dismissal")
 	}
 	e.server.config.GmailDrafts = true
+	e.server.config.GmailStatus = true
+	if decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities["gmail.status"] {
+		t.Fatal("native receipt checks advertised to browser")
+	}
+	for _, kind := range []string{"reply", "delivery"} {
+		target := "/api/mobile/v1/applications/app-sent/gmail/" + kind + "/" + auth.HashToken("fixture") + "?profileId=profile-1"
+		if r := e.request(t, "GET", target, nil, first); r.Code != 404 {
+			t.Fatalf("browser receipt check: %d", r.Code)
+		}
+	}
 	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,"sentAt")
 		VALUES ('browser-draft','browser-gmail','browser-thread','app-sent','INCOMING',?)`, decisionStamp)
 	reply := map[string]string{"emailId": "browser-draft", "revision": auth.HashToken(""), "body": "Browser reply"}

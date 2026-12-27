@@ -431,6 +431,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed["documents.refine"] = s.documentAIReady() && !identity.ReadOnly
 	if s.savedMailReady() {
 		allowed["gmail.read"] = true
+		if s.config.Standalone && s.config.GmailStatus && !identity.ReadOnly && !identity.Web {
+			allowed["gmail.status"] = true
+		}
 		allowed["inbox.read"] = true
 		if s.config.GmailDrafts && !identity.ReadOnly {
 			allowed["gmail.drafts"] = true

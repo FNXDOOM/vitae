@@ -35,8 +35,15 @@ func (s *Server) gmailCommand(w http.ResponseWriter, r *http.Request, delivery b
 	}
 	payload := map[string]string{"applicationId": app, "profileId": profile}
 	status := r.Method == http.MethodGet
+	if s.config.Standalone && (!status || !s.config.GmailStatus || !s.config.GmailRead || identityFrom(r).Web) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
 	review := false
 	if status {
+		if !mobileResourceID.MatchString(app) || !mobileResourceID.MatchString(profile) {
+			fields["profileId"] = "Choose a valid profile and application."
+		}
 		receipt := r.PathValue("receipt")
 		if !draftRevision.MatchString(receipt) {
 			fields["receipt"] = "Invalid receipt."
@@ -78,6 +85,19 @@ func (s *Server) gmailCommand(w http.ResponseWriter, r *http.Request, delivery b
 	}
 	if len(fields) > 0 {
 		s.writeValidationError(w, r, fields)
+		return
+	}
+	if s.config.Standalone {
+		sent, err := s.store.MailSent(r.Context(), identityFrom(r).ID, profile, app, payload["receipt"], delivery, s.now().UTC())
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		result := "UNKNOWN"
+		if sent {
+			result = "SENT"
+		}
+		s.writeJSON(w, r, 200, map[string]string{"status": result})
 		return
 	}
 	reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileReplyPath, payload)

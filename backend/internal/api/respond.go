@@ -62,7 +62,7 @@ func (s *Server) writeAPIError(
 		s.logger.Error("request failed",
 			"error_type", apiErr.code,
 			"request_id", writer.Header().Get("X-Request-ID"),
-			"path", request.URL.Path,
+			"path", logPath(request),
 		)
 	}
 	s.writeJSON(writer, request, apiErr.status, errorResponse{Error: errorBody{
@@ -116,7 +116,7 @@ func (s *Server) storeError(writer http.ResponseWriter, request *http.Request, e
 		s.logger.Error("store request failed",
 			"error_type", fmt.Sprintf("%T", err),
 			"request_id", writer.Header().Get("X-Request-ID"),
-			"path", request.URL.Path,
+			"path", logPath(request),
 		)
 	}
 	s.writeAPIError(writer, request, apiErr)

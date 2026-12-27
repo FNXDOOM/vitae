@@ -509,6 +509,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
       reply: _capabilities['gmail.reply'] == true,
+      mailStatus: _capabilities['gmail.status'] == true,
       delivery: _capabilities['gmail.delivery'] == true,
       calendar: _capabilities['calendar.read'] == true,
       schedule: _capabilities['calendar.create'] == true,
@@ -561,6 +562,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.webApplication == next.webApplication &&
         open.drafts == next.drafts &&
         open.reply == next.reply &&
+        open.mailStatus == next.mailStatus &&
         open.delivery == next.delivery &&
         ((!next.reply && !next.pdf && !next.delivery) ||
             open.application.revision == next.application.revision) &&
@@ -839,8 +841,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (scope.delivery && scope.gmail)
+            if ((scope.delivery || scope.mailStatus) && scope.gmail)
               ApplicationDelivery(
+                canSend: scope.delivery,
                 key: ObjectKey(scope),
                 api: api,
                 device: device,
@@ -863,8 +866,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             if (scope.gmail || scope.calendar)
               Wrap(
                 children: [
-                  if (scope.drafts)
+                  if (scope.drafts || scope.mailStatus)
                     ReplyEditorButton(
+                      canDraft: scope.drafts,
+                      canCheck: scope.mailStatus,
                       canSend: scope.reply,
                       api: api,
                       device: device,
@@ -1884,6 +1889,7 @@ class _LiveDetailsScope {
     required this.webApplication,
     required this.drafts,
     required this.reply,
+    required this.mailStatus,
     required this.delivery,
     required this.calendar,
     required this.schedule,
@@ -1907,6 +1913,7 @@ class _LiveDetailsScope {
   final bool webApplication;
   final bool drafts;
   final bool reply;
+  final bool mailStatus;
   final bool delivery;
   final bool calendar;
   final bool schedule;

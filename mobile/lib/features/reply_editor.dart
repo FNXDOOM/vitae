@@ -12,6 +12,8 @@ class ReplyEditorButton extends StatefulWidget {
     required this.application,
     required this.current,
     this.canSend = false,
+    this.canCheck = false,
+    this.canDraft = true,
   });
 
   final LiveApi api;
@@ -19,6 +21,7 @@ class ReplyEditorButton extends StatefulWidget {
   final String profile, application;
   final bool Function() current;
   final bool canSend;
+  final bool canCheck, canDraft;
   ReplyReceiptStore get receipts =>
       ReplyReceiptStore(device, profile, application);
 
@@ -43,6 +46,8 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.receipts.key != widget.receipts.key ||
         oldWidget.canSend != widget.canSend ||
+        oldWidget.canCheck != widget.canCheck ||
+        oldWidget.canDraft != widget.canDraft ||
         oldWidget.api != widget.api) {
       loading = false;
       notice = null;
@@ -53,7 +58,7 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
 
   Future<void> restore() async {
     final version = ++generation;
-    if (!widget.canSend) return;
+    if (!widget.canSend && !widget.canCheck) return;
     try {
       final saved = await widget.receipts.read();
       if (mounted && generation == version) setState(() => receipts = saved);
@@ -68,7 +73,9 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
 
   Future<void> check(String emailId, String receipt) async {
     final scope = widget;
-    if (loading || !scope.current() || !scope.canSend) return;
+    if (loading || !scope.current() || !(scope.canSend || scope.canCheck)) {
+      return;
+    }
     final version = ++generation;
     setState(() => loading = true);
     var confirmed = false;
@@ -99,7 +106,7 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
 
   Future<void> open() async {
     final scope = widget;
-    if (loading || !scope.current()) return;
+    if (loading || !scope.current() || !scope.canDraft) return;
     final version = ++generation;
     setState(() => loading = true);
     try {
@@ -171,11 +178,12 @@ class _ReplyEditorButtonState extends State<ReplyEditorButton> {
   @override
   Widget build(BuildContext context) => Wrap(
     children: [
-      TextButton.icon(
-        onPressed: loading ? null : open,
-        icon: const Icon(Icons.reply),
-        label: Text(loading ? 'Opening reply…' : 'Draft latest reply'),
-      ),
+      if (widget.canDraft)
+        TextButton.icon(
+          onPressed: loading ? null : open,
+          icon: const Icon(Icons.reply),
+          label: Text(loading ? 'Opening reply…' : 'Draft latest reply'),
+        ),
       for (final entry in receipts.entries)
         TextButton.icon(
           onPressed: loading ? null : () => check(entry.key, entry.value),

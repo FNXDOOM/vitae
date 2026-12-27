@@ -80,6 +80,7 @@ type Config struct {
 	GmailDrafts           bool
 	GmailReply            bool
 	GmailDelivery         bool
+	GmailStatus           bool
 	CalendarRead          bool
 	CalendarCreate        bool
 	CalendarChange        bool
@@ -190,6 +191,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_GMAIL_DRAFTS":            &configuration.GmailDrafts,
 		"DOSSIER_GO_GMAIL_REPLY":             &configuration.GmailReply,
 		"DOSSIER_GO_GMAIL_DELIVERY":          &configuration.GmailDelivery,
+		"DOSSIER_GO_GMAIL_STATUS":            &configuration.GmailStatus,
 		"DOSSIER_GO_CALENDAR_READ":           &configuration.CalendarRead,
 		"DOSSIER_GO_CALENDAR_CREATE":         &configuration.CalendarCreate,
 		"DOSSIER_GO_CALENDAR_CHANGE":         &configuration.CalendarChange,
@@ -211,6 +213,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.Retention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_RETENTION requires standalone mode")
+	}
+	if configuration.GmailStatus && (!configuration.Standalone || !configuration.GmailRead) {
+		problems = append(problems, "DOSSIER_GO_GMAIL_STATUS requires standalone mode and Gmail read")
 	}
 	if configuration.AgentDecisions && (!configuration.Standalone || !configuration.AgentReview || !configuration.AgentDocuments) {
 		problems = append(problems, "DOSSIER_GO_AGENT_DECISIONS requires standalone mode, agent review and agent documents")

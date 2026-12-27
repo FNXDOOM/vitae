@@ -11,6 +11,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vitae_mobile/data/demo_data.dart';
 import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/data/reply_receipt_store.dart';
 import 'package:vitae_mobile/design/tokens.dart';
 import 'package:vitae_mobile/design/widgets.dart';
 import 'package:vitae_mobile/features/pdf_proof.dart';
@@ -153,6 +154,29 @@ void main() {
   }
 
   if (config['journey'] == 'standalone-mail') {
+    testWidgets('Standalone: check old receipts without sending', (t) async {
+      final replies = ReplyReceiptStore(device, profile, application);
+      final deliveries = ReplyReceiptStore(
+        device,
+        profile,
+        application,
+        delivery: true,
+      );
+      await replies.reserve('native-mail', 'a' * 64);
+      await deliveries.reserve('follow-up', 'b' * 64);
+      await launch(t);
+      await tap(t, find.text('Inbox'));
+      await wait(t, find.text('Portfolio review'));
+      await tap(t, find.text('Forma Studio'));
+      await tap(t, find.text('Check reply status'));
+      await wait(t, find.textContaining('Delivery unconfirmed'));
+      expect(await replies.read(), {'native-mail': 'a' * 64});
+      expect(find.text('Review saved follow-up'), findsNothing);
+      await tap(t, find.text('Check follow-up delivery'));
+      await wait(t, find.text('Gmail accepted the message.'));
+      expect(await deliveries.read(), isEmpty);
+      expect(await replies.read(), {'native-mail': 'a' * 64});
+    });
     testWidgets('Standalone: edit an unsent reply and reopen it', (t) async {
       await launch(t);
       await tap(t, find.text('Inbox'));

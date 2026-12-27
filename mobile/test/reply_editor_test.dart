@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:vitae_mobile/data/live_api.dart';
 import 'package:vitae_mobile/data/reply_receipt_store.dart';
 import 'package:vitae_mobile/features/reply_editor.dart';
+import 'package:vitae_mobile/features/application_delivery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,75 @@ import 'package:http/testing.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets(
+    'status-only devices keep unknown receipts and have no send or draft controls',
+    (tester) async {
+      const origin = 'https://dossier.example';
+      final device = Device(Uri.parse(origin), 'token', deviceId: 'phone');
+      final reply = ReplyReceiptStore(device, 'profile', 'app');
+      final delivery = ReplyReceiptStore(
+        device,
+        'profile',
+        'app',
+        delivery: true,
+      );
+      await reply.reserve('message', 'a' * 64);
+      await delivery.reserve('application', 'b' * 64);
+      final reads = <String>[];
+      final api = LiveApi(
+        origin,
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          reads.add(request.url.path);
+          return http.Response('{"status":"UNKNOWN"}', 200);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ReplyEditorButton(
+                  api: api,
+                  device: device,
+                  profile: 'profile',
+                  application: 'app',
+                  current: () => true,
+                  canDraft: false,
+                  canCheck: true,
+                ),
+                ApplicationDelivery(
+                  api: api,
+                  device: device,
+                  profile: 'profile',
+                  application: 'app',
+                  initial: true,
+                  current: () => true,
+                  refresh: () async {},
+                  canSend: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Check reply status',
+        'Check application delivery',
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Draft latest reply'), findsNothing);
+      expect(find.text('Review application email'), findsNothing);
+      expect(find.text('Review and send'), findsNothing);
+      expect(reads, hasLength(2));
+      expect(await reply.read(), {'message': 'a' * 64});
+      expect(await delivery.read(), {'application': 'b' * 64});
+    },
+  );
   test('receipt isolation, concurrent reservation and stale cleanup', () async {
     final device = Device(
       Uri.parse('https://dossier.example'),

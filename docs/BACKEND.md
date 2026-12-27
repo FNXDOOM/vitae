@@ -176,6 +176,7 @@ All switches default off. In bridge mode, pair each Go flag with the correspondi
 | `pdf.export`, `pdf.styles` | `DOSSIER_GO_PDF_READ` | `DOSSIER_MOBILE_PDF_READ` |
 | `gmail.read` | `DOSSIER_GO_GMAIL_READ` | `DOSSIER_MOBILE_GMAIL_READ` |
 | `gmail.drafts` (writable clients, requires Gmail read, independent of inbox management) | `DOSSIER_GO_GMAIL_DRAFTS` | `DOSSIER_MOBILE_GMAIL_DRAFTS` in bridge mode |
+| `gmail.status` (standalone only, requires Gmail read and the original writable pairing; checks reply and application delivery receipts without enabling sends) | `DOSSIER_GO_GMAIL_STATUS` | None |
 | `gmail.reply` (writable devices, requires both Gmail read and draft flag pairs) | `DOSSIER_GO_GMAIL_REPLY` | `DOSSIER_MOBILE_GMAIL_REPLY` |
 | `calendar.read` | `DOSSIER_GO_CALENDAR_READ` | `DOSSIER_MOBILE_CALENDAR_READ` |
 | `calendar.create` (writable devices, requires both Calendar read flags) | `DOSSIER_GO_CALENDAR_CREATE` | `DOSSIER_MOBILE_CALENDAR_CREATE` |

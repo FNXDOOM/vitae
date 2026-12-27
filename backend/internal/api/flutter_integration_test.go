@@ -76,17 +76,25 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	e.server.config.GmailRead = true
 	e.server.config.InboxManage = true
 	e.server.config.GmailDrafts = true
+	e.server.config.GmailStatus = true
+	token := e.issueToken(t, false)
+	identity, err := e.database.Store.VerifyPersonalToken(t.Context(), auth.HashToken(token), e.auth.Fingerprint(), e.database.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := auth.HashToken(`["delivery",{"applicationId":"app-sent","profileId":"profile-1","tokenId":"` + identity.ID + `"},"` + strings.Repeat("b", 64) + `"]`)
+	e.database.Exec(`INSERT INTO "GmailReplyDelivery" ("incomingHash","bodyHash","mobileReceipt","sentId") VALUES ('old-application','fixture',?,'confirmed')`, handle)
 	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
 		VALUES ('native-mail','native-gmail','native-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, e.database.Now.Format(time.RFC3339Nano))
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
-		"profile": "profile-1", "application": "app-sent", "token": e.issueToken(t, false), "journey": "standalone-mail",
+		"profile": "profile-1", "application": "app-sent", "token": token, "journey": "standalone-mail",
 	})
 	var ok bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally' AND "replyDraft"='Tuesday works.')
 		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
-		AND NOT EXISTS(SELECT 1 FROM "GmailReplyDelivery")
+		AND (SELECT COUNT(*) FROM "GmailReplyDelivery")=1 AND EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "sentId"='confirmed')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok {
 		t.Fatal("mail handling did not commit exactly once", err)
 	}

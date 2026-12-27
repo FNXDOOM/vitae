@@ -42,6 +42,16 @@ func (w *statusRecorder) Write(payload []byte) (int, error) {
 	return w.ResponseWriter.Write(payload)
 }
 
+func logPath(request *http.Request) string {
+	path := request.URL.Path
+	for _, marker := range []string{"/gmail/reply/", "/gmail/delivery/"} {
+		if prefix, _, found := strings.Cut(path, marker); found {
+			return prefix + marker + "{receipt}"
+		}
+	}
+	return path
+}
+
 func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestID, err := randomid.New("req_")
@@ -61,7 +71,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 				s.logger.Error("panic recovered",
 					"error_type", fmt.Sprintf("%T", recovered),
 					"request_id", requestID,
-					"path", request.URL.Path,
+					"path", logPath(request),
 				)
 				if !recorder.wrote {
 					s.writeAPIError(recorder, request, apiError{
@@ -73,7 +83,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 			}
 			s.logger.Info("http request",
 				"method", request.Method,
-				"path", request.URL.Path,
+				"path", logPath(request),
 				"status", recorder.status,
 				"duration_ms", float64(time.Since(started).Microseconds())/1000,
 				"request_id", requestID,
@@ -185,6 +195,9 @@ func (s *Server) disabledApplicationService(path string) bool {
 	}
 	if len(parts) == 3 && parts[1] == "calendar" && parts[2] == "schedule" {
 		return !s.config.CalendarRead || !s.config.CalendarCreate || s.config.NextInternalURL == ""
+	}
+	if s.config.Standalone && len(parts) == 4 && parts[1] == "gmail" && (parts[2] == "reply" || parts[2] == "delivery") {
+		return !s.config.GmailRead || !s.config.GmailStatus
 	}
 	if len(parts) >= 3 && parts[1] == "gmail" && parts[2] == "delivery" {
 		return !s.config.GmailRead || !s.config.GmailDelivery || s.config.NextInternalURL == ""

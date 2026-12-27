@@ -12,11 +12,13 @@ class ApplicationDelivery extends StatefulWidget {
     required this.initial,
     required this.current,
     required this.refresh,
+    this.canSend = true,
   });
   final LiveApi api;
   final Device device;
   final String profile, application;
   final bool initial;
+  final bool canSend;
   final bool Function() current;
   final Future<void> Function() refresh;
   @override
@@ -81,7 +83,7 @@ class _ApplicationDeliveryState extends State<ApplicationDelivery> {
         );
         if (!accepted) throw const LiveError('Unconfirmed');
       } else {
-        if (pending.isNotEmpty) return;
+        if (!scope.canSend || pending.isNotEmpty) return;
         final data = await scope.api.delivery(
           scope.device,
           scope.profile,
@@ -166,7 +168,7 @@ class _ApplicationDeliveryState extends State<ApplicationDelivery> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (pending.isEmpty)
+      if (widget.canSend && pending.isEmpty)
         TextButton.icon(
           icon: const Icon(Icons.outgoing_mail),
           label: Text(

@@ -33,6 +33,22 @@ func TestStandaloneRequiresSecureTransport(t *testing.T) {
 	}
 }
 
+func TestStandaloneMailStatusConfig(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_GMAIL_STATUS": "true"}
+	parse := func() error { _, err := config.Parse(func(k string) string { return env[k] }); return err }
+	if parse() == nil {
+		t.Fatal("standalone status setting allowed in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if parse() == nil {
+		t.Fatal("status enabled without Gmail read")
+	}
+	env["DOSSIER_GO_GMAIL_READ"] = "true"
+	if err := parse(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
 	environment := map[string]string{
