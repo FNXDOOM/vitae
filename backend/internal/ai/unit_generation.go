@@ -77,13 +77,13 @@ func (factory *UnitFactory) Generate(ctx context.Context, execution store.UnitEx
 		return store.UnitAnswer{}, err
 	}
 	options := defaultTaskOptions(values)
-	provider := factory.createProvider(config)
 	if before != nil {
-		// Commit before any model endpoint selection, discovery, load or chat.
+		// Commit before provider construction, detection, local discovery or chat.
 		if err := before(ctx); err != nil {
 			return store.UnitAnswer{}, err
 		}
 	}
+	provider := factory.createProvider(config)
 	answer, err := regenerateUnit(ctx, provider, execution, profile, options)
 	if err != nil {
 		return store.UnitAnswer{}, err

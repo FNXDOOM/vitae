@@ -2520,7 +2520,8 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
   /api/mobile/v1/applications/{id}/documents/{kind}/ai:
     post:
-      summary: Generate a missing document or refine a saved document
+      summary: Independently generate a missing document or refine a saved document
+      description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a real configured worker. The native paired-device path persists its command before waking the shared Go worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -3873,7 +3874,7 @@ components:
         applications.firstSend: { type: boolean, example: true, description: Atomic first-send snapshots and non-draft creation. }
         session.refresh: { type: boolean, example: false }
         documents.read: { type: boolean, example: true, description: 'Scoped persisted units, trimming data, and version history; not a rendered preview.' }
-        documents.generate: { type: boolean, example: false }
+        documents.generate: { type: boolean, example: false, description: True when a writable personal device has either the signed bridge or the fully configured independent whole-document executor. Standalone browser-cookie and acknowledgement-only workers cannot start tasks. }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
@@ -3881,7 +3882,7 @@ components:
           type: boolean
           example: false
           description: True when a signed bridge or fully configured independent unit executor exists and a writable personal device may use it. Standalone browser-cookie callers are excluded; read-only status for their own work may remain available.
-        documents.refine: { type: boolean, example: false }
+        documents.refine: { type: boolean, example: false, description: Only exposed when the corresponding generation/refinement executor is available to the writable paired device. Status checks do not grant new work. }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }

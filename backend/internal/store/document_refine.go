@@ -1,0 +1,224 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/randomid"
+)
+
+func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, execution DocumentExecution, source checkedDocument, answer DocumentAnswer, now time.Time, result *DocumentOutcome) error {
+	if execution.Original == nil || !source.units.Valid || answer.Reply == "" || answer.Tone != "" && execution.Scope.Kind != domain.DocumentKindCoverLetter {
+		return ErrValidation
+	}
+	var previousTone string
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT tone FROM "Application" WHERE id=?`), execution.Scope.ApplicationID).Scan(&previousTone); err != nil {
+		return err
+	}
+	if answer.Tone != "" && !validDocumentTone(answer.Tone) {
+		return ErrValidation
+	}
+	var docRevision timestamp
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT "updatedAt" FROM "Document" WHERE id=? AND "applicationId"=? AND kind=?`), execution.Original.ID, execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&docRevision); err != nil {
+		return err
+	}
+	if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "ChatMessage" SET id=id WHERE id=? AND "applicationId"=? AND role='USER' AND text=?`), execution.MessageID, execution.Scope.ApplicationID, execution.Request)); err != nil {
+		return err
+	}
+	units := domain.ParseDocumentUnits(source.units.Raw)
+	if units == nil {
+		return ErrConflict
+	}
+	before, err := json.Marshal(units)
+	if err != nil {
+		return err
+	}
+	var leftAlone []string
+	appliedReferences := make([]refinedReference, 0, len(answer.Edits))
+	appliedEdits := make([]DocumentEdit, 0, len(answer.Edits))
+	for _, edit := range answer.Edits {
+		if edit.Document != execution.Scope.Kind {
+			return ErrConflict
+		}
+		found := -1
+		for index := range units {
+			if units[index].ID == edit.UnitID {
+				found = index
+				break
+			}
+		}
+		if found < 0 {
+			continue
+		}
+		if units[found].Text != edit.PreviousText {
+			leftAlone = append(leftAlone, unitName(units[found]))
+			continue
+		}
+		appliedReferences = append(appliedReferences, refinedReference{Document: edit.Document, UnitID: edit.UnitID})
+		edit.PreviousUnverified = units[found].Unverified
+		appliedEdits = append(appliedEdits, edit)
+	}
+	answer.Edits = appliedEdits
+	note := ""
+	if len(leftAlone) > 0 {
+		note = " I left " + humanSeries(leftAlone) + " as " + map[bool]string{true: "it is: it", false: "they are: they"}[len(leftAlone) == 1] + " changed while I was working."
+	}
+	for _, edit := range answer.Edits {
+		for index := range units {
+			if units[index].ID != edit.UnitID || units[index].Text != edit.PreviousText {
+				continue
+			}
+			unit := &units[index]
+			updateServesAfterEdit(unit, edit.Text, edit.Serves)
+			unit.Text = edit.Text
+			unit.Unverified = edit.Unverified
+			break
+		}
+	}
+	after, err := json.Marshal(units)
+	if err != nil {
+		return err
+	}
+	changed := string(before) != string(after)
+	if changed {
+		revision := nextEntryRevision(now, docRevision.Time)
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Document" SET units=`+s.jsonPlaceholder()+`,"updatedAt"=?
+			WHERE id=? AND "updatedAt"=?`), string(after), timestampArg(s.dialect, revision), execution.Original.ID, timestampArg(s.dialect, docRevision.Time))); err != nil {
+			return err
+		}
+		state := map[string]any{"trimmed": nil}
+		if source.trimmed.Valid && len(strings.TrimSpace(string(source.trimmed.Raw))) > 0 && string(source.trimmed.Raw) != "[]" {
+			state["trimmed"] = json.RawMessage(source.trimmed.Raw)
+		}
+		if execution.Scope.Kind == domain.DocumentKindResume {
+			layout, _ := validSnapshotSectionLayoutJSON(source.sections.Raw)
+			state["skillsOf"] = layout.SkillsOf
+		}
+		stateJSON, err := json.Marshal(state)
+		if err != nil {
+			return err
+		}
+		versionID, err := randomid.New("ver_")
+		if err != nil {
+			return err
+		}
+		detail, _ := snapshotTruncateJSONUnits(utf16.Encode([]rune(execution.Request)), 200)
+		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "DocumentVersion" (id,"documentId",units,cause,detail,state,"writtenWith","createdAt")
+			VALUES (?,?,`+s.jsonPlaceholder()+`,'REFINED',?,`+s.jsonPlaceholder()+`,?,?)`), versionID, execution.Original.ID, string(after), detail, string(stateJSON), answer.PromptVersion, timestampArg(s.dialect, nextEntryRevision(now, revision))); err != nil {
+			return err
+		}
+	}
+	if answer.Tone != "" {
+		if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Application" SET tone=? WHERE id=?`), answer.Tone, execution.Scope.ApplicationID); err != nil {
+			return err
+		}
+	}
+	editsJSON, err := json.Marshal(answer.Edits)
+	if err != nil {
+		return err
+	}
+	var editPayload any
+	if len(answer.Edits) > 0 {
+		editPayload = string(editsJSON)
+	}
+	messageID, err := randomid.New("chat_")
+	if err != nil {
+		return err
+	}
+	var undoTone any
+	if answer.Tone != "" {
+		undoTone = previousTone
+	}
+	if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"previousTone","writtenWith","createdAt")
+		VALUES (?,?,'AI',?,`+s.jsonPlaceholder()+`,?,?,?)`), messageID, execution.Scope.ApplicationID, answer.Reply+note, editPayload, undoTone, answer.PromptVersion, timestampArg(s.dialect, now)); err != nil {
+		return err
+	}
+	response, err := json.Marshal(struct {
+		MessageID string             `json:"messageId"`
+		Edited    []refinedReference `json:"edited"`
+	}{messageID, appliedReferences})
+	if err != nil {
+		return err
+	}
+	if err := s.commitDocumentAttempt(ctx, tx, execution, response, now); err != nil {
+		return err
+	}
+	if changed {
+		if _, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM "DocumentVersion" WHERE "documentId"=? AND id NOT IN
+			(SELECT id FROM "DocumentVersion" WHERE "documentId"=? ORDER BY "createdAt" DESC,id DESC LIMIT 50)`), execution.Original.ID, execution.Original.ID); err != nil {
+			return err
+		}
+	}
+	result.MessageID, result.Edited = messageID, len(appliedReferences)
+	return nil
+}
+
+type refinedReference struct {
+	Document domain.DocumentKind `json:"document"`
+	UnitID   string              `json:"unitId"`
+}
+
+func validDocumentTone(value string) bool {
+	switch value {
+	case "WARM", "DIRECT", "FORMAL":
+		return true
+	default:
+		return false
+	}
+}
+
+// updateServesAfterEdit retains requirements only for lines that remain and
+// applies new mappings only to lines that did not exist before the edit.
+func updateServesAfterEdit(unit *domain.DocumentUnit, text string, mappings *[]string) {
+	newLines := map[string]bool{}
+	for _, line := range cleanLines(text) {
+		newLines[line] = true
+	}
+	oldLines := map[string]bool{}
+	for _, line := range cleanLines(unit.Text) {
+		oldLines[line] = true
+	}
+	serves := []domain.DocumentUnitServes{}
+	if unit.Serves != nil {
+		for _, item := range *unit.Serves {
+			if newLines[item.Line] {
+				serves = append(serves, item)
+			}
+		}
+	}
+	if mappings != nil {
+		for _, line := range cleanLines(text) {
+			if len(*mappings) > 0 && !oldLines[line] {
+				serves = append(serves, domain.DocumentUnitServes{Line: line, Requirements: append([]string(nil), (*mappings)...)})
+			}
+		}
+	}
+	if len(serves) > 0 {
+		unit.Serves = &serves
+	} else {
+		unit.Serves = nil
+	}
+}
+
+func cleanLines(raw string) []string {
+	result := []string{}
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimFunc(line, func(r rune) bool { return r == '\ufeff' || r == '\t' || r == '\r' || r == ' ' || r == '\u00a0' })
+		if line != "" {
+			result = append(result, line)
+		}
+	}
+	return result
+}
+
+func humanSeries(values []string) string {
+	if len(values) == 1 {
+		return "the " + values[0]
+	}
+	return "the " + strings.Join(values[:len(values)-1], ", the ") + " and the " + values[len(values)-1]
+}

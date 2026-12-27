@@ -1,6 +1,6 @@
 # Vitae Go backend
 
-The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. Other AI jobs require bridge mode; standalone native unit regeneration is separately opt-in.
+The shared Go service handles mobile pairing, application sync, persisted document/version reads, and a default-disabled unit-regeneration start/status adapter. In bridge mode Next.js serves the browser approval page and the same-origin API bridge. The [standalone pilot](STANDALONE.md) provides Go sign-in, approval, direct native API access and live Flutter Web. Other AI jobs require bridge mode. Independently opted-in unit regeneration and whole-document creation/scoped refinement use the real standalone worker; legacy web rewriting and other AI jobs remain separately gated.
 
 ## Current state
 
@@ -16,7 +16,7 @@ Implemented in the current worktree:
 - First-send snapshots matching the web app's frozen-copy contract: profile data without the photo, existing edited/added marks, document or base themes, paper/date settings, references and entry-skills choices, and base sections. Existing copies and section layouts are schema-validated before normalization. Non-draft creation and draft-to-sent transitions write the snapshot and status event atomically; sentVia is optional and remains readable after later transitions.
 - Scoped document summaries/details and newest-first version metadata/detail for RESUME, COVER_LETTER, and EMAIL. Reads preserve valid empty arrays, return null for unreadable legacy JSON, omit version bodies from lists, and never expose archived, review-pending, orphaned, or cross-profile records.
 - Internal `GetDocumentLayout` resolves the resume or cover letter theme, section layout, paper, date format, reference and entry-skill settings. It returns presentation settings only. The mobile v1 responses are unchanged.
-- Default-disabled public unit-regeneration start/status routes for persisted RESUME and COVER_LETTER units. Legacy bridge requests use the sole signed provider boundary. An independent standalone provider-backed unit worker is separately gated and does not authorize whole-document generation/refinement or other AI jobs.
+- Default-disabled public unit-regeneration start/status routes and scoped whole-document generation/refinement. Independent provider-backed workers are separately gated in standalone mode; unit readiness never implies whole-document readiness. Legacy bridge requests retain the signed provider boundary.
 - A Flutter viewer with lazy document and version reads. Manual edits and restoration share the optional `documents.change` capability. Unit regeneration is independently gated.
 - Bounded HTTP/server pools, strict JSON decoding, security headers, same-origin browser approval, optional HTTPS enforcement, and graceful shutdown.
 
@@ -49,7 +49,7 @@ Next forwards only `dossier_session` as a credential and sets the upstream Origi
 
 Every start commits the durable request/job/attempt before the worker wake. Claims are restricted to `GoJobExecution`, which prevents legacy job adoption. An attempt goes `QUEUED → PREPARING → PROVIDER_STARTED → COMMITTED → SUCCEEDED`; only fenced compare-and-swap transitions are valid. Provider calls begin after the provider-start reservation commits. Final document mutation, version history, prompt attribution, job result and terminal phase commit atomically. Provider failures remain unknown; pre-provider failures are distinct. Caller cancellation does not transfer the worker to the HTTP request's limited lifetime.
 
-Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and pre-existing structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, errors, provider protocols and cancelled HTTP clients. These are not live-service or physical-device assurances. Whole-document AI, refinement, translations, searches and Google jobs retain their original execution paths until separately migrated.
+Provider preferences, profile choices, verification guidance, cutoff behavior, token usage and structured unit content are kept. The local fixtures cover replay, fresh-edit races, two claimers, pre-provider stops, restart classification, provider protocols, structured r�sum�/letter tasks, refinement undo and cancelled HTTP clients. These are not live-service or physical-device assurances. Independently gated r�sum�/letter generation and scoped refinement are now implemented; profile translation, searches, Google jobs and all remaining migration phases retain separate gates.
 
 ## Optional mobile services in 0.8.0
 
@@ -345,7 +345,7 @@ The web `frozen-copy.db.test.ts` suite also commits a headline and experience ed
 
 Web starts serialize on the application row. Concurrent requests for the same missing document follow one job. A second active rewrite of the same letter or a second active refinement is rejected. The user message or requested tone and language commit with the queued job. Only the creator dispatches it, after commit. An interrupted web queue still uses the ordinary startup recovery policy.
 
-Next.js remains the sole executor. Web `write-document` and `refine` jobs now record the application revision and profile ID at enqueue. A whole-letter rewrite also records the original document ID and revision. A stale queued input stops before provider delegation. Older job inputs lack these fields, so their checks begin when the worker reads the application.
+Originally-queued web `write-document` and `refine` jobs remain with their original executor. Independently opted-in mobile create and scoped refine jobs use the Go ownership registry and shared worker; these are different queue selections, not adoption of legacy jobs. Web `write-document` and `refine` jobs retain application revision and profile ID provenance, with an original revision for whole-letter rewrites. A stale queued input stops before provider delegation.
 
 During the save, the worker locks and rechecks the application. A rewrite verifies the original document again; refinement checks the user message and keeps the existing per-unit text comparison. The document, prompt attribution, history, reply and validated job result, as applicable, commit together. A late failure cannot replace a committed `DONE` with `FAILED`.
 
@@ -353,7 +353,7 @@ The worker rereads the effective profile (excluding the live photo) and applicat
 
 SQLite already holds a write lock. PostgreSQL takes `SHARE NOWAIT` locks on `Profile` and `Fact`, plus live profile tables for applications without a frozen copy. These locks cover inserts as well as edits until commit. They are table-wide: unrelated profile writes can briefly wait, and a conflicting writer already in progress causes the AI save to fail as stale. No locks are held during provider work. Keep the lock list in `document-guard.ts` aligned with `loadProfile` and measure contention before mobile rollout.
 
-The database transaction cannot establish whether a remote provider processed a request before a connection failure. Mobile `documents.generate` and `documents.refine` remain off pending scoped command contracts, durable provider-attempt tracking and recovery tests. The existing unit-regeneration protocol remains separate.
+The independently enabled `DOSSIER_GO_DOCUMENT_AI` standalone path runs only when `DOSSIER_GO_STANDALONE=true`, `DOSSIER_GO_REGENERATION_ENABLED=true` and a real configured worker are all present. It requires no signed URL and cannot be enabled by merely declaring a provider. Read-only status checks still have their own flag.
 
 ### Document edits and restoration
 

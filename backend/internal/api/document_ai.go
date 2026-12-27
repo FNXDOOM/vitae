@@ -11,7 +11,8 @@ import (
 )
 
 func (s *Server) documentAIReady() bool {
-	return !s.config.Standalone && s.config.GoDocumentAI && s.config.NextInternalURL != ""
+	return !s.config.Standalone && s.config.GoDocumentAI && s.config.NextInternalURL != "" ||
+		s.config.Standalone && s.config.IndependentDocumentAI && s.documentWorker != nil
 }
 
 func (s *Server) documentAIAllowed(method string) bool {
@@ -46,8 +47,8 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 	}
 	command := map[string]any{"applicationId": app, "profileId": profile, "kind": kind}
 	job := r.PathValue("jobId")
+	var input documentAIInput
 	if r.Method == http.MethodPost {
-		var input documentAIInput
 		if problem := s.decodeJSON(w, r, &input, 64*1024); problem != nil {
 			s.writeAPIError(w, r, *problem)
 			return
@@ -96,14 +97,7 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.config.Standalone {
-		status, err := s.store.DocumentAIStatus(r.Context(), domain.DocumentJobScope{
-			JobID: job, ApplicationID: app, ProfileID: profile, Kind: kind, TokenID: identityFrom(r).ID,
-		}, s.now().UTC())
-		if err != nil {
-			s.storeError(w, r, err)
-			return
-		}
-		s.writeJSON(w, r, http.StatusOK, documentAIStatus{JobID: job, Status: status})
+		s.handleStandaloneDocumentAI(w, r, app, profile, kind, input)
 		return
 	}
 	reply, err := s.postMobileInternal(r.Context(), r.Header.Get("Authorization"), auth.MobileAIPath, command)

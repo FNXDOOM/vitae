@@ -108,6 +108,10 @@ func (s *Server) storeError(writer http.ResponseWriter, request *http.Request, e
 		apiErr.status = http.StatusConflict
 		apiErr.code = "token_limit"
 		apiErr.message = "Revoke an unused device or connector token first."
+	case errors.Is(err, store.ErrLegacyExecution):
+		apiErr.status = http.StatusConflict
+		apiErr.code = "conflict"
+		apiErr.message = "The resource changed or the request was already used. Refresh and try again."
 	case errors.Is(err, store.ErrConflict):
 		apiErr.status = http.StatusConflict
 		apiErr.code = "conflict"

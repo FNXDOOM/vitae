@@ -93,6 +93,12 @@ func MobileOperationHash(input MobileOperation) (string, error) {
 	return mobileJSONHash(payload)
 }
 
+// CanonicalMobileJSONHash hashes the legacy compact JSON form shared by
+// mobile operation bindings. Property order remains explicit in each payload.
+func CanonicalMobileJSONHash(payload any) (string, error) {
+	return mobileJSONHash(payload)
+}
+
 func mobileJSONHash(payload any) (string, error) {
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)

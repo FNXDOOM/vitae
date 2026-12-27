@@ -89,7 +89,7 @@ func run() (err error) {
 		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
 	}
 	var worker *jobs.UnitWorker
-	if configuration.Standalone && configuration.DocumentRegeneration {
+	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI) {
 		factory, factoryErr := ai.NewUnitFactory(database, configuration.Secret, configuration.Version)
 		if factoryErr != nil {
 			return fmt.Errorf("initialize unit generation: %w", factoryErr)
@@ -104,7 +104,12 @@ func run() (err error) {
 		}
 		worker, err = jobs.NewUnitWorker(database, factory.Generate, concurrency, time.Second)
 		if err != nil {
-			return fmt.Errorf("initialize unit worker: %w", err)
+			return fmt.Errorf("initialize shared generation worker: %w", err)
+		}
+		if configuration.IndependentDocumentAI {
+			if err := worker.EnableDocumentGeneration(factory.GenerateDocument); err != nil {
+				return fmt.Errorf("initialize document generation: %w", err)
+			}
 		}
 		options = append(options, api.WithUnitWorker(worker))
 		defer func() {

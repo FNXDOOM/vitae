@@ -1,0 +1,118 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/jobs"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
+)
+
+// GenerateDocument executes one validated, Go-owned document attempt. The
+// caller commits its attempt/result. No provider exception escapes as content.
+func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution store.DocumentExecution, before jobs.BeforeDocumentProvider) (store.DocumentAnswer, error) {
+	if execution.Scope.JobID == "" || execution.AttemptRevision < 1 || execution.Changed || before == nil {
+		return store.DocumentAnswer{}, fmt.Errorf("%s: prepared document execution and provider reservation required", ErrConfig)
+	}
+	values, err := factory.Store.UnitSettings(ctx)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	config, err := ResolveProvider(values, factory.environment(), factory.Secret)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	if err := config.Ready(); err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	profile, err := factory.Store.DocumentProfileSnapshot(ctx, execution)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	execution.SourceFingerprint = profile.Fingerprint
+	job, err := parseDocumentJob(execution.Extracted, execution.Match, execution.PostingText)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	if job.Details.Company == "" {
+		job.Details.Company = execution.Company
+	}
+	if job.Details.Location == "" {
+		job.Details.Location = execution.Location
+	}
+	options := defaultTaskOptions(values)
+	options.Language = languageForDocument(execution, options, job.Details.Language)
+	parsed, err := ParseProfile(profile.Raw)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	if before != nil {
+		if err := before(ctx, execution); err != nil {
+			return store.DocumentAnswer{}, err
+		}
+	}
+	provider := factory.createProvider(config)
+	switch execution.Operation {
+	case store.DocumentGenerate:
+		return factory.generateDocument(ctx, provider, parsed, execution, profile, job, options)
+	case store.DocumentRefine:
+		resume, letter, err := factory.Store.RefinementUnits(ctx, execution)
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		return refineComplete(ctx, provider, RefinementInput{Viewing: execution.Scope.Kind, Resume: resume, Letter: letter}, parsed, execution, job, options)
+	default:
+		return store.DocumentAnswer{}, fmt.Errorf("%s: unsupported document task", ErrModel)
+	}
+}
+
+func (factory *UnitFactory) generateDocument(ctx context.Context, provider Provider, profile *Profile, execution DocumentExecution, snapshot store.DocumentProfile, job documentJob, options TaskOptions) (DocumentAnswer, error) {
+	if execution.Scope.Kind == domain.DocumentKindCoverLetter {
+		answer, err := letterComplete(ctx, provider, profile, execution, job, options)
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		statement := ""
+		for _, unit := range answer.Units {
+			if !isFrameUnit(unit.ID) {
+				statement += unit.Text + "\n"
+			}
+		}
+		language, _ := store.ResolveDocumentLanguage(options.Language, statement)
+		if language == "" {
+			language = options.Language
+		}
+		frame, err := FrameFromProfile(snapshot.Raw, DocumentFrameInputs{Company: job.Details.Company, Location: job.Details.Location, Language: language, DateFormat: snapshot.DateFormat, Day: time.Now().UTC()}, snapshot.LinkMode)
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		answer.Units = WithLetterFrame(answer.Units, frame)
+		return answer, nil
+	}
+	if execution.Scope.Kind != domain.DocumentKindResume {
+		return store.DocumentAnswer{}, fmt.Errorf("%s: unsupported document kind", ErrModel)
+	}
+	var sections ProfileSectionLayout
+	if len(snapshot.SectionsJSON) > 0 {
+		if err := json.Unmarshal(snapshot.SectionsJSON, &sections); err != nil {
+			return store.DocumentAnswer{}, fmt.Errorf("%s: profile section settings", ErrInvalidOutput)
+		}
+	}
+	preferences := ResumePreferences{ProjectsLimit: snapshot.ProjectsLimit, ItemsLimit: snapshot.ItemsLimit, KeepSkillOrder: snapshot.KeepSkillOrder, ThemeID: snapshot.ThemeID, Sections: sections}
+	base := resumeWithoutOff(profile, sections)
+	chosen, trimmed := ChooseResume(base, job, preferences)
+	preferences.Trimmed = trimmed
+	answer, err := tailoredAnswerComplete(ctx, provider, chosen, execution, job, options, preferences)
+	if err != nil {
+		return store.DocumentAnswer{}, err
+	}
+	if answer.ThemeID == "" {
+		// Theme fall-back never inserts a nonexistent reference. Existing IDs
+		// are already validated by the document-source loader in actual data.
+		answer.ThemeID = ""
+	}
+	return answer, nil
+}

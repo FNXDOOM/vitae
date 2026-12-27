@@ -89,6 +89,7 @@ type Store interface {
 	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
 	UnitRegenerationStatus(context.Context, domain.UnitRegenerationScope, time.Time) (domain.UnitRegenerationStatus, error)
 	DocumentAIStatus(context.Context, domain.DocumentJobScope, time.Time) (string, error)
+	StartDocumentJob(context.Context, store.DocumentStartRequest) (store.DocumentStartResult, error)
 	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
 	StartUnitRegeneration(context.Context, store.UnitStartRequest) (store.UnitStartResult, error)
 	CreatePairing(ctx context.Context, pairing domain.Pairing) error
@@ -114,6 +115,7 @@ type Server struct {
 	internalClient *http.Client
 	pdfRenderer    func(context.Context, store.DocumentRenderContext) ([]byte, error)
 	unitWorker     *jobs.UnitWorker
+	documentWorker *jobs.UnitWorker
 	handler        http.Handler
 }
 
@@ -141,16 +143,23 @@ func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error))
 // standalone regeneration and the real provider dispatcher are configured.
 func WithUnitWorker(worker *jobs.UnitWorker) Option {
 	return func(server *Server) error {
-		if !server.config.Standalone || !server.config.DocumentRegeneration || !server.config.GoRegenerationEnabled {
+		unitEnabled := server.config.Standalone && server.config.DocumentRegeneration && server.config.GoRegenerationEnabled
+		documentEnabled := server.config.Standalone && server.config.IndependentDocumentAI
+		if !unitEnabled && !documentEnabled {
 			return nil
 		}
 		if worker == nil {
-			return fmt.Errorf("standalone regeneration requires the provider dispatcher")
+			return fmt.Errorf("standalone generation requires the provider dispatcher")
 		}
 		if err := worker.Start(context.Background()); err != nil {
 			return err
 		}
-		server.unitWorker = worker
+		if unitEnabled {
+			server.unitWorker = worker
+		}
+		if documentEnabled {
+			server.documentWorker = worker
+		}
 		return nil
 	}
 }

@@ -1,0 +1,303 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/randomid"
+)
+
+type DocumentOriginal struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+}
+
+type DocumentStartRequest struct {
+	Scope            domain.DocumentJobScope
+	ExpectedRevision string
+	Original         *DocumentOriginal
+	Request          string
+	Operation        string
+	IdempotencyKey   string
+	Now              time.Time
+}
+
+type DocumentStartResult struct {
+	JobID     string
+	Operation string
+	Created   bool
+	Replayed  bool
+	Status    string
+}
+
+var ErrDocumentReplayExpired = errors.New("document job expired")
+
+// StartDocumentJob validates the command before committing its durable job,
+// request and attempt. No work starts outside this transaction.
+func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartRequest) (DocumentStartResult, error) {
+	var result DocumentStartResult
+	request.Request = documentTrim(request.Request)
+	if strings.HasPrefix(request.Scope.TokenID, "web_") {
+		return result, ErrUnauthorized
+	}
+	if err := validateDocumentStart(request); err != nil {
+		return result, err
+	}
+	isGenerate := request.Operation == "generate"
+	input := documentCommandInput{
+		Operation: request.Operation, ProfileID: request.Scope.ProfileID, ApplicationID: request.Scope.ApplicationID,
+		Kind: string(request.Scope.Kind), ExpectedRevision: request.ExpectedRevision, Original: request.Original,
+	}
+	if !isGenerate {
+		input.Request = request.Request
+	}
+	operation, err := domain.CanonicalMobileJSONHash(input)
+	if err != nil {
+		return result, err
+	}
+	key, err := domain.CanonicalMobileJSONHash([]string{"document-ai", request.Scope.TokenID, request.IdempotencyKey})
+	if err != nil {
+		return result, err
+	}
+	operation = "document-ai:" + operation
+	jobType := "write-document"
+	if !isGenerate {
+		jobType = "refine"
+	}
+	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		if s.dialect == DialectPostgres {
+			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Application" SET id=id WHERE id=?`), request.Scope.ApplicationID); err != nil {
+			return err
+		}
+		if err := s.requireWritableToken(ctx, tx, request.Scope.TokenID, request.Now); err != nil {
+			return err
+		}
+		var appUpdated timestamp
+		var profile sql.NullString
+		err := tx.QueryRowContext(ctx, s.rebind(`SELECT "updatedAt","profileId" FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), request.Scope.ApplicationID, request.Scope.ProfileID).
+			Scan(&appUpdated, &profile)
+		if err != nil {
+			return notFoundOrWrap("application", err)
+		}
+		var existingKey, existingJob string
+		err = tx.QueryRowContext(ctx, s.rebind(`SELECT operation,"resourceId" FROM "MobileRequest" WHERE "key"=? AND "tokenId"=?`), key, request.Scope.TokenID).Scan(&existingKey, &existingJob)
+		if err == nil {
+			if existingKey != operation {
+				return ErrConflict
+			}
+			var present bool
+			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "Job" WHERE id=? AND type=?)`), existingJob, jobType).Scan(&present); err != nil {
+				return err
+			}
+			if !present {
+				return ErrDocumentReplayExpired
+			}
+			result = DocumentStartResult{JobID: existingJob, Replayed: true, Operation: request.Operation}
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		expected, _ := domain.ParseDocumentRevision(request.ExpectedRevision)
+		if appUpdated.Time.UnixMilli() != expected.UnixMilli() {
+			return ErrConflict
+		}
+		if !profile.Valid || profile.String != request.Scope.ProfileID {
+			return ErrNotFound
+		}
+		var existingDoc string
+		var existingRevision nullTimestamp
+		docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt" FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision)
+		if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
+			return docErr
+		}
+		if isGenerate {
+			if request.Original != nil || docErr == nil {
+				return ErrConflict
+			}
+		} else {
+			if request.Original == nil || docErr != nil || existingDoc != request.Original.ID {
+				return ErrConflict
+			}
+			originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
+			if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
+				return ErrConflict
+			}
+		}
+		var hasPending bool
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt" WHERE "applicationId"=? AND "supersededAt" IS NULL AND phase<>'SUCCEEDED' LIMIT 1)`), request.Scope.ApplicationID).Scan(&hasPending); err != nil {
+			return err
+		}
+		if hasPending {
+			return ErrConflict
+		}
+		var active bool
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "Job" WHERE "applicationId"=? AND type IN ('write-document','refine','regenerate-unit') AND status IN ('QUEUED','RUNNING'))`), request.Scope.ApplicationID).Scan(&active); err != nil {
+			return err
+		}
+		if active {
+			return ErrLegacyExecution
+		}
+		whole, err := s.lockUnitCurrent(ctx, tx, request.Scope.ApplicationID, "DOCUMENT_AI", "application")
+		if err != nil {
+			return err
+		}
+		jobID, err := randomid.New("job_")
+		if err != nil {
+			return err
+		}
+		mobile := documentMobileScope{
+			TokenID: request.Scope.TokenID, ProfileID: request.Scope.ProfileID,
+			ApplicationID: request.Scope.ApplicationID, Kind: request.Scope.Kind,
+			ExpectedRevision: request.ExpectedRevision, Original: request.Original,
+		}
+		input := documentJobInput{
+			ApplicationID: request.Scope.ApplicationID,
+			Source:        documentSource{ProfileID: request.Scope.ProfileID, Revision: documentRevisionUTC(appUpdated.Time)},
+			MobileScope:   mobile,
+		}
+		if isGenerate {
+			input.Kind = request.Scope.Kind
+		} else {
+			input.Target = nil
+			input.Request = request.Request
+			input.Viewing = request.Scope.Kind
+			input.Mode = "change"
+			input.MessageID, err = randomid.New("chat_")
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"createdAt") VALUES (?,?,'USER',?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, timestampArg(s.dialect, request.Now)); err != nil {
+				return err
+			}
+		}
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return err
+		}
+		jobKey := "document:" + request.Scope.ApplicationID + ":" + string(request.Scope.Kind)
+		if !isGenerate {
+			jobKey = "refine:" + request.Scope.ApplicationID
+		}
+		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "Job" (id,type,"key","applicationId",input,status,"createdAt","updatedAt")
+			VALUES (?,?,?,?,?,'QUEUED',?,?)`), jobID, jobType, jobKey, request.Scope.ApplicationID, string(raw), timestampArg(s.dialect, request.Now), timestampArg(s.dialect, request.Now)); err != nil {
+			return err
+		}
+		if err := allocateUnitAttempt(ctx, s, tx, request.Scope.ApplicationID, "DOCUMENT_AI", "application", jobID, whole, request.Now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt") VALUES (?,?,?,?,?)`), key, request.Scope.TokenID, operation, jobID, timestampArg(s.dialect, request.Now)); err != nil {
+			return err
+		}
+		if err := s.registerGoExecution(ctx, tx, jobID, request.Now); err != nil {
+			return err
+		}
+		result = DocumentStartResult{JobID: jobID, Created: true, Status: "QUEUED", Operation: request.Operation}
+		return nil
+	})
+	if result.Replayed && err == nil {
+		replayScope := request.Scope
+		replayScope.JobID = result.JobID
+		result.Status, err = s.DocumentAIStatus(ctx, replayScope, request.Now)
+	}
+	return result, err
+}
+
+type documentCommandInput struct {
+	Operation        string            `json:"operation"`
+	ProfileID        string            `json:"profileId"`
+	ApplicationID    string            `json:"applicationId"`
+	Kind             string            `json:"kind"`
+	ExpectedRevision string            `json:"expectedApplicationRevision"`
+	Original         *DocumentOriginal `json:"original"`
+	Request          string            `json:"request,omitempty"`
+}
+
+type documentSource struct {
+	ProfileID string `json:"profileId"`
+	Revision  string `json:"revision"`
+}
+
+type documentMobileScope struct {
+	TokenID          string              `json:"tokenId"`
+	ProfileID        string              `json:"profileId"`
+	ApplicationID    string              `json:"applicationId"`
+	Kind             domain.DocumentKind `json:"kind"`
+	ExpectedRevision string              `json:"expectedApplicationRevision"`
+	Original         *DocumentOriginal   `json:"original"`
+}
+
+type documentJobInput struct {
+	ApplicationID string              `json:"applicationId"`
+	Kind          domain.DocumentKind `json:"kind,omitempty"`
+	Source        documentSource      `json:"source,omitempty"`
+	MobileScope   documentMobileScope `json:"mobileScope"`
+	Request       string              `json:"request,omitempty"`
+	Viewing       domain.DocumentKind `json:"viewing,omitempty"`
+	Target        any                 `json:"target,omitempty"`
+	Mode          string              `json:"mode,omitempty"`
+	MessageID     string              `json:"messageId,omitempty"`
+}
+
+func documentRevisionUTC(value time.Time) string {
+	return value.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+func validateDocumentStart(r DocumentStartRequest) error {
+	if r.Operation != "generate" && r.Operation != "refine" {
+		return ErrValidation
+	}
+	if !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
+		return ErrValidation
+	}
+	if r.Scope.Kind != domain.DocumentKindResume && r.Scope.Kind != domain.DocumentKindCoverLetter {
+		return ErrValidation
+	}
+	if _, err := domain.ParseDocumentRevision(r.ExpectedRevision); err != nil {
+		return ErrValidation
+	}
+	if r.IdempotencyKey == "" || !utf8.ValidString(r.IdempotencyKey) || len(r.IdempotencyKey) < 16 || len(r.IdempotencyKey) > 128 {
+		return ErrValidation
+	}
+	for _, ch := range r.IdempotencyKey {
+		if ch < 0x21 || ch > 0x7e {
+			return ErrValidation
+		}
+	}
+	if r.Operation == "refine" {
+		if r.Original == nil || !validStoredID(r.Original.ID, 100) || utf16Units(r.Request) == 0 || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
+			return ErrValidation
+		}
+		if _, err := domain.ParseDocumentRevision(r.Original.Revision); err != nil {
+			return ErrValidation
+		}
+	} else if r.Original != nil || r.Request != "" {
+		return ErrValidation
+	}
+	return nil
+}
+
+func validStoredID(value string, limit int) bool {
+	return value != "" && validRegenerationID(value, limit)
+}
+
+func utf16Units(value string) int { return len(utf16.Encode([]rune(value))) }
+func containsNUL(value string) bool {
+	for _, ch := range value {
+		if ch == 0 {
+			return true
+		}
+	}
+	return false
+}

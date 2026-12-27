@@ -1,0 +1,195 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+type DocumentOperation string
+
+const (
+	DocumentGenerate DocumentOperation = "generate"
+	DocumentRefine   DocumentOperation = "refine"
+)
+
+type DocumentExecution struct {
+	Scope               domain.DocumentJobScope
+	Operation           DocumentOperation
+	AttemptRevision     int64
+	ExpectedRevision    string
+	Original            *DocumentOriginal
+	Request             string
+	MessageID           string
+	ProfileID           string
+	Frozen              json.RawMessage
+	Language            string
+	Tone                string
+	PostingText         string
+	Extracted           json.RawMessage
+	Match               json.RawMessage
+	Company             string
+	Location            string
+	Facts               []string
+	ProviderStarted     bool
+	Changed             bool
+	OriginalUnits       json.RawMessage
+	OriginalTrimmed     json.RawMessage
+	Conversation        json.RawMessage
+	Reference           time.Time
+	OriginalWrittenWith string
+	SourceFingerprint   string
+}
+
+type DocumentEdit struct {
+	Document           domain.DocumentKind `json:"document"`
+	UnitID             string              `json:"unitId"`
+	Text               string              `json:"text"`
+	PreviousText       string              `json:"previousText"`
+	Unverified         *[]string           `json:"unverified,omitempty"`
+	PreviousUnverified *[]string           `json:"previousUnverified,omitempty"`
+	Serves             *[]string           `json:"serves,omitempty"`
+}
+
+type DocumentAnswer struct {
+	Units         []domain.DocumentUnit
+	Trimmed       []domain.TrimmedEntry
+	ThemeID       string
+	PromptVersion string
+	Reply         string
+	Edits         []DocumentEdit
+	Tone          string
+	PreviousTone  string
+}
+
+// QueuedDocumentIDs never includes unit, write-documents or legacy jobs.
+func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, error) {
+	if limit < 1 || limit > 100 {
+		return nil, ErrValidation
+	}
+	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
+		JOIN "Job" j ON j.id=g."jobId"
+		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id
+		WHERE j.type IN ('write-document','refine') AND j.status='QUEUED'
+		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
+		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
+		ORDER BY j."createdAt",j.id LIMIT ?`), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ClaimDocument takes ownership once and captures a source for both prompt
+// construction and final-version comparison. No provider is constructed here.
+func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) (DocumentExecution, bool, error) {
+	var execution DocumentExecution
+	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		var raw jsonColumn
+		var jobType, storedApp, status string
+		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.type,j.input,j."applicationId",j.status
+			FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
+			WHERE g."jobId"=? AND j.type IN ('write-document','refine')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil || status != "QUEUED" {
+			return err
+		}
+		var input documentJobInput
+		if !raw.Valid || json.Unmarshal(raw.Raw, &input) != nil || !matchesDocumentJob(raw.Raw, domain.DocumentJobScope{
+			JobID: jobID, ProfileID: input.MobileScope.ProfileID, ApplicationID: storedApp, TokenID: input.MobileScope.TokenID, Kind: input.MobileScope.Kind,
+		}) {
+			return fmt.Errorf("%w: document source scope", ErrLegacyExecution)
+		}
+		if input.ApplicationID != storedApp || input.MobileScope.ApplicationID != storedApp || input.Source.ProfileID != input.MobileScope.ProfileID {
+			return fmt.Errorf("%w: source identity", ErrLegacyExecution)
+		}
+		execution.Scope = domain.DocumentJobScope{JobID: jobID, ProfileID: input.MobileScope.ProfileID, ApplicationID: storedApp, TokenID: input.MobileScope.TokenID, Kind: input.MobileScope.Kind}
+		execution.ExpectedRevision = input.MobileScope.ExpectedRevision
+		execution.Original = input.MobileScope.Original
+		if jobType == "write-document" {
+			execution.Operation = DocumentGenerate
+			if input.Kind != input.MobileScope.Kind || execution.Original != nil {
+				return fmt.Errorf("%w: generate shape", ErrLegacyExecution)
+			}
+		} else {
+			execution.Operation = DocumentRefine
+			execution.Request = input.Request
+			execution.MessageID = input.MessageID
+			if input.Viewing != input.MobileScope.Kind || execution.Original == nil || input.Mode != "change" || input.Target != nil || documentTrim(input.Request) == "" || !validStoredID(input.MessageID, 100) {
+				return fmt.Errorf("%w: refine shape", ErrLegacyExecution)
+			}
+		}
+		if err := tx.QueryRowContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt" SET phase='PREPARING'
+			WHERE "jobId"=? AND phase='QUEUED' AND kind='DOCUMENT_AI' AND "unitId"='application'
+			AND "providerStarted"=FALSE AND "supersededAt" IS NULL RETURNING "attemptRevision"`), jobID).Scan(&execution.AttemptRevision); errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		step := "Writing"
+		if execution.Operation == DocumentRefine {
+			step = "Refining"
+		}
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='RUNNING',step=?,"startedAt"=?,"updatedAt"=? WHERE id=? AND status='QUEUED'`),
+			step, timestampArg(s.dialect, now), timestampArg(s.dialect, now), jobID)); err != nil {
+			return err
+		}
+		var frozen, extracted, match jsonColumn
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT "profileId",language,tone,"postingText",frozen,extracted,match,company,location,"updatedAt"
+			FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), storedApp, input.Source.ProfileID).
+			Scan(&execution.ProfileID, &execution.Language, &execution.Tone, &execution.PostingText, &frozen, &extracted, &match, &execution.Company, &execution.Location, new(timestamp)); err != nil {
+			return err
+		}
+		execution.Frozen = append([]byte(nil), frozen.Raw...)
+		execution.Extracted = append([]byte(nil), extracted.Raw...)
+		execution.Match = append([]byte(nil), match.Raw...)
+		facts, err := tx.QueryContext(ctx, s.rebind(`SELECT text FROM "Fact" WHERE "applicationId"=? ORDER BY sort,"createdAt"`), storedApp)
+		if err != nil {
+			return err
+		}
+		defer facts.Close()
+		for facts.Next() {
+			var fact string
+			if err := facts.Scan(&fact); err != nil {
+				return err
+			}
+			if fact = documentTrim(fact); fact != "" {
+				execution.Facts = append(execution.Facts, fact)
+			}
+		}
+		if err := facts.Err(); err != nil {
+			return err
+		}
+		var written string
+		if execution.Operation == DocumentRefine && execution.Scope.Kind == domain.DocumentKindResume {
+			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT COALESCE("writtenWith",'') FROM "Document" WHERE id=?`), execution.Original.ID).Scan(&written); err != nil {
+				return err
+			}
+			execution.OriginalWrittenWith = written
+		}
+		var changed bool
+		changed, _, err = checkDocumentSource(ctx, tx, s, execution)
+		if err != nil {
+			return err
+		}
+		execution.Changed = changed
+		return nil
+	})
+	return execution, err == nil && execution.Scope.JobID != "", err
+}

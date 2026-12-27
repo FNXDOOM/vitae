@@ -12,13 +12,16 @@ import (
 )
 
 type BeforeProvider func(context.Context) error
+type BeforeDocumentProvider func(context.Context, store.DocumentExecution) error
 type UnitGenerator func(context.Context, store.UnitExecution, BeforeProvider) (store.UnitAnswer, error)
+type DocumentGenerator func(context.Context, store.DocumentExecution, BeforeDocumentProvider) (store.DocumentAnswer, error)
 
 // UnitWorker owns only registered Go unit jobs. API request contexts are never
 // propagated into background execution or cancellation classification.
 type UnitWorker struct {
 	store    *store.Store
 	generate UnitGenerator
+	document DocumentGenerator
 	limit    int
 	interval time.Duration
 	wake     chan struct{}
@@ -41,6 +44,20 @@ func NewUnitWorker(db *store.Store, generator UnitGenerator, concurrency int, in
 		interval = time.Second
 	}
 	return &UnitWorker{store: db, generate: generator, limit: concurrency, interval: interval, wake: make(chan struct{}, 1)}, nil
+}
+
+// EnableDocumentGeneration keeps one shared worker and bound for both kinds.
+func (w *UnitWorker) EnableDocumentGeneration(generator DocumentGenerator) error {
+	if generator == nil {
+		return fmt.Errorf("%w: document task implementation required", store.ErrValidation)
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	if w.started {
+		return fmt.Errorf("document worker already started")
+	}
+	w.document = generator
+	return nil
 }
 
 // Start is used only with the legacy runner absent. A second worker cannot
@@ -105,10 +122,10 @@ func (w *UnitWorker) loop() {
 	defer close(w.done)
 	running := make(map[string]struct{})
 	results := make(chan unitResult, w.limit)
-	var runningCount = len(running)
 	defer func() {
-		for range runningCount {
-			<-results
+		for len(running) > 0 {
+			result := <-results
+			delete(running, result.job)
 		}
 	}()
 	// Receive completed work before each poll to prevent a busy queue from
@@ -134,10 +151,22 @@ func (w *UnitWorker) loop() {
 		}
 		collect()
 		ids, err := func() ([]string, error) {
-			if remaining := w.limit - len(running); remaining > 0 {
-				return w.store.QueuedUnitIDs(w.ctx, remaining)
+			remaining := w.limit - len(running)
+			if remaining <= 0 {
+				return nil, nil
 			}
-			return nil, nil
+			pending, err := w.store.QueuedUnitIDs(w.ctx, remaining)
+			if err != nil {
+				return nil, err
+			}
+			if w.document != nil {
+				extra, err := w.store.QueuedDocumentIDs(w.ctx, remaining-len(pending))
+				if err != nil {
+					return nil, err
+				}
+				pending = append(pending, extra...)
+			}
+			return pending, nil
 		}()
 		if err != nil && w.ctx.Err() == nil {
 			log.Printf("standalone unit queue unavailable")
@@ -146,7 +175,12 @@ func (w *UnitWorker) loop() {
 			for _, id := range ids {
 				running[id] = struct{}{}
 				go func(jobID string) {
-					result := w.Process(w.ctx, jobID)
+					var result error
+					if jobType, _ := w.store.JobType(w.ctx, jobID); jobType == "write-document" || jobType == "refine" {
+						result = w.ProcessDocument(w.ctx, jobID)
+					} else {
+						result = w.Process(w.ctx, jobID)
+					}
 					results <- unitResult{job: jobID, err: result}
 				}(id)
 			}

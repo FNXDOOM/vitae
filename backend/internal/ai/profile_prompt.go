@@ -222,7 +222,7 @@ func ownText(units []domain.DocumentUnit) string {
 func withoutPrivateParts(units []domain.DocumentUnit) []domain.DocumentUnit {
 	result := make([]domain.DocumentUnit, 0, len(units))
 	for _, unit := range units {
-		if unit.ID != "sender" && unit.ID != "date" && unit.ID != "signature" {
+		if unit.ID != "sender" && unit.ID != "signature" {
 			result = append(result, unit)
 		}
 	}

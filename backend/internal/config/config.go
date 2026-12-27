@@ -34,6 +34,7 @@ type Config struct {
 	DocumentAIStatus      bool
 	GoDocumentWrites      bool
 	GoDocumentAI          bool
+	IndependentDocumentAI bool
 	PDFRead               bool
 	PDFChromium           string
 	PDFStyles             bool
@@ -152,6 +153,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		problems = append(problems, err.Error())
 	}
 	configuration.DocumentRegeneration = goRegenerationFlag
+	configuration.IndependentDocumentAI = configuration.Standalone && configuration.GoDocumentAI && configuration.GoRegenerationEnabled
 	normalizedInternalURL, urlErr := NormalizeNextInternalURL(configuration.NextInternalURL)
 	for name, target := range map[string]*bool{
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,

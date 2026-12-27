@@ -119,6 +119,51 @@ func TestStructuredAnswerRejectsWrongTypeAndNeverRetriesCutoff(t *testing.T) {
 	}
 }
 
+func TestStructuredNestedTaskShapes(t *testing.T) {
+	roleSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id": map[string]any{"type": "string"},
+			"bullets": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"text":   map[string]any{"type": "string"},
+						"serves": map[string]any{"anyOf": []any{map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, map[string]any{"type": "null"}}},
+					},
+					"required": []string{"text"},
+				},
+			},
+		},
+	}
+	schemaBytes, _ := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"summary": map[string]any{"type": "string"},
+			"roles":   map[string]any{"type": "array", "items": roleSchema},
+		},
+		"required": []string{"summary", "roles"},
+	})
+	schema := json.RawMessage(schemaBytes)
+	chat := &testChat{answers: []chatAnswer{{Text: `{"summary":"Engineer","roles":[{"id":"role-1","bullets":[{"text":"Built APIs","serves":[1]}]}]}`}}}
+	if !json.Valid(schema) {
+		t.Fatal("nested schema fixture is not valid JSON")
+	}
+	provider := baseProvider{kind: "LOCAL", model: "fixture", timeout: time.Second, chat: chat}
+	result, err := provider.Complete(t.Context(), CompletionRequest{Schema: schema})
+	if err != nil || result.Data["summary"] != "Engineer" {
+		t.Fatalf("nested schema = %+v, %v", result, err)
+	}
+	bad := &testChat{answers: []chatAnswer{{Text: `{"summary":42,"roles":[]}`}, {Text: `{"summary":42,"roles":[]}`}}}
+	invalid := baseProvider{kind: "LOCAL", model: "fixture", timeout: time.Second, chat: bad}
+	_, err = invalid.Complete(t.Context(), CompletionRequest{Schema: schema})
+	var failure *ProviderError
+	if !errors.As(err, &failure) || failure.Kind != ErrInvalidOutput {
+		t.Fatalf("wrong scalar accepted: %v", err)
+	}
+}
+
 func TestProviderConfigurationPreservesPrecedenceAndCredentials(t *testing.T) {
 	saved := map[string]string{"provider": "LOCAL", "baseUrl": "http://localhost:8080", "model": "model-a", "aiTimeoutSeconds": "5"}
 	config, err := ResolveProvider(saved, Environment{Provider: "OPENAI", URL: "http://elsewhere.invalid", Model: "other-model", Key: "must-not-cross-hosts"}, "test-master")

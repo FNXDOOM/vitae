@@ -11,9 +11,18 @@ type Profile struct {
 	Basics struct {
 		Name     string `json:"name"`
 		Headline string `json:"headline"`
+		Email    string `json:"email"`
+		Phone    string `json:"phone"`
+		DOB      string `json:"dob"`
+		Address  string `json:"address"`
 		City     string `json:"city"`
 		Country  string `json:"country"`
 		Summary  string `json:"summary"`
+		ShowAge  bool   `json:"showAge"`
+		Links    []struct {
+			Label string `json:"label"`
+			URL   string `json:"url"`
+		} `json:"links"`
 	} `json:"basics"`
 	Skills         []Skill         `json:"skills"`
 	Languages      []Language      `json:"languages"`

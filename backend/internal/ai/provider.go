@@ -29,7 +29,10 @@ type CompletionRequest struct {
 	MaxTokens    int
 }
 
-type CompletionResponse struct{ Text string }
+type CompletionResponse struct {
+	Text string
+	Data map[string]any
+}
 
 type Provider interface {
 	Kind() string
