@@ -34,6 +34,7 @@ var (
 type Store struct {
 	db      *sql.DB
 	dialect Dialect
+	searchEnvironment func(string) string
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.

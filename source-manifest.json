@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "873b07dfccd86ec7bf8ac026bb4d3665ca8b397cd308ec9f82474c8f6fff65b7"
+    "14949cbf1794cd6358a060b2c09336ceb0ab2c7e9179d4effdac0796c0551e89"
   ],
   "backend/.gitignore": [
     "100644",
@@ -133,7 +133,7 @@
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
-    "9bf9976e4a762f2019f0df84a6f9c261f8a7f4e80ea14028487d8de239cc6130"
+    "8ea2831598695e94053ce97e905426888ccc24f3abf6d2aab4e230fa6cb1b761"
   ],
   "backend/cmd/dossier-backend/main_test.go": [
     "100644",
@@ -493,7 +493,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "b057f8ce6d5972f2e07e6cb804ec054b9018f35ed26431172cd5d4e29609ad61"
+    "7223b26c1bd627358e7e4a19d19626f6a76dcfb1373ce16cb1e399059cdf6bd9"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -501,7 +501,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "709f1ec5f048f8eb8c459bab2cd83943978aa925adb63aaffc88c62f59bf6fd1"
+    "e2cc136a355415086d601a15dad7d43698be0124c83792970623649acfb7cc56"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -543,13 +543,21 @@
     "100644",
     "67a55dd38a0dce32d52dd3f9601d389bff6d75e916de708c27280d43548e5e40"
   ],
+  "backend/internal/api/portal_search.go": [
+    "100644",
+    "5d0a4a9d16ff0c1a144900fcc149750176f403e2940f3b1aec43adb96b572b89"
+  ],
+  "backend/internal/api/portal_search_integration_test.go": [
+    "100644",
+    "ae405c3675a2fab9e6f28d5439753df5ea6ab62e12f76783e4dd160ddceeefaa"
+  ],
   "backend/internal/api/position_status_integration_test.go": [
     "100644",
     "4d0b085a3272e08566ed286583f234173fae482492c6f1500be40bb98ce11623"
   ],
   "backend/internal/api/positions.go": [
     "100644",
-    "30f66276ff146123efe63d24fc0a91cd74529167f2cb60e32fa490a646e898ab"
+    "4431e03e532384671a3bbdc07f0ed2f953ffa6dbfdfd7a69c1ca3f5da2937815"
   ],
   "backend/internal/api/positions_integration_test.go": [
     "100644",
@@ -697,7 +705,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "def18b8a380e3827f82d8c4e65ad87540bdd16a3dbbdeb20b5237cfc2f300d5f"
+    "bdbb3b87d6b91720fa29980caef01452214fd41e4ee3d5aab786ad6ad00cd90e"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -781,7 +789,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "aff9ca8ea6cc26bb549b435e009d89489f98ed435304873f8d16e93d75918eb1"
+    "089eacd5ff153a974835eaeeb04abff8f5dacb29112f589db975e5eb9656abc4"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -798,6 +806,10 @@
   "backend/internal/config/pdf_config_test.go": [
     "100644",
     "295bc814aa3558965134b9ad878bd6b201fd37039bc053fbe8e9a17ab3a7ae89"
+  ],
+  "backend/internal/config/portal_flag_test.go": [
+    "100644",
+    "05f8974b353cb83521743f3eb1fa8268374447d1e3302bcd3f76302fde1b6ac3"
   ],
   "backend/internal/domain/activity.go": [
     "100644",
@@ -967,6 +979,14 @@
     "100644",
     "20d2c9ab16857d711a674ff67da11a2704b950c54c6883a41c7a47b68191b5ca"
   ],
+  "backend/internal/jobs/portal_worker.go": [
+    "100644",
+    "b1b7c1ebb658818da2602472530931efa1afd229fefb24cc397c5a16f4068715"
+  ],
+  "backend/internal/jobs/portal_worker_integration_test.go": [
+    "100644",
+    "16d135f924f79e531ec7ac7e746bc282ec36b71abf0be7e1f8de80551b23b749"
+  ],
   "backend/internal/jobs/profile_translation_integration_test.go": [
     "100644",
     "a1e746bc4a8ba688ace39c7e4a5bf173b49809a5b93758927eedaf860ec5315c"
@@ -986,6 +1006,30 @@
   "backend/internal/jobs/unit_worker_integration_test.go": [
     "100644",
     "cd7619f0e3619d8ee8c2278adf01874d3055c4e59ad927496ff0c805dabb06eb"
+  ],
+  "backend/internal/jobsearch/freehire.go": [
+    "100644",
+    "9005a405faf8832b0f980c5b6f7bfef8e30465bf237bc8ea02e5aa21ab63905c"
+  ],
+  "backend/internal/jobsearch/freehire_test.go": [
+    "100644",
+    "acfda56d52752f08b5366d03cbf84dc76795f6ad8b87dcff0c9896c4f1da3d95"
+  ],
+  "backend/internal/jobsearch/freehire_transport_test.go": [
+    "100644",
+    "d3b359fd71afbe77a5aa40b5c44954da6e77eb5171687ffd76f10d3ce5e7533b"
+  ],
+  "backend/internal/jobsearch/normalize.go": [
+    "100644",
+    "99b71f6fce71f97f7964689c617b14088d116bb8eca127090d4c75e1c4bf0de7"
+  ],
+  "backend/internal/jobsearch/normalize_test.go": [
+    "100644",
+    "b7341ce1b4afbe0a9a95efba9c3fcbdafa12ac2e421de32ece023613e25faf4c"
+  ],
+  "backend/internal/jobsearch/types.go": [
+    "100644",
+    "3944128a6e68aa397def45692773c0328eb7cee9119b6c282e5de11b6dfaf077"
   ],
   "backend/internal/pdf/chromium.go": [
     "100644",
@@ -1843,6 +1887,34 @@
     "100644",
     "cfbf214a84e60cde306a33805d6c291efe56ffd1142c793bcb3cf1596951a578"
   ],
+  "backend/internal/store/portal_apply.go": [
+    "100644",
+    "8fc67df9395aba847efc89c787f3b25099ec21a8797cc8bb8637b4ca777ba462"
+  ],
+  "backend/internal/store/portal_command.go": [
+    "100644",
+    "e97738287d1483167ee7afae0ee704941bbb6ef6334014da3d0df2aa824951a8"
+  ],
+  "backend/internal/store/portal_execution.go": [
+    "100644",
+    "8ae8c7a9b1e7421786e0aaba1cd2b6fce5acc16244316293805742c9f41db428"
+  ],
+  "backend/internal/store/portal_integration_test.go": [
+    "100644",
+    "348d067fabd837e9e5dc599621dea1fd36c88a43dab84d12967f4ca6ef9dc93a"
+  ],
+  "backend/internal/store/portal_plan.go": [
+    "100644",
+    "7b61b7cd6c3c2eeff3861fbf8ae60e7324b78b9812a905d1a6508ea318be7b5a"
+  ],
+  "backend/internal/store/portal_posting.go": [
+    "100644",
+    "bdf76db4100eb000f530672316f0f8adbfb12738177942f45826d64c598f06a2"
+  ],
+  "backend/internal/store/portal_state.go": [
+    "100644",
+    "1592e167f5b669b2b0d49bb953d33916d38517be84eb1cf5ec3c20bea39589a0"
+  ],
   "backend/internal/store/position_status.go": [
     "100644",
     "e663e4d83e7e64b00be75f259edde8f26ced3c96b5eb77a83523d58d87ddbcff"
@@ -1981,7 +2053,7 @@
   ],
   "backend/internal/store/store.go": [
     "100644",
-    "c2bfd6829a884f570d057f4ff147ae18d18bd833a60ca8c6ad646e275e1d0850"
+    "496c91668a831d2dd4730bb5f3411818d0e779904cc2505552d53d97589beb38"
   ],
   "backend/internal/store/store_test.go": [
     "100644",
@@ -2058,6 +2130,10 @@
   "backend/internal/storetest/documents.go": [
     "100644",
     "49f00a927d27b78ef3be6d1ec17f21e38c89ad2c7e04bf8388d18a9afe3b580a"
+  ],
+  "backend/internal/storetest/portal_fixture.go": [
+    "100644",
+    "137ec0cfb0e13b25af923499ddb357929d47c2c86a3a6b6152c895ad7578c1d8"
   ],
   "backend/internal/storetest/profile_translation.go": [
     "100644",
@@ -2217,7 +2293,7 @@
   ],
   "docs/BACKEND.md": [
     "100644",
-    "507c1a4fc0bad91d04336ac7bb21bed583955fe672932850148b6cbd43671ff0"
+    "42abb4c5fe94acda4b31342e1380e2fcb53a9d5008f6a31501d305abcb8dbe22"
   ],
   "docs/CHANGELOG.md": [
     "100644",
@@ -2249,7 +2325,7 @@
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
-    "efe95ce7a1de77d37e2b256267c4c8016f8138cca82853652a2ef1f2099a0e64"
+    "2bc390027dfa6510a1a7af227dcfb7f55badb262bd98a78b56a6a16ff5ed7904"
   ],
   "docs/MOBILE.md": [
     "100644",
@@ -2273,7 +2349,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "d7b89d13d9a299d7083e25932ffe6a40b3bcdcebce2af22647f2ec9f310bdf7b"
+    "fd499576dfb61957e436280dee887971d86f5128975c8f32926a4fe746124ab2"
   ],
   "docs/WORKSPACE.md": [
     "100644",

@@ -69,6 +69,9 @@ func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePositionSearch(w http.ResponseWriter, r *http.Request) {
 	q, valid := positionQuery(r, false)
+	if valid && s.handleStandalonePortalSearch(w, r, q.Get("profileId")) {
+		return
+	}
 	keys := r.Header.Values("Idempotency-Key")
 	if !valid || !mobileResourceID.MatchString(q.Get("profileId")) || len(keys) != 1 || !validIdempotencyKey(keys[0]) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Select a profile and request key."})

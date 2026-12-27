@@ -11,6 +11,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
+	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
@@ -28,6 +29,7 @@ type Store interface {
 	PositionScoreStatus(context.Context, string, string, string, time.Time) (domain.ScoreStatus, error)
 	StartMobilePositionScore(context.Context, store.MobileScoreCommand, time.Time) (store.ScoreResult, error)
 	PortalSearchStatus(context.Context, string, string, string, time.Time) (domain.SearchStatus, error)
+	StartPortalSearch(context.Context, jobsearch.Command, time.Time) (jobsearch.SearchResult, error)
 	SetPositionSaved(ctx context.Context, token, profile, id string, revision, now time.Time, saved bool) error
 	RememberListView(ctx context.Context, view, sort string, status *string, now time.Time) error
 	ReorderBoard(ctx context.Context, status domain.Status, ids []string) error
@@ -121,6 +123,7 @@ type Server struct {
 	documentWorker    *jobs.UnitWorker
 	translationWorker *jobs.UnitWorker
 	scoreWorker       *jobs.UnitWorker
+	portalWorker      *jobs.PortalWorker
 	handler           http.Handler
 }
 
@@ -176,6 +179,23 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 			}
 			server.scoreWorker = worker
 		}
+		return nil
+	}
+}
+
+// WithPortalWorker enables only the configured native first-page portal path.
+func WithPortalWorker(worker *jobs.PortalWorker) Option {
+	return func(server *Server) error {
+		if !server.config.Standalone || !server.config.GoPortalWorker || !server.config.Positions || !server.config.PositionSearch {
+			return nil
+		}
+		if worker == nil || !worker.SupportsPortalSearch() {
+			return fmt.Errorf("standalone portal search requires its real provider adapter")
+		}
+		if err := worker.Start(context.Background()); err != nil {
+			return err
+		}
+		server.portalWorker = worker
 		return nil
 	}
 }

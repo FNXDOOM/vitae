@@ -117,6 +117,16 @@ Focused `TestMobileScore...`, `TestRealMobileScore...`, `TestStandaloneMobileSco
 
 Rollback stops and drains the worker, retains Job/MobileRequest/GoJobExecution/PostingScore rows, clears `DOSSIER_GO_POSITION_SCORE_WORKER` and optionally the shared global provider flag, and only restores another executor after UNKNOWN outcomes are reconciled. The ordinary position-score read bridge and all unlisted migrations remain separate.
 
+## Independent FREEHIRE first-page search (opt-in)
+
+The `DOSSIER_GO_PORTAL_WORKER` gate is independent of AI regeneration. It also requires standalone, both existing position/search permissions and an actual FREEHIRE adapter. Only the built-in, enabled first-page provider is supported; another enabled provider, installed config or unacknowledged withdrawal is not silently ignored or dispatched elsewhere. Configured catalog withdrawals remain paused without a fresh network read.
+
+`StartPortalSearch` issues a scoped receipt with the legacy `portal-search:` operation digest and creates the saved search, job and Go ownership record in one transaction. Its replay/search-status surface retains `{status,found}`. A new worker conditionally claims only registered jobs, updates that search's portal to `searching`, and uses the real JSON endpoint with bounded/typed inputs and outputs. There is no provider request during startup or during the approval transaction. The ordinary per-provider failure state is retry-eligible; a transport completion alone never determines success. Unknown unowned RUNNING jobs are preserved, while interrupted owned runs use the ordinary failed/interrupted state, not an AI quarantine.
+
+Saved results use actual `Posting`/`PostingFind` writes, employer exclusion and the four-layer same-job comparison. New IDs are conservative; dismissed/removed rows are not restored and full descriptions are retained over snippets. Search totals, portal status and final job result commit after the provider returns and its original job/owner transition still holds. There is no database lock held over HTTP. A real cancellation of the initiating client does not cancel its independent worker or duplicate the provider request on replay.
+
+Focused tests cover configuration gates, idempotency/payload conflict, paused sources, duplicate suppression, source linking and employer exclusion, a conditional completed search, quota/provider failure, legacy non-adoption and guarded recovery, restricted HTTP redirects, response limits, request/result types and actual real worker/HTTPS completion/replay. Verification uses synthetic data and loopback endpoints only. Pagination, other built-ins, installed portal templates, agent automation, a native portal-retry action, physical devices and production-time provider behavior remain outside this milestone. To roll back, stop and drain Go, reconcile failed searches, retain all existing records, clear the portal worker flag and only then coordinate restoration of the legacy worker.
+
 ## Verification and release boundary
 
 The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.

@@ -61,6 +61,16 @@ Only newly issued jobs carry the Go ownership registry marker. Legacy `posting-s
 
 See [STANDALONE.md](STANDALONE.md#independent-mobile-position-scoring-standalone) for operator and rollback rules. Local focused store, actual worker and HTTPS replay checks use synthetic data only; live model quality, physical-device use and coordinated production retirement remain unverified.
 
+## Independent FREEHIRE first-page search
+
+`DOSSIER_GO_PORTAL_WORKER=true` enables the standalone `portal-search` worker only when `DOSSIER_GO_POSITIONS=true`, `DOSSIER_GO_POSITION_SEARCH=true` and a real FREEHIRE adapter are present. This ordinary portal worker does not require the AI regeneration flag and runs separately from AI workers. Set `DOSSIER_GO_POSITION_STATUS=true` for explicit status reads. Only one enabled built-in FREEHIRE is supported; other enabled providers, installed portal configurations and portal withdrawals are never bypassed. A saved ports setting takes precedence over `DOSSIER_JOBS_SOURCE`; otherwise `DOSSIER_JOBS_SOURCE=freehire` selects the built-in.
+
+The request commits `PostingSearch`, `Job`, `GoJobExecution` and its `portal-search:` receipt without provider I/O. Replay uses the original request/profile/token/query scope and no second request. Queued work advances through guarded job transitions. The configured provider requires HTTPS except for a controlled loopback test harness; it receives the typed first-page query, no main-AI credential, a 120-second timeout, at most three redirects and a five-megabyte response. Redirects to another host are refused, and result links are not fetched.
+
+The final transaction applies the original exclusion and conservative source-merge rules. Repeated IDs do not create extra rows, and a complete existing description is not replaced by a snippet. A sum is committed only together with the updated portal state and job result. Per-provider failures/quota skips have redacted states; shutdown marks interrupted native work failed without adopting pre-existing legacy work. The initiating client’s cancellation is not the provider worker’s context.
+
+This milestone does not implement later pages, JSearch, Adzuna, BA, installed portal templates, agent runs or generic queue retirement. Do not run another portal executor against the same active jobs. To roll back, stop and drain Go, reconcile failed records, retain searches/findings/jobs/receipts, clear `DOSSIER_GO_PORTAL_WORKER`, then restore a coordinated legacy worker.
+
 ## Optional mobile services in 0.8.0
 
 See [Workspace operations](WORKSPACE.md) for the eight default-off areas on `GET` and `POST /api/mobile/v1/workspace`, including exact command fields, deletion permissions, manual tracking, status Undo and rollback. The [inventory](MIGRATION_INVENTORY.md) tracks direct implementations and the [parity review](MIGRATION_PARITY.md) records differences from web actions.

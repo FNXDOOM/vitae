@@ -176,6 +176,9 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 	if s.config.Standalone && method == http.MethodPost && strings.HasSuffix(path, "/score") && s.mobileScoreReady() {
 		return false
 	}
+	if s.config.Standalone && method == http.MethodPost && path == "/api/mobile/v1/positions/search" && s.portalSearchReady() {
+		return false
+	}
 	if s.config.Standalone && (path == "/api/mobile/v1/positions/search" ||
 		strings.HasPrefix(path, "/api/mobile/v1/positions/") && strings.HasSuffix(path, "/score")) {
 		return method != http.MethodGet || !s.config.PositionStatus || !s.config.Positions

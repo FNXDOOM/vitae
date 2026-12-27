@@ -18,6 +18,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
+	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -140,6 +141,29 @@ func run() (err error) {
 			defer cancel()
 			if stopErr := worker.Stop(shutdown); stopErr != nil {
 				err = errors.Join(fmt.Errorf("stop unit worker: %w", stopErr), err)
+			}
+		}()
+	}
+	database.ConfigureJobSearch(os.Getenv)
+	if configuration.GoPortalWorker && configuration.Positions && configuration.PositionSearch {
+		base, baseErr := jobsearch.FreehireBase(os.Getenv)
+		if baseErr != nil {
+			return fmt.Errorf("configure standalone portal: %w", baseErr)
+		}
+		client, clientErr := jobsearch.NewFreehire(base)
+		if clientErr != nil {
+			return fmt.Errorf("configure standalone portal: %w", clientErr)
+		}
+		portal, portalErr := jobs.NewPortalWorker(database, client)
+		if portalErr != nil {
+			return fmt.Errorf("initialize standalone portal worker: %w", portalErr)
+		}
+		options = append(options, api.WithPortalWorker(portal))
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+			defer cancel()
+			if stopErr := portal.Stop(ctx); stopErr != nil {
+				err = errors.Join(fmt.Errorf("stop portal worker: %w", stopErr), err)
 			}
 		}()
 	}
