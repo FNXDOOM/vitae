@@ -219,7 +219,7 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 		case "activity":
 			return !s.config.Activity
 		case "pdf-styles":
-			return !s.config.PDFRead || s.config.NextInternalURL == ""
+			return !s.pdfStylesReady()
 		case "gmail":
 			return !s.savedMailReady()
 		case "calendar":

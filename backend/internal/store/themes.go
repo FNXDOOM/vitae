@@ -1,0 +1,111 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+)
+
+// Picker order and style overrides are checked against src/lib/themes.ts.
+//
+//go:embed themes.json
+var themeDefinitions []byte
+
+func builtInThemes() ([]snapshotTheme, error) {
+	var overrides []json.RawMessage
+	if err := json.Unmarshal(themeDefinitions, &overrides); err != nil {
+		return nil, err
+	}
+	themes := make([]snapshotTheme, len(overrides))
+	for i, data := range overrides {
+		// Editorial uses the original default values for all optional styles.
+		themes[i] = editorialSnapshotTheme()
+		if err := json.Unmarshal(data, &themes[i]); err != nil {
+			return nil, err
+		}
+	}
+	return themes, nil
+}
+
+// Only called in the fresh-install transaction. Startup never overwrites
+// themes or changes their timestamps in an existing installation.
+func (s *Store) seedThemes(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	themes, err := builtInThemes()
+	if err != nil {
+		return err
+	}
+	stamp := timestampArg(s.dialect, now)
+	query := s.rebind(`INSERT INTO "Theme" (` + snapshotThemeColumns + `,"createdAt","updatedAt") VALUES (` + strings.Repeat("?,", 28) + `?)`)
+	for _, t := range themes {
+		_, err = tx.ExecContext(ctx, query, t.ID, t.Name, t.BuiltIn, t.HeadFont, t.BodyFont, t.Accent, t.Layout, t.Align, t.HeadingStyle, t.Density,
+			t.HeaderStyle, t.SidebarStyle, t.DateStyle, t.PhotoShape, t.PhotoPosition, t.PhotoSize, t.Highlight, t.PageStyle, t.NameStyle, t.LanguageStyle,
+			t.EdgeBar, t.VerticalWord, t.Word, t.Glow, t.QuoteMark, t.ScriptHeadline, t.KeepsLayout, stamp, stamp)
+		if err != nil {
+			return fmt.Errorf("initialize theme %s: %w", t.ID, err)
+		}
+	}
+	return nil
+}
+
+var pdfThemeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+
+func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now time.Time) (domain.PDFStyles, error) {
+	builtins, err := builtInThemes()
+	if err != nil {
+		return domain.PDFStyles{}, err
+	}
+	ranks := make(map[string]int, len(builtins))
+	for i, t := range builtins {
+		ranks[t.ID] = i + 1
+	}
+	catalog := domain.PDFStyles{Themes: []domain.PDFChoice{}, Fonts: []domain.PDFChoice{
+		{ID: "NEWSREADER", Name: "Newsreader"}, {ID: "GARAMOND", Name: "Garamond"}, {ID: "SOURCE_SERIF", Name: "Source Serif"},
+		{ID: "LORA", Name: "Lora"}, {ID: "LIBRE_CASLON", Name: "Caslon"}, {ID: "PLAYFAIR", Name: "Playfair"},
+		{ID: "FRAUNCES", Name: "Fraunces"}, {ID: "GEIST", Name: "Geist"}, {ID: "PLEX_SANS", Name: "Plex Sans"},
+		{ID: "INTER", Name: "Inter"}, {ID: "MANROPE", Name: "Manrope"}, {ID: "WORK_SANS", Name: "Work Sans"},
+		{ID: "SPACE_GROTESK", Name: "Space Grotesk"}, {ID: "JOST", Name: "Jost"}, {ID: "ARCHIVO_WIDE", Name: "Archivo Wide"},
+		{ID: "PLEX_MONO", Name: "Plex Mono"}, {ID: "JETBRAINS_MONO", Name: "JetBrains Mono"},
+	}}
+	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		if err := s.requireActiveToken(ctx, tx, token, now, false); err != nil {
+			return err
+		}
+		var found int
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT 1 FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), app, profile).Scan(&found); err != nil {
+			return notFoundOrWrap("application", err)
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id,name FROM "Theme" ORDER BY "createdAt" ASC`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		catalog.Themes = catalog.Themes[:0]
+		for rows.Next() {
+			var item domain.PDFChoice
+			if err := rows.Scan(&item.ID, &item.Name); err != nil {
+				return err
+			}
+			if pdfThemeID.MatchString(item.ID) && documentTrim(item.Name) != "" {
+				catalog.Themes = append(catalog.Themes, item)
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return domain.PDFStyles{}, err
+	}
+	// Unranked custom themes follow all built-ins, oldest first.
+	sort.SliceStable(catalog.Themes, func(i, j int) bool {
+		a, b := ranks[catalog.Themes[i].ID], ranks[catalog.Themes[j].ID]
+		return a != 0 && (b == 0 || a < b)
+	})
+	return catalog, nil
+}

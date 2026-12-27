@@ -5,6 +5,12 @@ including any changes to installation, migrations or the source offer.
 
 ## Unreleased
 
+### 2026-12-27 — Document themes
+
+- Fresh Go installations include the 16 built-in document themes. Existing
+  installations retain their current themes. Added an optional read-only
+  style catalog for standalone clients. PDF rendering still uses the bridge.
+
 ### 2026-12-27 — Standalone source downloads
 
 - Added `vitae-source` for reviewing and building the source archive with Go.

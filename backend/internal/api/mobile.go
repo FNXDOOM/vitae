@@ -450,11 +450,11 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 			}
 		}
 	}
+	if s.pdfStylesReady() {
+		allowed["pdf.styles"] = true
+	}
 	if s.config.NextInternalURL != "" {
 		allowed["pdf.export"] = s.config.PDFRead
-		if s.config.PDFRead {
-			allowed["pdf.styles"] = true
-		}
 		if s.config.GmailRead {
 			if s.config.GmailDelivery && !identity.ReadOnly {
 				allowed["gmail.delivery"] = true

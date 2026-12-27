@@ -72,6 +72,19 @@ func TestStandaloneRegenerationStatusConfig(t *testing.T) {
 	}
 }
 
+func TestStandalonePDFStylesConfig(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_PDF_STYLES": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if _, err := parse(); err == nil {
+		t.Fatal("standalone style setting allowed in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.PDFStyles || cfg.PDFRead {
+		t.Fatal("unexpected style configuration", err)
+	}
+}
+
 func TestStandalonePositionStatusConfig(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_POSITION_STATUS": "true"}

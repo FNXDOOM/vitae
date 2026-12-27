@@ -93,6 +93,7 @@ Map<String, dynamic> versionSummary([
 Widget viewerApp(
   LiveApi api, {
   PdfOutput? output,
+  bool catalogOnly = false,
   String? writeRevision,
   String? aiRevision,
   String profile = 'p1',
@@ -121,7 +122,7 @@ Widget viewerApp(
         child: LiveDocumentsView(
           pdf: output != null,
           pdfOutput: output ?? const PdfOutput(),
-          styles: output != null,
+          styles: catalogOnly || output != null,
           api: api,
           device: device ?? Device(Uri.parse(server), 'device-token'),
           profile: profile,
@@ -237,6 +238,7 @@ void main() {
   for (final scenario in [
     'share',
     'styled',
+    'catalog only',
     'letter',
     'email',
     'revoked',
@@ -272,6 +274,7 @@ void main() {
           }
           if (path.endsWith('/versions')) return reply({'items': []});
           if (path.endsWith('/pdf-styles')) {
+            expect(scenario, isNot('catalog only'));
             expect(request.url.queryParameters, {'profileId': 'p1'});
             return reply({
               'themes': [
@@ -316,15 +319,17 @@ void main() {
         api,
         device: device,
         regenerationStore: store,
-        output: enabled ? output : null,
+        output: enabled && scenario != 'catalog only' ? output : null,
+        catalogOnly: scenario == 'catalog only',
       );
       await tester.pumpWidget(app(true));
       await tester.pumpAndSettle();
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(downloads, 0);
-      if (scenario == 'email') {
+      if (scenario == 'email' || scenario == 'catalog only') {
         expect(find.text('Saved summary'), findsOneWidget);
+        expect(find.text('PDF style'), findsNothing);
         expect(find.text('Preview PDF'), findsNothing);
         expect(find.text('Share PDF'), findsNothing);
         return;

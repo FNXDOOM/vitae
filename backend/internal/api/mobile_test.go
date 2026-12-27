@@ -78,6 +78,7 @@ func TestMobileCapabilityBoundaries(t *testing.T) {
 		{"no internal URL", local, false, base + coreWrites + localReads + localWrites},
 		{"standalone review alone", config.Config{Standalone: true, AgentReview: true, AgentDocuments: true}, false, base + coreWrites + " agentDrafts.read agentDrafts.documents"},
 		{"standalone rewrite checks", config.Config{Standalone: true, RegenerationStatus: true}, true, base + " documents.regenerationStatus"},
+		{"standalone styles only", config.Config{Standalone: true, PDFStyles: true}, true, base + " pdf.styles"},
 		{"standalone document checks", config.Config{Standalone: true, DocumentAIStatus: true}, false, base + coreWrites + " documents.aiStatus"},
 		{"reader with all flags", all, true, base + localReads + remoteReads},
 		{"writer with all flags", all, false, base + coreWrites + localReads + localWrites + remoteReads + remoteWrites},

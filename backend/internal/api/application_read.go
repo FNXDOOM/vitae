@@ -28,15 +28,17 @@ type calendarInterview struct {
 
 var mobileResourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
 
-type pdfChoice struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+func (s *Server) pdfStylesReady() bool {
+	if s.config.Standalone {
+		return s.config.PDFStyles
+	}
+	return s.config.PDFRead && s.config.NextInternalURL != ""
 }
 
 func (s *Server) applicationRead(operation string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		enabled := map[string]bool{"pdf": s.config.PDFRead, "styles": s.config.PDFRead, "gmail": s.config.GmailRead, "inbox": s.config.GmailRead, "calendar": s.config.CalendarRead}
-		local := s.config.Standalone && (operation == "gmail" || operation == "inbox")
+		enabled := map[string]bool{"pdf": s.config.PDFRead, "styles": s.pdfStylesReady(), "gmail": s.config.GmailRead, "inbox": s.config.GmailRead, "calendar": s.config.CalendarRead}
+		local := s.config.Standalone && (operation == "gmail" || operation == "inbox" || operation == "styles")
 		if !enabled[operation] || (!local && s.config.NextInternalURL == "") {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -79,8 +81,17 @@ func (s *Server) applicationRead(operation string) http.HandlerFunc {
 			return
 		}
 		if local {
-			if !mobileResourceID.MatchString(profile) || (operation == "gmail" && !mobileResourceID.MatchString(app)) {
+			if !mobileResourceID.MatchString(profile) || (operation != "inbox" && !mobileResourceID.MatchString(app)) {
 				s.writeValidationError(w, r, map[string]string{"profileId": "Choose a valid profile and application."})
+				return
+			}
+			if operation == "styles" {
+				catalog, err := s.store.PDFStyles(r.Context(), identityFrom(r).ID, profile, app, s.now().UTC())
+				if err != nil {
+					s.storeError(w, r, err)
+					return
+				}
+				s.writeJSON(w, r, http.StatusOK, catalog)
 				return
 			}
 			items, err := s.store.SavedMailHeaders(r.Context(), identityFrom(r).ID, profile, app, s.now().UTC())
@@ -136,14 +147,11 @@ func decodeApplicationRead(operation string, body []byte) any {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if operation == "styles" {
-		var data struct {
-			Themes []pdfChoice `json:"themes"`
-			Fonts  []pdfChoice `json:"fonts"`
-		}
+		var data domain.PDFStyles
 		if !json.Valid(body) || decoder.Decode(&data) != nil || data.Themes == nil || len(data.Fonts) == 0 {
 			return nil
 		}
-		for _, choices := range [][]pdfChoice{data.Themes, data.Fonts} {
+		for _, choices := range [][]domain.PDFChoice{data.Themes, data.Fonts} {
 			seen := map[string]bool{}
 			for _, item := range choices {
 				if seen[item.ID] || !mobileResourceID.MatchString(item.ID) || strings.TrimSpace(item.Name) == "" {

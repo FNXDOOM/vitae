@@ -59,6 +59,9 @@ func (s *Store) Bootstrap(ctx context.Context, now time.Time) error {
 				return errors.New("foreign key check failed during initialization")
 			}
 		}
+		if err := s.seedThemes(ctx, tx, now); err != nil {
+			return err
+		}
 		return s.applyGoTables(ctx, tx, now)
 	})
 }

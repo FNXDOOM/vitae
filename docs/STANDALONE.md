@@ -8,7 +8,7 @@ Use an isolated database and a separate local HTTPS origin. Keep the existing de
 
 1. Build from the repository with `go -C backend build ./cmd/dossier-backend`. The local Go module in `prisma/` embeds both SQL histories during compilation. Keep that directory beside `backend/` at build time. The executable can run without the source tree.
 2. From `mobile/`, build `flutter build web --release --no-web-resources-cdn --dart-define=VITAE_STANDALONE=true`. Serve only the resulting `build/web` directory. A normal demo build in the same directory replaces the live build.
-3. Set `DATABASE_URL` to a disposable `file:` database or a dedicated PostgreSQL database. For a **new empty database only**, run `dossier-backend init-db`. It applies the embedded SQL and Go tables in a transaction. PostgreSQL needs a public default schema and permission to install `citext`. This command has no upgrade path and writes no Prisma migration records. Keep fresh Go installations separate from Prisma migration tooling.
+3. Set `DATABASE_URL` to a disposable `file:` database or a dedicated PostgreSQL database. For a **new empty database only**, run `dossier-backend init-db`. It applies the embedded SQL, installs the 16 built-in document themes and creates Go tables in one transaction. PostgreSQL needs a public default schema and permission to install `citext`. This command has no upgrade path and writes no Prisma migration records. Keep fresh Go installations separate from Prisma migration tooling.
 4. For an existing installation use a current, backed-up schema copy. Skip `init-db`. Normal startup checks core tables, then applies additive Go migrations, including `GoWebSession`. Existing Prisma history stays unchanged. This check does not validate every column or replace an upgrade rehearsal.
 5. Inject `DOSSIER_SECRET` and the existing Argon2id `DOSSIER_PASSWORD` hash securely. For a new installation use a random secret of at least 32 characters and `dossier-backend hash-password`. It prompts twice without echo, or reads the first line from piped standard input. Only the hash goes to standard output. Do not pass passwords as arguments or put them in Flutter build flags.
 
@@ -35,6 +35,12 @@ The [browser contract](../backend/browser.openapi.yaml) requires the HttpOnly se
 Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation, refinement and PDF rendering still require the original services.
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
+
+## Document style catalog
+
+`DOSSIER_GO_PDF_STYLES=true` enables `pdf.styles` for authenticated clients, including read-only pairings. The catalog lists theme and font IDs and names for a visible application. Custom theme names are shared across the installation. Normal startup leaves existing themes untouched. Earlier Go pilot databases without themes still return an empty theme list. Do not rerun `init-db` to populate an existing installation.
+
+The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selection and sharing hidden until export is available. Rendering still needs the signed bridge and its renderer. To disable catalog access, clear the flag and restart Go. Clear it before returning to bridge mode.
 
 ## Checking earlier document jobs
 
@@ -90,6 +96,8 @@ For document and cleanup checks run `go -C backend test -tags=integration -race 
 For review and mail checks run `go -C backend test -tags=integration -race -count=1 -run '^TestStandalone(Agent|SavedMail|Reply|MailStatus|Web$)|^TestAgentReviewQueue$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for `TestAgentDecisionHandoffHTTPS` and `TestSavedMailHandoffHTTPS`. With `DOSSIER_TEST_FLUTTER=1`, `TestStandaloneFlutterAgentHTTPS` and `TestStandaloneFlutterMailHTTPS` test confirmation, unsent drafts, delivery receipts and lost acknowledgements.
 
 For Find checks run `TestStandalonePositionStatus` and `TestStandaloneWeb`. With the same Next and Flutter test flags, `TestPositionStatusHandoffHTTPS` compares both servers and `TestStandaloneFlutterFindHTTPS` checks saved jobs on desktop.
+
+For theme checks run `go -C backend test -tags=integration -race -count=1 -run '^Test(StandaloneThemeSeed|StandalonePDFStyles.*|PDFStylesHandoffHTTPS|StandaloneWeb)$' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with the original web dependencies and build to compare every built-in field and the signed catalog. The standalone server and fresh initialization require neither.
 
 To roll back a local trial, drain writes, stop the pilot, restore the previous frontend and bridge configuration, and clear the standalone, agent decision, Gmail status, position status, retention, TLS, Flutter and source settings. Keep the existing database, Go tables and receipts intact. Enable the [signed document route](BACKEND.md#document-edits-and-restoration) and the signed agent review route before resuming those native writes through the bridge. Reconcile browser edits and decisions before ending their sessions. A fresh pilot database is disposable. Never run `init-db` against production.
 

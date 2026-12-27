@@ -225,7 +225,11 @@ func TestStandaloneWeb(t *testing.T) {
 	e.server.config.Positions, e.server.config.PositionStatus = true, true
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
+	e.server.config.PDFStyles = true
 	caps := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities
+	if !caps["pdf.styles"] || caps["pdf.export"] || e.request(t, "GET", styleEndpoint, nil, first).Code != 200 {
+		t.Fatal("incorrect web style capability")
+	}
 	if caps["gmail.status"] || caps["positions.status"] || caps["documents.regenerationStatus"] || caps["documents.aiStatus"] {
 		t.Fatal("native receipt checks advertised to browser")
 	}
@@ -263,6 +267,9 @@ func TestStandaloneWeb(t *testing.T) {
 	}
 	if e.request(t, "GET", inbox, nil, first).Code != 401 || e.request(t, "POST", mail, dismiss, first).Code != 401 {
 		t.Fatal("revoked browser accessed saved mail")
+	}
+	if e.request(t, "GET", styleEndpoint, nil, first).Code != 401 {
+		t.Fatal("revoked browser accessed theme names")
 	}
 	if e.request(t, "GET", localReplyPath, nil, first).Code != 401 || e.request(t, "POST", localReplyPath, reply, first).Code != 401 {
 		t.Fatal("revoked browser accessed reply draft")

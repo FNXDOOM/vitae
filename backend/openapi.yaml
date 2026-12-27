@@ -2593,7 +2593,7 @@ paths:
         - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
       responses:
         '200':
-          description: Requires PDF read access. No document or theme changes.
+          description: Requires pdf.styles. The standalone catalog can be enabled independently of rendering. No document or theme changes.
           content:
             application/json:
               schema:
@@ -3882,7 +3882,7 @@ components:
           description: True only when the default-off adapter is fully configured and the device is writable; status GET remains available to read-only tokens for their own existing jobs.
         documents.refine: { type: boolean, example: false }
         pdf.export: { type: boolean, example: false }
-        pdf.styles: { type: boolean, example: true, description: Optional preview styles available with PDF export. }
+        pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }
         gmail.drafts: { type: boolean, example: false }

@@ -70,6 +70,7 @@ type Store interface {
 	ChangeProfileSkill(context.Context, string, string, string, domain.SkillEdit, time.Time) (bool, error)
 	InboxMessages(context.Context, string, string, string, bool, time.Time) ([]domain.InboxMessage, error)
 	SavedMailHeaders(context.Context, string, string, string, time.Time) ([]domain.SavedMailHeader, error)
+	PDFStyles(context.Context, string, string, string, time.Time) (domain.PDFStyles, error)
 	ReplyDraft(context.Context, string, string, string, *domain.ReplyEdit, time.Time) (*domain.ReplyDraft, error)
 	MailSent(context.Context, string, string, string, string, bool, time.Time) (bool, error)
 	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)

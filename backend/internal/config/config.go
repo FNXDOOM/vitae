@@ -34,6 +34,7 @@ type Config struct {
 	GoDocumentWrites      bool
 	GoDocumentAI          bool
 	PDFRead               bool
+	PDFStyles             bool
 	Positions             bool
 	PositionUnsave        bool
 	WebApplications       bool
@@ -148,6 +149,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_STANDALONE":              &configuration.Standalone,
 		"DOSSIER_GO_RETENTION":               &configuration.Retention,
 		"DOSSIER_GO_PDF_READ":                &configuration.PDFRead,
+		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
 		"DOSSIER_GO_WEB_APPLICATIONS":        &configuration.WebApplications,
@@ -225,6 +227,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentAIStatus && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_AI_STATUS requires standalone mode")
+	}
+	if configuration.PDFStyles && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_PDF_STYLES requires standalone mode")
 	}
 	if configuration.GmailStatus && (!configuration.Standalone || !configuration.GmailRead) {
 		problems = append(problems, "DOSSIER_GO_GMAIL_STATUS requires standalone mode and Gmail read")
