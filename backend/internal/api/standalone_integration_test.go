@@ -405,6 +405,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
+	e.server.config.ThemeLibrary = true
 	e.server.config.DraftAppearance = true
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
@@ -448,6 +449,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	var savedSettings string
 	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)
+	}
+	var copied bool
+	if err := e.database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM "Theme" WHERE "builtIn"=false AND name='Editorial copy')=2
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'themeLibrary:%')=2`).Scan(&copied); err != nil || !copied {
+		t.Fatal("theme copy and import did not each commit once", err)
 	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "AgentCandidate" WHERE id='web-dismiss' AND status='DISMISSED')
 		AND NOT EXISTS(SELECT 1 FROM "Application" WHERE id='web-dismiss')

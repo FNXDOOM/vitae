@@ -327,6 +327,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["documents.appearance.read"] = true
 		allowed["documents.appearance.change"] = !identity.ReadOnly
 	}
+	if s.config.Standalone && s.config.ThemeLibrary {
+		allowed["profile.themes.read"] = true
+		allowed["profile.themes.change"] = !identity.ReadOnly
+	}
 	if s.config.Standalone && s.config.ResumeSections {
 		allowed["profile.resumeSections.read"] = true
 		allowed["profile.resumeSections.change"] = !identity.ReadOnly

@@ -289,6 +289,10 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "Publication" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "resumeSections":
 			lock = `LOCK TABLE "CustomSection" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "themeLibrary":
+			// Acquire before the snapshot so two catalog edits serialize and
+			// the second writer can replay the first writer's receipt.
+			lock = `LOCK TABLE "Theme" IN SHARE ROW EXCLUSIVE MODE`
 		case "customSections", "customSectionsRestore":
 			lock = `LOCK TABLE "CustomSection", "CustomItem" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "references", "referencesRestore":
@@ -303,7 +307,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget" || namespace == "resumeSettings" || namespace == "resumeSections"
+		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget" || namespace == "resumeSettings" || namespace == "resumeSections" || namespace == "themeLibrary"
 		if err := s.requireProfileAccess(ctx, tx, token, profile, now, profileWriter); err != nil {
 			return err
 		}

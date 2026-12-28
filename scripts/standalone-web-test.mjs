@@ -61,6 +61,40 @@ try {
   }
   await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
   await click("Back");
+  await click("Profile sections");
+  await select("Résumé themes");
+  const [copy] = await Promise.all([
+    page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/profile/themes?`) &&
+      res.request().method() === "POST"),
+    click("Duplicate theme"),
+  ]);
+  if (copy.status() !== 204 || !copy.request().headers()["idempotency-key"]) {
+    throw Error(`Theme copy failed: ${copy.status()}`);
+  }
+  await button("Delete theme").waitFor({ timeout: 10000 });
+  const [themeDownload] = await Promise.all([page.waitForEvent("download", { timeout: 10000 }), click("Export theme")]);
+  const themeBytes = readFileSync(await themeDownload.path());
+  const file = JSON.parse(themeBytes.toString("utf8"));
+  if (file.format !== "dossier-theme" || file.version !== 4 || file.theme.name !== "Editorial copy" ||
+      "id" in file.theme || "builtIn" in file.theme || !themeDownload.suggestedFilename().endsWith(".dossier-theme.json")) {
+    throw Error("Invalid theme file");
+  }
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 10000 }), click("Import theme")]);
+  await chooser.setFiles({ name: themeDownload.suggestedFilename(), mimeType: "application/json", buffer: themeBytes });
+  await themeDownload.delete();
+  const [imported, reloaded] = await Promise.all([
+    ...["POST", "GET"].map(method => page.waitForResponse(res =>
+      res.url().startsWith(`${origin}/api/mobile/v1/profile/themes?`) && res.request().method() === method)),
+    click("Import"),
+  ]);
+  const library = await reloaded.json();
+  const copies = library.themes.filter(theme => !theme.builtIn && theme.name === file.theme.name);
+  if (imported.status() !== 204 || JSON.parse(imported.request().postData()).file !== themeBytes.toString("utf8") ||
+      copies.length !== 2 || !copies.some(theme => theme.id === library.baseId)) {
+    throw Error("Theme import did not select a new copy");
+  }
+  await button("Delete theme").waitFor({ timeout: 10000 });
+  await click("Back");
   if (process.env.DOSSIER_TEST_CHROMIUM) {
     const download = async (action, suffix, signature) => {
       const [file] = await Promise.all([page.waitForEvent("download"), action()]).catch(async error => {

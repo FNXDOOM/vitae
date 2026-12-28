@@ -26,6 +26,7 @@ import 'asked_skills.dart';
 import 'profile_target.dart';
 import 'resume_settings.dart';
 import 'resume_sections.dart';
+import 'theme_library.dart';
 import 'profile_management.dart';
 import 'workspace.dart';
 import 'workspace_tracking.dart';
@@ -1635,6 +1636,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final api = _api!;
     final device = _device!;
     final name = _profiles[profile]!;
+    final changeThemes = _capabilities['profile.themes.change'] == true;
     final screens = <String, Widget>{
       'Appearance': const SettingsScreen(appearanceOnly: true),
       for (final area in workspaceLabels.entries)
@@ -1675,6 +1677,21 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           profile: profile,
           name: name,
           writable: _capabilities['profile.resume.change'] == true,
+        ),
+      if (_capabilities['profile.themes.read'] == true)
+        'Résumé themes': ThemeLibraryScreen(
+          key: ValueKey((device.origin, device.deviceId, profile)),
+          api: api,
+          device: device,
+          profile: profile,
+          name: name,
+          writable: changeThemes,
+          current: () =>
+              mounted &&
+              identical(device, _device) &&
+              profile == _profile &&
+              _capabilities['profile.themes.read'] == true &&
+              (!changeThemes || _capabilities['profile.themes.change'] == true),
         ),
       if (_capabilities['profile.resumeSections.read'] == true)
         'Résumé sections': ResumeSectionsScreen(

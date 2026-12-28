@@ -246,6 +246,11 @@ func (s *Store) findSnapshotThemeTx(
 	transaction *sql.Tx,
 	id string,
 ) (snapshotTheme, bool, error) {
+	return scanSnapshotTheme(transaction.QueryRowContext(ctx,
+		s.rebind("SELECT "+snapshotThemeColumns+" FROM \"Theme\" WHERE \"id\" = ?"), id))
+}
+
+func scanSnapshotTheme(row rowScanner) (snapshotTheme, bool, error) {
 	var theme snapshotTheme
 	var builtIn flexibleBool
 	var edgeBar flexibleBool
@@ -254,11 +259,7 @@ func (s *Store) findSnapshotThemeTx(
 	var quoteMark flexibleBool
 	var scriptHeadline flexibleBool
 	var keepsLayout flexibleBool
-	err := transaction.QueryRowContext(
-		ctx,
-		s.rebind("SELECT "+snapshotThemeColumns+" FROM \"Theme\" WHERE \"id\" = ?"),
-		id,
-	).Scan(
+	err := row.Scan(
 		&theme.ID,
 		&theme.Name,
 		&builtIn,
@@ -291,7 +292,7 @@ func (s *Store) findSnapshotThemeTx(
 		return snapshotTheme{}, false, nil
 	}
 	if err != nil {
-		return snapshotTheme{}, false, fmt.Errorf("load theme %q: %w", id, err)
+		return snapshotTheme{}, false, fmt.Errorf("load theme: %w", err)
 	}
 	theme.BuiltIn = builtIn.Value
 	theme.EdgeBar = edgeBar.Value

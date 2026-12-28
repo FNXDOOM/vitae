@@ -149,7 +149,9 @@ map(`${app}new/actions`, "addGapSkill", go, "workspace", "workspace_preferences"
 map(`${app}new/actions`, "savePostingForLater", go, "workspace", "workspace_postings", "TestWorkspaceRecords (pasted text; AI reading stays in Next.js)");
 map(`${app}new/actions`, "fetchPostingText handOffToClaude", next);
 map(`${app}profile/actions`, "applyProfileImport discardProfileImport", next);
-map(`${app}resume/actions`, "deleteTheme duplicateTheme importTheme saveResumeSections saveTheme setBaseResumeLanguage setBaseTheme setFitBaseResume setTailoringCaps", next);
+map(`${app}resume/actions`, "deleteTheme duplicateTheme importTheme saveTheme", next, "profile/themes", "theme_library", "TestStandaloneThemeLibrary (shared edits require confirmation)");
+map(`${app}resume/actions`, "saveResumeSections", next, "profile/resume-sections", "resume_sections", "TestStandaloneResumeSections (one change at a time)");
+map(`${app}resume/actions`, "setBaseResumeLanguage setBaseTheme setFitBaseResume setTailoringCaps", next, "profile/resume-settings", "resume_settings", "TestStandaloneResumeSettings");
 map(`${app}settings/actions`, "saveExcludedEmployers", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}settings/actions`, "addConnectorRedirect addDocumentLanguage browsePortals checkUpdates deleteEverything disconnectApps installFromCatalog installPortalConfig keepWithdrawnPortal listAiModels listScoringAiModels makePersonalToken previewPortal removeConnectorRedirect removePortal restoreGuidanceText revokeToken saveAiProvider saveAiThinking saveAiTimeout saveApiKey saveGuidanceText saveOpenRouterScoringModel savePortalField savePortalKey saveScorer saveScoringAiProvider saveScoringApiKey saveScoringKey setConnector setPortalOn testAiConnection testPortal testScoringAiConnection testScoringModel updatePortal updateSettings", next);
 map(`${app}settings/notifications-actions`, "copyWebhookSecret deleteNotificationChannel regenerateNotificationSecret resumeNotificationChannel saveNotificationChannel setNotificationEvent setNotificationOnlyNew testNotificationChannel", next);

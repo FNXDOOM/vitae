@@ -109,6 +109,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 
 // Keep disabled services invisible before TLS checks and token lookups.
 func (s *Server) disabledApplicationService(method, path string) bool {
+	if path == "/api/mobile/v1/profile/themes" {
+		return !s.config.Standalone || !s.config.ThemeLibrary
+	}
 	if path == "/api/mobile/v1/profile/documents.zip" {
 		return !s.pdfArchiveReady()
 	}

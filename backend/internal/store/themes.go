@@ -42,17 +42,25 @@ func (s *Store) seedThemes(ctx context.Context, tx *sql.Tx, now time.Time) error
 	if err != nil {
 		return err
 	}
-	stamp := timestampArg(s.dialect, now)
-	query := s.rebind(`INSERT INTO "Theme" (` + snapshotThemeColumns + `,"createdAt","updatedAt") VALUES (` + strings.Repeat("?,", 28) + `?)`)
 	for _, t := range themes {
-		_, err = tx.ExecContext(ctx, query, t.ID, t.Name, t.BuiltIn, t.HeadFont, t.BodyFont, t.Accent, t.Layout, t.Align, t.HeadingStyle, t.Density,
-			t.HeaderStyle, t.SidebarStyle, t.DateStyle, t.PhotoShape, t.PhotoPosition, t.PhotoSize, t.Highlight, t.PageStyle, t.NameStyle, t.LanguageStyle,
-			t.EdgeBar, t.VerticalWord, t.Word, t.Glow, t.QuoteMark, t.ScriptHeadline, t.KeepsLayout, stamp, stamp)
-		if err != nil {
+		if err := s.insertTheme(ctx, tx, t, now); err != nil {
 			return fmt.Errorf("initialize theme %s: %w", t.ID, err)
 		}
 	}
 	return nil
+}
+
+func themeValues(t snapshotTheme) []any {
+	return []any{t.ID, t.Name, t.BuiltIn, t.HeadFont, t.BodyFont, t.Accent, t.Layout, t.Align, t.HeadingStyle, t.Density,
+		t.HeaderStyle, t.SidebarStyle, t.DateStyle, t.PhotoShape, t.PhotoPosition, t.PhotoSize, t.Highlight, t.PageStyle, t.NameStyle, t.LanguageStyle,
+		t.EdgeBar, t.VerticalWord, t.Word, t.Glow, t.QuoteMark, t.ScriptHeadline, t.KeepsLayout}
+}
+
+func (s *Store) insertTheme(ctx context.Context, tx *sql.Tx, theme snapshotTheme, now time.Time) error {
+	stamp := timestampArg(s.dialect, now)
+	values := append(themeValues(theme), stamp, stamp)
+	query := `INSERT INTO "Theme" (` + snapshotThemeColumns + `,"createdAt","updatedAt") VALUES (` + strings.Repeat("?,", len(values)-1) + `?)`
+	return oneRow(tx.ExecContext(ctx, s.rebind(query), values...))
 }
 
 var pdfResourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)

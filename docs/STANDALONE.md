@@ -44,6 +44,14 @@ The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selec
 
 With both capabilities enabled, open **Docs**, choose an application, expand its résumé or cover letter and select **PDF style**. Web applies the selected theme and fonts only to **Download styled PDF**. **Download PDF** uses the saved document style. Native preview allows remembering a choice on that device. Both downloads and shares use the validated attachment name, falling back to `Resume.pdf` or `Cover letter.pdf` when needed.
 
+## Shared résumé themes
+
+Set `DOSSIER_GO_THEME_LIBRARY=true` in standalone mode and open **Profile sections → Résumé themes**. The library works independently of PDF export and résumé settings. `profile.themes.read` allows active read-only pairings to inspect and export styles. `profile.themes.change` requires a writable pairing or scoped browser session.
+
+Creating, duplicating, importing or updating a theme selects it for the open profile. Built-ins can be copied. Updating or deleting a custom theme requires confirmation because the change affects all profiles using it. Deletion clears linked document theme IDs. Live documents then follow the profile, and profiles whose base theme is missing use Editorial. Frozen theme snapshots remain intact. Export a copy before deleting a style. Reimporting creates a new identifier and does not restore the old links.
+
+**Export theme** saves a version 4 `.dossier-theme.json` file without local IDs. Import accepts UTF-8 files in versions 1–4 up to 16 KiB. Older files receive default style values. Unsupported versions, duplicate keys, unexpected fields, invalid colors and unavailable fonts are refused. Theme writes check the library and profile revision together. After an uncertain response, retry the same request from the editor. After a conflict, reload and save retained edits as a new theme. To roll back, disable the flag and restart. Keep the existing theme rows, document links and request receipts.
+
 ## Saved draft appearance
 
 Enable `DOSSIER_GO_DRAFT_APPEARANCE=true` in standalone mode to expose **Draft appearance** in the documents view. This setting works independently of PDF rendering and temporary styles. `documents.appearance.read` includes read-only pairings. `documents.appearance.change` requires a writable pairing or a scoped browser session. The catalog includes installation-wide custom theme names.

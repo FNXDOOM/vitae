@@ -19,6 +19,7 @@ part 'entry_order.dart';
 part 'asked_skills.dart';
 part 'profile_target.dart';
 part 'resume_settings.dart';
+part 'theme_library.dart';
 part 'draft_appearance.dart';
 part 'resume_sections.dart';
 part 'profile_management.dart';

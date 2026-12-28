@@ -617,6 +617,81 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/themes:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getThemeLibrary
+      summary: Read shared résumé styles and the selected profile's base theme
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Export a style by omitting id and builtIn and wrapping the remaining fields in a version 4 dossier-theme file.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, revision, baseId, themes, fonts]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  baseId: { type: string }
+                  fonts: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
+                  themes:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/ResumeThemeFields' }
+                        - type: object
+                          required: [id, builtIn]
+                          properties:
+                            id: { type: string }
+                            builtIn: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Unreadable profile preferences. }
+    post:
+      operationId: changeThemeLibrary
+      summary: Manage shared themes and select the saved style as the profile's base
+      description: UPDATE and DELETE require explicit confirmation and a custom theme. IMPORT accepts the UTF-8 text of a dossier-theme JSON file (versions 1–4, up to 16 KiB). DELETE clears live document links and preserves frozen snapshots.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, revision]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                action: { type: string, enum: [CREATE, UPDATE, DELETE, DUPLICATE, IMPORT] }
+                id: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
+                confirmShared: { type: boolean, enum: [true] }
+                file: { type: string, maxLength: 16384 }
+                theme:
+                  allOf:
+                    - { $ref: '#/components/schemas/ResumeThemeFields' }
+                    - { type: object, maxProperties: 25 }
+              oneOf:
+                - { required: [theme], maxProperties: 3, properties: { action: { enum: [CREATE] } } }
+                - { required: [id, theme, confirmShared], maxProperties: 5, properties: { action: { enum: [UPDATE] } } }
+                - { required: [id, confirmShared], maxProperties: 4, properties: { action: { enum: [DELETE] } } }
+                - { required: [id], maxProperties: 3, properties: { action: { enum: [DUPLICATE] } } }
+                - { required: [file], maxProperties: 3, properties: { action: { enum: [IMPORT] } } }
+      responses:
+        '204': { description: Saved or exact replay. Read the library again for its revision and base theme. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale library or profile, protected theme, unresolved translation or reused key.' }
+        '413': { description: Request exceeds 32 KiB. }
+        '415': { description: Use application/json. }
   /api/mobile/v1/profile/resume-sections:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -4023,6 +4098,35 @@ components:
         heardBack: { type: integer, minimum: 0 }
         interviews: { type: integer, minimum: 0 }
         offers: { type: integer, minimum: 0 }
+    ResumeThemeFields:
+      type: object
+      required: [name, headFont, bodyFont, accent, layout, align, headingStyle, density, headerStyle, sidebarStyle, dateStyle, photoShape, photoPosition, photoSize, highlight, pageStyle, nameStyle, languageStyle, edgeBar, verticalWord, word, glow, quoteMark, scriptHeadline, keepsLayout]
+      properties:
+        name: { type: string, maxLength: 60 }
+        headFont: { type: string, description: Font ID from the library. }
+        bodyFont: { type: string, description: Font ID from the library. }
+        accent: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        layout: { type: string, enum: [SINGLE, SIDE_HEADINGS, SPLIT, SPLIT_END, COLUMNS] }
+        align: { type: string, enum: [LEFT, CENTER] }
+        headingStyle: { type: string, enum: [RULE, CAPS, PLAIN, BAR, BAND, WIDE, BOLD_RULE] }
+        density: { type: string, enum: [COMPACT, REGULAR, AIRY] }
+        headerStyle: { type: string, enum: [PLAIN, BANNER] }
+        sidebarStyle: { type: string, enum: [PLAIN, TINTED, DARK] }
+        dateStyle: { type: string, enum: [INLINE, TIMELINE] }
+        photoShape: { type: string, enum: [CIRCLE, ROUNDED, SQUARE, PORTRAIT, ROUNDED_PORTRAIT, ARCH, DISC] }
+        photoPosition: { type: string, enum: [HEADER_END, HEADER_START, ABOVE_NAME, SIDEBAR] }
+        photoSize: { type: string, enum: [REGULAR, LARGE] }
+        highlight: { type: string, pattern: '^(#[0-9a-fA-F]{6})?$' }
+        pageStyle: { type: string, enum: [WHITE, TINT, FADE_DOWN, FADE_ACROSS] }
+        nameStyle: { type: string, enum: [REGULAR, LARGE, LARGE_CAPS] }
+        languageStyle: { type: string, enum: [WORDS, DOTS, LINE, TABLE] }
+        edgeBar: { type: boolean }
+        verticalWord: { type: boolean }
+        word: { type: string, maxLength: 24 }
+        glow: { type: boolean }
+        quoteMark: { type: boolean }
+        scriptHeadline: { type: boolean }
+        keepsLayout: { type: boolean }
     PdfChoice:
       type: object
       required: [id, name]
@@ -4191,6 +4295,8 @@ components:
         profile.resume.change: { type: boolean, default: false }
         profile.resumeSections.read: { type: boolean, default: false }
         profile.resumeSections.change: { type: boolean, default: false }
+        profile.themes.read: { type: boolean, default: false }
+        profile.themes.change: { type: boolean, default: false }
         documents.appearance.read: { type: boolean, default: false }
         documents.appearance.change: { type: boolean, default: false }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }

@@ -27,6 +27,16 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("section edits outside standalone mode")
 	}
 	delete(env, "DOSSIER_GO_RESUME_SECTIONS")
+	env["DOSSIER_GO_THEME_LIBRARY"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("theme library outside standalone mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.ThemeLibrary || cfg.ResumeSettings || cfg.PDFRead {
+		t.Fatal("theme library opt-in", err)
+	}
+	delete(env, "DOSSIER_GO_THEME_LIBRARY")
+	delete(env, "DOSSIER_GO_STANDALONE")
 	env["DOSSIER_GO_DRAFT_APPEARANCE"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("draft styles outside standalone mode")
