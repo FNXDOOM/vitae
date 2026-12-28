@@ -69,7 +69,7 @@ func TestStandalonePortalCompletesAndReplaysAfterCancellation(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	token := e.issueToken(t, false)
+	token := e.issueWorkerToken(t)
 	identity, err := e.database.Store.VerifyPersonalToken(t.Context(), auth.HashToken(token), e.auth.Fingerprint(), e.database.Now)
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +126,12 @@ func TestStandalonePortalCompletesAndReplaysAfterCancellation(t *testing.T) {
 	}
 	if decodeBody[jobsearch.SearchResult](t, replay).Found != 1 {
 		t.Fatalf("result=%s", replay.Body.String())
+	}
+	e.database.Exec(`UPDATE "PersonalToken" SET "readOnly"=true WHERE id=?`, identity.ID)
+	headers := bearer(token)
+	headers["Idempotency-Key"] = "readonly-search-request"
+	if res := e.request(t, "POST", path, string(body), headers); res.Code != 403 {
+		t.Fatalf("enabled search POST for read-only pairing: %d", res.Code)
 	}
 	if completions.Load() != 1 {
 		t.Fatalf("provider calls=%d", completions.Load())

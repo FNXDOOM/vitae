@@ -46,10 +46,8 @@ func (s *Store) portalPlanTx(ctx context.Context, tx *sql.Tx, query jobsearch.Qu
 	}
 	selected := ""
 	if chosen != nil {
-		// Never stop planning after the first on provider (the actual source order
-		// is fixed by the built-in list). The first milestone supports one on FREEHIRE only.
-		for _, id := range []string{"JSEARCH", "ADZUNA", "FREEHIRE", "ARBEITSAGENTUR"} {
-			if !chosen[id] {
+		for id, enabled := range chosen {
+			if !enabled {
 				continue
 			}
 			if id != jobsearch.Freehire {

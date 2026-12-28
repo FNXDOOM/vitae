@@ -37,7 +37,7 @@ func (w *UnitWorker) ProcessProfileTranslation(ctx context.Context, id string) e
 	if outcomeErr == nil {
 		return nil
 	}
-	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, stopErr := w.store.StopProfileTranslation(stopCtx, execution.ID, time.Now().UTC())
 	if stopErr != nil {

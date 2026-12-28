@@ -11,6 +11,7 @@ import 'live_screen_regeneration_test.dart' show liveApp, server;
 
 class TranslationTestFixture {
   var translate = true;
+  var loseFirstResponse = false;
   var status = 'QUEUED';
   final commands = <http.Request>[];
   var statusReads = 0;
@@ -59,6 +60,9 @@ class TranslationTestFixture {
           expect(body['action'], 'TRANSLATE');
           expect(body['language'], 'Spanish');
           commands.add(request);
+          if (loseFirstResponse && commands.length == 1) {
+            throw http.ClientException('Lost acknowledgement');
+          }
           return reply({'profileId': 'p3', 'status': 'QUEUED'}, 202);
         case 'p3':
           expect(
@@ -134,6 +138,38 @@ Future<void> start(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'lost translation acknowledgement survives restart without automatic dispatch',
+    (tester) async {
+      final fixture = await open(
+        tester,
+        TranslationTestFixture()..loseFirstResponse = true,
+      );
+      await start(tester);
+      expect(find.text('Retry same request'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(liveApp(fixture.api));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Profile sections'));
+      await tap(tester, find.text('Manage profiles'));
+      expect(fixture.commands, hasLength(1));
+      expect(find.text('Retry same request'), findsOneWidget);
+      await tap(tester, find.text('Retry same request'));
+      expect(fixture.commands, hasLength(2));
+      expect(fixture.commands.last.body, fixture.commands.first.body);
+      expect(
+        fixture.commands.last.headers['Idempotency-Key'],
+        fixture.commands.first.headers['Idempotency-Key'],
+      );
+      expect(find.text('Retry same request'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('profile-translation-check')),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'accepted translation permits an explicit status check then selection',
     (tester) async {
@@ -237,7 +273,7 @@ void main() {
         Uri.parse(server),
         'token',
         deviceId: 'phone',
-      ).pendingProfileTranslation(),
+      ).pendingProfileTranslation('p1'),
       isNull,
     );
   });

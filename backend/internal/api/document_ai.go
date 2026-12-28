@@ -12,7 +12,7 @@ import (
 
 func (s *Server) documentAIReady() bool {
 	return !s.config.Standalone && s.config.GoDocumentAI && s.config.NextInternalURL != "" ||
-		s.config.Standalone && s.config.IndependentDocumentAI && s.documentWorker != nil
+		s.config.Standalone && s.config.IndependentDocumentAI && s.documentWorker.Running()
 }
 
 func (s *Server) documentAIAllowed(method string) bool {

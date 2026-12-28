@@ -118,7 +118,7 @@ func decodeTranslationSource(raw json.RawMessage) (TranslatableProfile, string, 
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var pack translationSourcePackage
-	if err := decoder.Decode(&pack); err != nil || pack.SharedRevision == "" {
+	if err := decoder.Decode(&pack); err != nil || !json.Valid(raw) || pack.SharedRevision == "" {
 		return TranslatableProfile{}, "", ErrConflict
 	}
 	return pack.Profile, pack.SharedRevision, nil

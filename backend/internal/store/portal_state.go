@@ -110,6 +110,13 @@ func (s *Store) FailPortalSearch(ctx context.Context, execution PortalExecution,
 		}
 	}
 	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		input, err := s.portalJobTx(ctx, tx, execution.JobID, "RUNNING")
+		if errors.Is(err, sql.ErrNoRows) || err == nil && input.SearchID != execution.SearchID {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
 		_, states, err := readPortalSearch(ctx, tx, execution.SearchID, s)
 		if err != nil {
 			return err

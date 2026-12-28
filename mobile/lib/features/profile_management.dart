@@ -39,7 +39,6 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
   void initState() {
     super.initState();
     _load();
-    _restoreTranslation();
   }
 
   Future<void> _load() async {
@@ -54,7 +53,11 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
         widget.device,
         widget.profile,
       );
-      if (mounted) setState(() => view = fresh);
+      if (!mounted) return;
+      setState(() => view = fresh);
+      if (widget.translation || widget.translationStatus) {
+        await _restoreTranslation();
+      }
     } catch (e) {
       if (mounted) {
         setState(
@@ -69,11 +72,21 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _restoreTranslation() async {
-    final pending = await widget.device.pendingProfileTranslation();
-    if (!mounted || pending == null || pending.source != widget.profile) return;
+    final request = await widget.device.translationRequest(widget.profile);
+    if (!mounted) return;
+    if (request != null) {
+      setState(() {
+        pending = request;
+        error =
+            'Translation unconfirmed. Check your profiles or retry the same request when writing is available.';
+      });
+      return;
+    }
+    final saved = await widget.device.pendingProfileTranslation(widget.profile);
+    if (!mounted || saved == null) return;
     setState(() {
-      progress = (profileId: pending.copy, status: 'UNKNOWN');
-      language = pending.language;
+      progress = (profileId: saved.copy, status: 'UNKNOWN');
+      language = saved.language;
     });
   }
 
@@ -94,8 +107,8 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
         widget.profile,
         current.profileId,
       );
-      if (status.status == 'DONE') {
-        await widget.device.clearPendingTranslation();
+      if (status.status == 'DONE' || status.status == 'FAILED') {
+        await widget.device.clearPendingTranslation(widget.profile);
       }
       if (mounted) setState(() => progress = status);
     } catch (e) {
@@ -117,7 +130,7 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
         !widget.writable ||
         pending != null ||
         (action == 'DELETE' && (!current.canDelete || !widget.deletion)) ||
-        (action == 'TRANSLATE' && !widget.translation)) {
+        (action == 'TRANSLATE' && !_canTranslate)) {
       return;
     }
     final body = await showDialog<Json>(
@@ -137,16 +150,31 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
     ));
   }
 
+  bool get _canTranslate =>
+      widget.translation &&
+      (progress == null ||
+          progress!.status == 'DONE' ||
+          progress!.status == 'FAILED');
+
   Future<void> _send(_Change change) async {
     if (busy || !widget.writable || (pending != null && pending != change)) {
       return;
     }
+    final translating = change.body['action'] == 'TRANSLATE';
+    if (translating && !_canTranslate) return;
+    final retrying = pending != null;
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      if (change.body['action'] == 'TRANSLATE') {
+      if (translating) {
+        await widget.device.saveTranslationRequest(
+          widget.profile,
+          change.body,
+          change.key,
+        );
+        if (!mounted) return;
         final result = await widget.api.translateProfile(
           widget.device,
           widget.profile,
@@ -155,14 +183,19 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
         );
         final entered = change.body['language'];
         language = entered is String ? entered : '';
-        await widget.device.rememberPendingTranslation((
-          source: widget.profile,
-          copy: result.profileId,
-          language: language,
-        ));
+        if (result.status == 'DONE' || result.status == 'FAILED') {
+          await widget.device.clearPendingTranslation(widget.profile);
+        } else {
+          await widget.device.rememberPendingTranslation((
+            source: widget.profile,
+            copy: result.profileId,
+            language: language,
+          ));
+        }
         if (mounted) {
           setState(() {
             busy = false;
+            pending = null;
             progress = result;
           });
         }
@@ -176,14 +209,24 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
       );
       if (mounted) Navigator.of(context).pop(selected);
     } catch (e) {
+      var rejected =
+          e is LiveError &&
+          e.status >= 400 &&
+          e.status < 500 &&
+          e.status != 408 &&
+          (!translating || !retrying);
+      if (translating && rejected) {
+        try {
+          await widget.device.clearPendingTranslation(widget.profile);
+        } catch (_) {
+          rejected = false;
+        }
+      }
       if (!mounted) return;
       setState(() {
         busy = false;
-        view = null;
-        if (e is LiveError &&
-            e.status >= 400 &&
-            e.status < 500 &&
-            e.status != 408) {
+        if (rejected && e is LiveError) {
+          view = null;
           pending = null;
           error = e.status == 409
               ? 'The profile changed or is busy. Reload and review it before trying again.'
@@ -215,7 +258,13 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
                 Text(error!, style: TextStyle(color: colors.error)),
                 if (retry != null)
                   FilledButton(
-                    onPressed: () => _send(retry),
+                    onPressed:
+                        busy ||
+                            !widget.writable ||
+                            (retry.body['action'] == 'TRANSLATE' &&
+                                !widget.translation)
+                        ? null
+                        : () => _send(retry),
                     child: const Text('Retry same request'),
                   )
                 else
@@ -248,7 +297,7 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
                   ),
                 if (!widget.writable)
                   const Text('This device has read-only access.')
-                else ...[
+                else if (pending == null) ...[
                   ListTile(
                     leading: const Icon(Icons.add),
                     title: const Text('Create profile'),
@@ -272,7 +321,9 @@ class _ProfileManagementState extends State<ProfileManagementScreen> {
                       subtitle: const Text(
                         'Create a copy in another language and review the result.',
                       ),
-                      onTap: busy ? null : () => _edit('TRANSLATE'),
+                      onTap: busy || !_canTranslate
+                          ? null
+                          : () => _edit('TRANSLATE'),
                     ),
                   ListTile(
                     leading: const Icon(Icons.edit_outlined),

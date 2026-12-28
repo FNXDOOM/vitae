@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) portalSearchReady() bool {
-	return s.config.Standalone && s.config.GoPortalWorker && s.config.Positions && s.config.PositionSearch && s.portalWorker != nil && s.portalWorker.SupportsPortalSearch()
+	return s.config.Standalone && s.config.GoPortalWorker && s.config.Positions && s.config.PositionSearch && s.portalWorker.Running()
 }
 func validPortalResult(result jobsearch.SearchResult) bool {
 	switch result.Status {

@@ -32,8 +32,8 @@ var (
 
 // Store owns a bounded connection pool and its SQL dialect.
 type Store struct {
-	db      *sql.DB
-	dialect Dialect
+	db                *sql.DB
+	dialect           Dialect
 	searchEnvironment func(string) string
 }
 
@@ -176,6 +176,11 @@ func (s *Store) runTransaction(ctx context.Context, options *sql.TxOptions, oper
 		}
 		err = errors.Join(err, wrapped)
 	}()
+	if lease, ok := ctx.Value(workerLeaseKey{}).(workerLease); ok {
+		if err := s.checkWorkerLease(ctx, transaction, lease); err != nil {
+			return err
+		}
+	}
 	if err := operation(transaction); err != nil {
 		return err
 	}

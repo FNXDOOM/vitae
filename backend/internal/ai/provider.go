@@ -104,21 +104,22 @@ func errorHint(err error) string {
 // every response. hint is internal protocol metadata, never public text.
 type jsonTransport struct{ client *http.Client }
 
-func newTransport(timeout time.Duration, hasKey bool) *jsonTransport {
+func newTransport(timeout time.Duration, _ bool) *jsonTransport {
 	base, _ := http.DefaultTransport.(*http.Transport)
-	clone := http.DefaultTransport.(*http.Transport).Clone()
 	if base == nil {
-		clone = &http.Transport{}
+		base = &http.Transport{}
 	}
+	clone := base.Clone()
 	clone.MaxIdleConnsPerHost = 4
 	clone.IdleConnTimeout = 30 * time.Second
 	clone.TLSHandshakeTimeout = 15 * time.Second
 	client := &http.Client{Transport: clone, Timeout: timeout}
 	client.CheckRedirect = func(to *http.Request, previous []*http.Request) error {
-		if len(previous) > 0 && hasKey && !strings.EqualFold(to.URL.Host, previous[len(previous)-1].URL.Host) {
-			return fmt.Errorf("cross-host credential redirect refused")
-		}
-		if len(previous) >= 10 {
+		// Even keyless local models receive private profile and document data.
+		if len(previous) == 0 || len(previous) > 3 || to.Response == nil ||
+			(to.Response.StatusCode != 307 && to.Response.StatusCode != 308) ||
+			to.URL.User != nil || to.URL.Scheme != previous[0].URL.Scheme ||
+			!strings.EqualFold(to.URL.Host, previous[0].URL.Host) || to.Method != previous[0].Method {
 			return http.ErrUseLastResponse
 		}
 		return nil

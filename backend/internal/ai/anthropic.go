@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -24,7 +25,8 @@ func (provider *anthropicProvider) chat(ctx context.Context, call chatCall) (cha
 	key := provider.config.BaseURL + " " + provider.config.Model + " " + call.Request.SchemaName
 	structured := call.Request.Schema != nil && !schemaSentToPrompt(key)
 	answer, err := provider.send(ctx, call, structured)
-	if err != nil && call.Request.Schema != nil && schemaRefused.MatchString(errorHint(err)) {
+	var refusal *ProviderError
+	if structured && errors.As(err, &refusal) && (refusal.status == 400 || refusal.status == 422) && schemaRefused.MatchString(refusal.hint) {
 		rememberSchemaPrompt(key)
 		return provider.send(ctx, call, false)
 	}
@@ -61,11 +63,9 @@ func (provider *anthropicProvider) send(ctx context.Context, call chatCall, stru
 	}
 	headers := http.Header{}
 	headers.Set("X-Api-Key", provider.config.APIKey)
+	headers.Set("Anthropic-Version", "2026-10-21")
 	if err := provider.transport.doJSON(ctx, http.MethodPost, strings.TrimRight(provider.config.BaseURL, "/")+"/v1/messages", headers, body, &response); err != nil {
 		return chatAnswer{}, err
-	}
-	if response.StopReason == "refusal" {
-		return chatAnswer{}, &ProviderError{Kind: ErrProvider, hint: "refusal"}
 	}
 	text, _ := answerText(response.Content)
 	var input *int
@@ -73,7 +73,14 @@ func (provider *anthropicProvider) send(ctx context.Context, call chatCall, stru
 		value := *response.Usage.InputTokens + response.Usage.CacheCreationInputTokens + response.Usage.CacheReadInputTokens
 		input = &value
 	}
-	return chatAnswer{Text: text, CutOff: response.StopReason == "max_tokens" || response.StopReason == "model_context_window_exceeded", Input: input, Output: response.Usage.OutputTokens}, nil
+	answer := chatAnswer{Text: text, CutOff: response.StopReason == "max_tokens" || response.StopReason == "model_context_window_exceeded", Input: input, Output: response.Usage.OutputTokens}
+	if response.StopReason == "refusal" {
+		if call.note != nil {
+			call.note(answer)
+		}
+		return chatAnswer{}, &ProviderError{Kind: ErrProvider, hint: "refusal"}
+	}
+	return answer, nil
 }
 
 func errMissingHostedKey(kind ProviderKind) error {

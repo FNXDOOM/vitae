@@ -72,7 +72,7 @@ func TestStandaloneDocumentGenerationSurvivesCancelledClient(t *testing.T) {
 	if err := WithUnitWorker(worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
-	token := e.issueToken(t, false)
+	token := e.issueWorkerToken(t)
 	if session := e.request(t, http.MethodGet, "/api/mobile/v1/session", nil, bearer(token)); session.Code != 200 || !decodeBody[sessionResponse](t, session).Capabilities["documents.generate"] {
 		t.Fatal("document worker capability was not enabled")
 	}

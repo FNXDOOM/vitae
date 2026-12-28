@@ -132,6 +132,15 @@ func (e *testAPI) issueToken(t *testing.T, readOnly bool) string {
 	return raw
 }
 
+// The worker uses wall time, while the HTTP fixture has a fixed historical
+// clock. Issue a pairing valid for both clocks.
+func (e *testAPI) issueWorkerToken(t *testing.T) string {
+	t.Helper()
+	raw := e.issueToken(t, false)
+	e.database.Exec(`UPDATE "PersonalToken" SET "expiresAt"=? WHERE hash=?`, time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano), auth.HashToken(raw))
+	return raw
+}
+
 func (e *testAPI) browserCookie(t *testing.T) string {
 	t.Helper()
 	token, err := e.auth.EncodeSession(false, e.database.Now, 24*time.Hour)

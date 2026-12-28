@@ -33,6 +33,14 @@ func NewPortalWorker(db *store.Store, client PortalClient) (*PortalWorker, error
 	return &PortalWorker{store: db, client: client, wake: make(chan struct{}, 1)}, nil
 }
 func (w *PortalWorker) SupportsPortalSearch() bool { return w != nil && w.client != nil }
+func (w *PortalWorker) Running() bool {
+	if w == nil {
+		return false
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	return w.started && w.ctx.Err() == nil
+}
 func (w *PortalWorker) Wake() {
 	select {
 	case w.wake <- struct{}{}:
@@ -48,13 +56,22 @@ func (w *PortalWorker) Start(parent context.Context) error {
 	if w.started {
 		return fmt.Errorf("portal worker already started")
 	}
+	parent, release, err := w.store.AcquireWorkerLease(parent, "portal")
+	if err != nil {
+		return err
+	}
 	if err := w.store.RecoverPortalJobs(parent); err != nil {
+		release()
 		return err
 	}
 	w.ctx, w.cancel = context.WithCancel(parent)
 	w.done = make(chan struct{})
 	w.started = true
-	go w.loop()
+	go func() {
+		defer close(w.done)
+		defer release()
+		w.loop()
+	}()
 	return nil
 }
 func (w *PortalWorker) Stop(ctx context.Context) error {
@@ -68,13 +85,17 @@ func (w *PortalWorker) Stop(ctx context.Context) error {
 	cancel()
 	select {
 	case <-done:
+		w.begin.Lock()
+		if w.done == done {
+			w.started = false
+		}
+		w.begin.Unlock()
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 func (w *PortalWorker) loop() {
-	defer close(w.done)
 	for {
 		select {
 		case <-w.wake:
@@ -120,7 +141,9 @@ func (w *PortalWorker) Process(ctx context.Context, jobID string) error {
 	if err == nil {
 		err = ctx.Err()
 	}
-	if stopErr := w.store.FailPortalSearch(context.WithoutCancel(ctx), execution, err); stopErr != nil {
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if stopErr := w.store.FailPortalSearch(stopCtx, execution, err); stopErr != nil {
 		return stopErr
 	}
 	return err

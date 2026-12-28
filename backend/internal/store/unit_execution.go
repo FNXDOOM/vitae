@@ -78,6 +78,7 @@ func (s *Store) QueuedUnitIDs(ctx context.Context, limit int) ([]string, error) 
 func (s *Store) ClaimUnit(ctx context.Context, jobID string, now time.Time) (UnitExecution, bool, error) {
 	var execution UnitExecution
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		execution = UnitExecution{}
 		var revision int64
 		var input jsonColumn
 		var storedApp, status string
@@ -176,23 +177,49 @@ func (s *Store) reserveGoProviderTx(ctx context.Context, tx *sql.Tx, jobID strin
 		now.UTC().Format("2006-01-02T15:04:05.000Z"), jobID, attemptRevision))
 }
 
-// ReserveGoProvider commits the provider boundary before any model request.
-func (s *Store) ReserveGoProvider(ctx context.Context, jobID string, attemptRevision int64, alreadyStarted bool, now time.Time) error {
-	if alreadyStarted || jobID == "" || attemptRevision < 1 {
+func (s *Store) authorizeUnit(ctx context.Context, tx *sql.Tx, scope domain.UnitRegenerationScope, now time.Time) error {
+	if strings.HasPrefix(scope.TokenID, "web_") {
+		return ErrUnauthorized
+	}
+	if err := s.requireWritableToken(ctx, tx, scope.TokenID, now); err != nil {
+		return err
+	}
+	if err := s.verifyUnitRegeneration(ctx, tx, scope); err != nil {
+		return err
+	}
+	stmt := `SELECT 1 FROM "GoJobExecution" g JOIN "Job" j ON g."jobId"=j.id
+		JOIN "Application" a ON a.id=j."applicationId"
+		WHERE j.id=? AND j.status='RUNNING' AND a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false`
+	if s.dialect == DialectPostgres {
+		stmt += ` FOR SHARE`
+	}
+	var bound int
+	err := tx.QueryRowContext(ctx, s.rebind(stmt), scope.JobID, scope.ProfileID).Scan(&bound)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrConflict
 	}
-	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
-		return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt"
-			SET phase='PROVIDER_STARTED',"providerStarted"=TRUE,"providerStartedAt"=?
-			WHERE "jobId"=? AND "attemptRevision"=? AND phase='PREPARING'
-			AND "providerStarted"=FALSE AND "supersededAt" IS NULL`),
-			now.UTC().Format("2006-01-02T15:04:05.000Z"), jobID, attemptRevision))
-	})
+	return err
 }
 
 // ReserveProvider commits the provider boundary before the HTTP call starts.
 func (s *Store) ReserveUnitProvider(ctx context.Context, execution UnitExecution, now time.Time) error {
-	return s.ReserveGoProvider(ctx, execution.Scope.JobID, execution.Revision, execution.ProviderStarted, now)
+	if execution.ProviderStarted || execution.Changed || execution.Revision < 1 {
+		return ErrConflict
+	}
+	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		if err := s.authorizeUnit(ctx, tx, execution.Scope, now); err != nil {
+			return err
+		}
+		var raw jsonColumn
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT units FROM "Document" WHERE "applicationId"=? AND kind=?`), execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&raw); err != nil {
+			return err
+		}
+		unit, ok := findUnit(domain.ParseDocumentUnits(raw.Raw), execution.Scope.UnitID)
+		if !ok || unit.Text != execution.From {
+			return ErrConflict
+		}
+		return s.reserveGoProviderTx(ctx, tx, execution.Scope.JobID, execution.Revision, now)
+	})
 }
 
 // CompleteUnit compares the unit again, saves metadata/history and closes the
@@ -200,6 +227,9 @@ func (s *Store) ReserveUnitProvider(ctx context.Context, execution UnitExecution
 func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answer UnitAnswer, now time.Time) (UnitOutcome, error) {
 	var result UnitOutcome
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		if err := s.authorizeUnit(ctx, tx, execution.Scope, now); err != nil {
+			return err
+		}
 		current, err := s.lockUnitCurrent(ctx, tx, execution.Scope.ApplicationID, string(execution.Scope.Kind), execution.Scope.UnitID)
 		if err != nil {
 			return err

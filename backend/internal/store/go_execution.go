@@ -72,10 +72,11 @@ func (s *Store) StopUnit(ctx context.Context, jobID, expectedStatus string, now 
 
 // RecoverGoJobs classifies active Go-owned work without adopting uncategorized
 // legacy jobs. Work never marked as QUEUED has an unknown durable outcome.
-func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT j.id,j.status FROM "GoJobExecution" g
-		JOIN "Job" j ON j.id=g."jobId" WHERE j.status IN ('QUEUED','RUNNING')
-		AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id)`)
+func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time, units, documents bool) error {
+	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id,j.status FROM "GoJobExecution" g
+		JOIN "Job" j ON j.id=g."jobId" WHERE j.status='RUNNING'
+		AND ((? AND j.type='regenerate-unit') OR (? AND j.type IN ('write-document','refine')))
+		AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id AND a."supersededAt" IS NULL)`), units, documents)
 	if err != nil {
 		return err
 	}
@@ -106,5 +107,5 @@ func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time) error {
 }
 
 func (s *Store) RecoverGoUnits(ctx context.Context, now time.Time) error {
-	return s.RecoverGoJobs(ctx, now)
+	return s.RecoverGoJobs(ctx, now, true, false)
 }

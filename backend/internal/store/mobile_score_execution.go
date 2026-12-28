@@ -46,7 +46,7 @@ func parseMobileScoreInput(raw []byte) (MobileScoreInput, error) {
 	var input MobileScoreInput
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || !validStoredID(input.PositionID, 100) || !validStoredID(input.ProfileID, 100) ||
+	if decoder.Decode(&input) != nil || !json.Valid(raw) || !validStoredID(input.PositionID, 100) || !validStoredID(input.ProfileID, 100) ||
 		!validStoredID(input.TokenID, 100) || input.Revision == "" || len(input.Snapshot) != 64 || input.Scorer != "AI" {
 		return input, fmt.Errorf("%w: mobile score input", ErrLegacyExecution)
 	}
@@ -58,6 +58,7 @@ func parseMobileScoreInput(raw []byte) (MobileScoreInput, error) {
 func (s *Store) ClaimMobileScore(ctx context.Context, jobID string, now time.Time) (MobileScoreExecution, bool, error) {
 	var out MobileScoreExecution
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		out = MobileScoreExecution{}
 		var raw jsonColumn
 		var status string
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.input,j.status FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId" WHERE g."jobId"=? AND j.type=?`), jobID, LegacyScoreJobType).Scan(&raw, &status)
@@ -79,7 +80,7 @@ func (s *Store) ClaimMobileScore(ctx context.Context, jobID string, now time.Tim
 			return err
 		}
 		now = now.UTC().Truncate(time.Millisecond)
-		_, fingerprint, err := s.scoreSourceTx(ctx, tx, MobileScoreCommand{TokenID: input.TokenID, PositionID: input.PositionID, ProfileID: input.ProfileID})
+		_, fingerprint, err := s.scoreSourceTx(ctx, tx, MobileScoreCommand{TokenID: input.TokenID, PositionID: input.PositionID, ProfileID: input.ProfileID, Revision: input.Revision})
 		if err != nil {
 			return err
 		}
@@ -93,16 +94,16 @@ func (s *Store) ClaimMobileScore(ctx context.Context, jobID string, now time.Tim
 		if n, err := affected.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return nil
+			return ErrConflict
 		}
-		accepted, updateErr := tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='RUNNING',step='Scoring it against your profile',"startedAt"=?,"updatedAt"=? WHERE id=? AND status='QUEUED'`), timestampArg(s.dialect, now), timestampArg(s.dialect, now), jobID)
+		accepted, updateErr := tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='RUNNING',step='Preparing score',"startedAt"=?,"updatedAt"=? WHERE id=? AND status='QUEUED'`), timestampArg(s.dialect, now), timestampArg(s.dialect, now), jobID)
 		if updateErr != nil {
 			return updateErr
 		}
 		if n, err := accepted.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return nil
+			return ErrConflict
 		}
 		out = MobileScoreExecution{JobID: jobID, Scope: MobileScoreCommand{TokenID: input.TokenID, PositionID: input.PositionID, ProfileID: input.ProfileID, Revision: input.Revision}, Slot: slot, Snapshot: input.Snapshot, Scorer: input.Scorer, StartedAt: now}
 		return nil
@@ -110,7 +111,43 @@ func (s *Store) ClaimMobileScore(ctx context.Context, jobID string, now time.Tim
 	return out, err == nil && out.Scope.TokenID != "", err
 }
 
+// A permanently invalid queued request must not starve every other queue.
+// A concurrent successful claim always wins. Never reset a started slot.
+func (s *Store) RejectQueuedScore(ctx context.Context, job string, now time.Time) error {
+	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='FAILED',step=NULL,
+			error='Scoring input changed before dispatch.',"finishedAt"=?,"updatedAt"=?
+			WHERE id=? AND type=? AND status='QUEUED' AND EXISTS
+			(SELECT 1 FROM "GoJobExecution" WHERE "jobId"=?)`),
+			timestampArg(s.dialect, now), timestampArg(s.dialect, now), job, LegacyScoreJobType, job)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, s.rebind(`DELETE FROM "MobileRequest" WHERE "resourceId"=? AND operation='score:queued'`), job)
+		return err
+	})
+}
+
 func (s *Store) compareMobileScoreInputs(ctx context.Context, tx *sql.Tx, execution MobileScoreExecution) (ScoreSource, error) {
+	statement := `SELECT j.input FROM "Job" j
+		JOIN "MobileRequest" r ON r."resourceId"=j.id AND r."tokenId"=? AND r.operation LIKE 'position-score:%'
+		WHERE j.id=? AND j.type='mobile-position-score' AND j.status='RUNNING' AND j.key=?`
+	if s.dialect == DialectPostgres {
+		statement += ` FOR SHARE`
+	}
+	var raw jsonColumn
+	if err := tx.QueryRowContext(ctx, s.rebind(statement), execution.Scope.TokenID, execution.JobID, "mobile-position-score:"+execution.Slot).Scan(&raw); err != nil {
+		return ScoreSource{}, notFoundOrWrap("score command", err)
+	}
+	input, err := parseMobileScoreInput(raw.Raw)
+	if err != nil || input.PositionID != execution.Scope.PositionID || input.ProfileID != execution.Scope.ProfileID ||
+		input.TokenID != execution.Scope.TokenID || input.Revision != execution.Scope.Revision ||
+		input.Snapshot != execution.Snapshot || input.Scorer != execution.Scorer {
+		return ScoreSource{}, ErrConflict
+	}
 	source, fingerprint, err := s.scoreSourceTx(ctx, tx, execution.Scope)
 	if err != nil {
 		return ScoreSource{}, err
@@ -127,24 +164,19 @@ func (s *Store) ReserveMobileScore(ctx context.Context, execution *MobileScoreEx
 	if execution == nil || execution.ProviderStarted {
 		return ErrConflict
 	}
-	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		if _, err := s.compareMobileScoreInputs(ctx, tx, *execution); err != nil {
 			return err
 		}
-		var status string
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT status FROM "Job" WHERE id=? AND type=? AND EXISTS (SELECT 1 FROM "GoJobExecution" WHERE "jobId"=?)`), execution.JobID, LegacyScoreJobType, execution.JobID).Scan(&status); err != nil {
-			return err
-		}
-		if status != "RUNNING" {
-			return ErrConflict
-		}
-		err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET step='Scoring it against your profile',"updatedAt"=? WHERE id=? AND status='RUNNING'`), timestampArg(s.dialect, time.Now().UTC()), execution.JobID))
-		if err != nil {
-			return err
-		}
-		execution.ProviderStarted = true
-		return nil
+		return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET step='Scoring it against your profile',"updatedAt"=?
+			WHERE id=? AND type=? AND status='RUNNING' AND "startedAt"=? AND step='Preparing score'
+			AND EXISTS (SELECT 1 FROM "GoJobExecution" WHERE "jobId"=?)
+			AND EXISTS (SELECT 1 FROM "MobileRequest" WHERE "key"=? AND "resourceId"=? AND "tokenId"=? AND operation='score:started')`),
+			timestampArg(s.dialect, time.Now().UTC()), execution.JobID, LegacyScoreJobType, timestampArg(s.dialect, execution.StartedAt),
+			execution.JobID, execution.Slot, execution.JobID, execution.Scope.TokenID))
 	})
+	execution.ProviderStarted = err == nil
+	return err
 }
 
 // PrepareMobileScore returns the reviewed prompt source before the provider
@@ -205,7 +237,7 @@ func (s *Store) CompleteMobileScore(ctx context.Context, execution MobileScoreEx
 		if err != nil {
 			return err
 		}
-		query := `UPDATE "Job" SET status='DONE',result=` + s.jsonPlaceholder() + `,"finishedAt"=?,"updatedAt"=? WHERE id=? AND type=? AND status='RUNNING' AND "startedAt"=?`
+		query := `UPDATE "Job" SET status='DONE',step=NULL,result=` + s.jsonPlaceholder() + `,"finishedAt"=?,"updatedAt"=? WHERE id=? AND type=? AND status='RUNNING' AND "startedAt"=? AND step='Scoring it against your profile' AND EXISTS (SELECT 1 FROM "GoJobExecution" g WHERE g."jobId"="Job".id)`
 		return oneRow(tx.ExecContext(ctx, s.rebind(query), string(resultJSON), timestampArg(s.dialect, result), timestampArg(s.dialect, result), execution.JobID, LegacyScoreJobType, timestampArg(s.dialect, execution.StartedAt)))
 	})
 }

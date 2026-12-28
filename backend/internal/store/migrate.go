@@ -116,6 +116,19 @@ func (s *Store) migrationStatements(now time.Time) []migrationStatement {
 		)`},
 		{query: `CREATE UNIQUE INDEX IF NOT EXISTS "GoProfileTranslation_request" ON "GoProfileTranslation"("tokenId","requestKey")`},
 		{query: `INSERT INTO "DossierGoMigration" ("name","appliedAt") VALUES ('005_profile_translation',?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
+		{query: `CREATE TABLE IF NOT EXISTS "GoPortalScope" (
+			"jobId" TEXT PRIMARY KEY REFERENCES "GoJobExecution"("jobId") ON DELETE CASCADE,
+			"searchId" TEXT NOT NULL,
+			"profileId" TEXT NOT NULL,
+			"tokenId" TEXT NOT NULL,
+			"receiptKey" TEXT NOT NULL UNIQUE,
+			operation TEXT NOT NULL
+		)`},
+		{query: `INSERT INTO "DossierGoMigration" ("name","appliedAt") VALUES ('006_portal_scope',?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
+		{query: `CREATE TABLE IF NOT EXISTS "GoWorkerLease" (
+			queue TEXT PRIMARY KEY, owner TEXT NOT NULL, expires BIGINT NOT NULL
+		)`},
+		{query: `INSERT INTO "DossierGoMigration" ("name","appliedAt") VALUES ('007_worker_leases',?) ON CONFLICT ("name") DO NOTHING`, args: []any{timestampArg(s.dialect, now)}},
 		{
 			query: `INSERT INTO "DossierGoMigration" ("name", "appliedAt") VALUES ('` + migrationName + `', ?) ON CONFLICT ("name") DO NOTHING`,
 			args:  []any{timestampArg(s.dialect, now)},

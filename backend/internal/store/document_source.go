@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -93,6 +94,37 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 }
 
 func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution DocumentExecution) error {
+	scope := execution.Scope
+	if strings.HasPrefix(scope.TokenID, "web_") {
+		return ErrUnauthorized
+	}
+	if err := s.requireWritableToken(ctx, tx, scope.TokenID, time.Now().UTC()); err != nil {
+		return err
+	}
+	binding, err := domain.CanonicalMobileJSONHash(documentCommandInput{
+		Operation: string(execution.Operation), ProfileID: scope.ProfileID, ApplicationID: scope.ApplicationID,
+		Kind: string(scope.Kind), ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request,
+	})
+	if err != nil {
+		return err
+	}
+	statement := `SELECT j.input FROM "Job" j JOIN "GoJobExecution" g ON g."jobId"=j.id
+		JOIN "MobileRequest" m ON m."resourceId"=j.id AND m."tokenId"=? AND m.operation=?
+		WHERE j.id=? AND j."applicationId"=? AND j.status='RUNNING' AND j.type=?`
+	if s.dialect == DialectPostgres {
+		statement += ` FOR SHARE`
+	}
+	kind := "write-document"
+	if execution.Operation == DocumentRefine {
+		kind = "refine"
+	}
+	var input jsonColumn
+	if err := tx.QueryRowContext(ctx, s.rebind(statement), scope.TokenID, "document-ai:"+binding, scope.JobID, scope.ApplicationID, kind).Scan(&input); err != nil {
+		return notFoundOrWrap("document execution", err)
+	}
+	if !matchesDocumentJob(input.Raw, scope) {
+		return ErrConflict
+	}
 	if err := lockDocumentSource(ctx, tx, s, execution); err != nil {
 		return err
 	}

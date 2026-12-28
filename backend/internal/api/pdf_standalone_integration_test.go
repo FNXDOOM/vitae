@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -59,6 +60,12 @@ func TestStandalonePDFEndpoint(t *testing.T) {
 	badProfile = strings.Replace(badProfile, "profileId=profile-1", "profileId=profile-2", 1)
 	if got := e.request(t, "GET", badProfile, nil, bearer(raw)); got.Code != 404 {
 		t.Fatalf("wrong profile: %d", got.Code)
+	}
+	if err := WithPDFHTMLRenderer(func(context.Context, []byte) ([]byte, error) { return []byte("partial"), pdfrenderer.ErrPDFTooLarge })(e.server); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.request(t, "GET", path, nil, bearer(raw)); got.Code != 413 || bytes.Contains(got.Body.Bytes(), []byte("partial")) {
+		t.Fatalf("oversized PDF status=%d", got.Code)
 	}
 }
 

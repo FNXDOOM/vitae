@@ -25,7 +25,7 @@ func (s *Store) BeginProfileTranslation(ctx context.Context, c TranslationComman
 	}
 	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		if s.dialect == DialectPostgres {
-			if _, err := tx.ExecContext(ctx, s.rebind(`LOCK TABLE "Profile" IN SHARE MODE NOWAIT`)); err != nil {
+			if _, err := tx.ExecContext(ctx, `LOCK TABLE "Profile" IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 				return err
 			}
 		}
@@ -86,7 +86,7 @@ func (s *Store) BeginProfileTranslation(ctx context.Context, c TranslationComman
 			VALUES (?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)`), profileId, c.SourceID, profileId, c.TokenID, binding, operation, language, sourceState.Revision, cloneState.Revision, string(source), stamp, stamp); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt") VALUES (?,?,?,?,?) ON CONFLICT ("key") DO NOTHING`), binding, c.TokenID, operation, profileId, stamp); err != nil {
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt") VALUES (?,?,?,?,?) ON CONFLICT ("key") DO NOTHING`), binding, c.TokenID, operation, profileId, stamp)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "Setting" ("key",value,"updatedAt") VALUES ('openProfileId',?,?) ON CONFLICT ("key") DO UPDATE SET value=excluded.value,"updatedAt"=excluded."updatedAt"`), profileId, stamp); err != nil {
@@ -108,23 +108,25 @@ func (s *Store) BeginProfileTranslation(ctx context.Context, c TranslationComman
 func (s *Store) ClaimProfileTranslation(ctx context.Context, id string) (TranslationExecution, bool, error) {
 	var execution TranslationExecution
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		execution = TranslationExecution{}
 		var phase string
 		var source jsonColumn
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT "sourceId","copyId","tokenId",language,"sourceRevision","copyRevision",source,phase
 			FROM "GoProfileTranslation" WHERE id=?`), id).Scan(&execution.SourceID, &execution.CopyID, &execution.TokenID, &execution.Language,
 			&execution.SourceRevision, &execution.CopyRevision, &source, &phase)
-		execution.Source = append([]byte(nil), source.Raw...)
-		_, revision, decodeErr := DecodeProfileTranslationSource(execution.Source)
-		if decodeErr != nil {
-			return ErrConflict
-		}
-		execution.SharedRevision = revision
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil || phase != "QUEUED" {
 			return err
 		}
+		execution.Source = append([]byte(nil), source.Raw...)
+		_, revision, decodeErr := DecodeProfileTranslationSource(execution.Source)
+		if decodeErr != nil {
+			stamp := timestampArg(s.dialect, time.Now().UTC())
+			return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase='FAILED_PRE_PROVIDER',source='{}',"finishedAt"=?,"updatedAt"=? WHERE id=? AND phase='QUEUED'`), stamp, stamp, id))
+		}
+		execution.SharedRevision = revision
 		affected, err := tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase='PREPARING',"updatedAt"=? WHERE id=? AND phase='QUEUED'`), timestampArg(s.dialect, time.Now().UTC()), id)
 		if err != nil {
 			return err

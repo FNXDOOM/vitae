@@ -35,7 +35,7 @@ type regenerationStartCommand struct {
 
 func (s *Server) regenerationReady() bool {
 	return !s.config.Standalone && s.config.GoRegenerationEnabled && s.config.NextInternalURL != "" ||
-		s.config.Standalone && s.config.GoRegenerationEnabled && s.config.DocumentRegeneration && s.unitWorker != nil
+		s.config.Standalone && s.config.GoRegenerationEnabled && s.config.DocumentRegeneration && s.unitWorker.Running()
 }
 
 func (s *Server) regenerationAllowed(method string) bool {

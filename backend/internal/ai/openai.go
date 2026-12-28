@@ -91,7 +91,7 @@ func (provider *openAIProvider) chat(ctx context.Context, call chatCall) (chatAn
 	}
 	var guessed jsonMode
 	plain := false
-	for {
+	for attempt := 0; attempt < 8; attempt++ {
 		mode := known.json
 		if schemaSentToPrompt(schemaKey) {
 			mode = jsonPrompt
@@ -112,6 +112,9 @@ func (provider *openAIProvider) chat(ctx context.Context, call chatCall) (chatAn
 				return answer, nil
 			}
 			known.thinks = true
+			if call.note != nil {
+				call.note(answer)
+			}
 			rememberQuirks(key, known)
 			continue
 		}
@@ -120,10 +123,6 @@ func (provider *openAIProvider) chat(ctx context.Context, call chatCall) (chatAn
 		var providerErr *ProviderError
 		if errors.As(err, &providerErr) {
 			status = providerErr.status
-		}
-		if call.Request.Schema != nil && schemaRefused.MatchString(hint) && !schemaSentToPrompt(schemaKey) {
-			rememberSchemaPrompt(schemaKey)
-			continue
 		}
 		if provider.config.Kind == Mistral && status == 429 {
 			var typed *ProviderError
@@ -135,6 +134,13 @@ func (provider *openAIProvider) chat(ctx context.Context, call chatCall) (chatAn
 			if strings.Contains(hint, "subscription") || strings.Contains(hint, "tier") {
 				return chatAnswer{}, &ProviderError{Kind: ErrModel, model: provider.config.Model}
 			}
+		}
+		if status != 400 && status != 422 {
+			return chatAnswer{}, err
+		}
+		if call.Request.Schema != nil && schemaRefused.MatchString(hint) && !schemaSentToPrompt(schemaKey) {
+			rememberSchemaPrompt(schemaKey)
+			continue
 		}
 		if strings.Contains(hint, "could not finish the message because max_tokens") {
 			if known.thinks || provider.thinkingRoom() == 0 {
@@ -180,6 +186,7 @@ func (provider *openAIProvider) chat(ctx context.Context, call chatCall) (chatAn
 		known = adapted
 		rememberQuirks(key, known)
 	}
+	return chatAnswer{}, &ProviderError{Kind: ErrProvider}
 }
 
 func (provider *openAIProvider) effort(request CompletionRequest) string {
@@ -267,6 +274,9 @@ func (provider *openAIProvider) send(ctx context.Context, call chatCall, quirks 
 		return chatAnswer{}, err
 	}
 	if len(result.Choices) == 0 {
+		if call.note != nil && (result.Usage.PromptTokens != nil || result.Usage.CompletionTokens != nil) {
+			call.note(chatAnswer{Input: result.Usage.PromptTokens, Output: result.Usage.CompletionTokens})
+		}
 		return chatAnswer{}, &ProviderError{Kind: ErrProvider, hint: "missing answer"}
 	}
 	choice := result.Choices[0]

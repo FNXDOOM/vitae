@@ -48,7 +48,7 @@ func (w *UnitWorker) ProcessDocument(ctx context.Context, job string) error {
 	if executionErr == nil {
 		return nil
 	}
-	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, stopErr := w.store.StopGoJob(stopCtx, execution.Scope.JobID, "RUNNING", time.Now().UTC())
 	if stopErr != nil {

@@ -257,6 +257,14 @@ func (s *Store) ManageProfile(ctx context.Context, token, id, key string, c doma
 			if !state.CanDelete {
 				return ErrConflict
 			}
+			var unresolved bool
+			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "GoProfileTranslation"
+				WHERE ("sourceId"=? OR "copyId"=?) AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))`), id, id).Scan(&unresolved); err != nil {
+				return err
+			}
+			if unresolved {
+				return ErrConflict
+			}
 			selected = state.fallback
 			if _, err = tx.ExecContext(ctx, s.rebind(`UPDATE "AgentSearch" SET "profileId"=?,"updatedAt"=? WHERE "profileId"=?`), selected, stamp, id); err != nil {
 				return err

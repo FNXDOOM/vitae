@@ -20,7 +20,10 @@ func (s *Store) positionJob(ctx context.Context, token, profile, posting, key, k
 	var status sql.NullString
 	var result []byte
 	err := s.inTransaction(ctx, func(tx *sql.Tx) error {
-		if err := s.requireProfileWriter(ctx, tx, token, profile, now); err != nil {
+		if err := s.requireActiveToken(ctx, tx, token, now, false); err != nil {
+			return err
+		}
+		if err := s.lockProfile(ctx, tx, profile, false); err != nil {
 			return err
 		}
 		if posting != "" {

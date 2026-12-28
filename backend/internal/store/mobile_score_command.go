@@ -2,28 +2,18 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/randomid"
 )
 
-func scoreTextHash(value any) (string, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
-}
-
 func scoreRequestKey(token, key string) (string, error) {
-	return scoreTextHash([]string{"score-request", token, key})
+	return domain.CanonicalMobileJSONHash([]string{"score-request", token, key})
 }
 
 func scoreOperation(command MobileScoreCommand) (string, error) {
@@ -31,9 +21,21 @@ func scoreOperation(command MobileScoreCommand) (string, error) {
 	if err != nil {
 		return "", ErrValidation
 	}
-	command.Revision = revision.UTC().Truncate(time.Millisecond).Format("2006-01-02T15:04:05.000Z")
-	// Property order mirrors scope then operation in the original command.
-	operation, err := scoreTextHash(struct {
+	// The signed bridge marshals the UTC time without trailing fractional
+	// zeros. The token belongs to the request key, outside the command body.
+	operation, err := domain.CanonicalMobileJSONHash(struct {
+		PositionID     string `json:"positionId"`
+		ProfileID      string `json:"profileId"`
+		Operation      string `json:"operation"`
+		Revision       string `json:"revision"`
+		IdempotencyKey string `json:"idempotencyKey"`
+	}{command.PositionID, command.ProfileID, "score", revision.UTC().Format(time.RFC3339Nano), command.RequestKey})
+	return "position-score:" + operation, err
+}
+
+// Preserve receipts from the first standalone Go implementation.
+func priorScoreOperation(command MobileScoreCommand) (string, error) {
+	operation, err := scoreHash(struct {
 		PositionID     string `json:"positionId"`
 		ProfileID      string `json:"profileId"`
 		TokenID        string `json:"tokenId"`
@@ -84,11 +86,14 @@ func (s *Store) scoreResponse(ctx context.Context, tx *sql.Tx, jobID string) (Sc
 // atomically. Existing legacy scores remain inspectable but are not adopted by
 // the Go worker; only new jobs receive its ownership marker.
 func (s *Store) StartMobilePositionScore(ctx context.Context, command MobileScoreCommand, now time.Time) (ScoreResult, error) {
+	if strings.HasPrefix(command.TokenID, "web_") {
+		return ScoreResult{}, ErrUnauthorized
+	}
 	if !validStoredID(command.PositionID, 100) || !validStoredID(command.ProfileID, 100) ||
 		!validStoredID(command.TokenID, 100) || !validMobileScoreKey(command.RequestKey) || command.Revision == "" {
 		return ScoreResult{}, ErrValidation
 	}
-	if revision, err := time.Parse(time.RFC3339Nano, command.Revision); err != nil {
+	if revision, err := time.Parse(time.RFC3339Nano, command.Revision); err != nil || revision.Nanosecond()%1e6 != 0 {
 		return ScoreResult{}, ErrValidation
 	} else {
 		command.Revision = revision.UTC().Truncate(time.Millisecond).Format("2006-01-02T15:04:05.000Z")
@@ -107,15 +112,39 @@ func (s *Store) StartMobilePositionScore(ctx context.Context, command MobileScor
 	}
 	var result ScoreResult
 	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
-		if err := s.requireWritableToken(ctx, tx, command.TokenID, now); err != nil {
+		if err := s.requireProfileWriter(ctx, tx, command.TokenID, command.ProfileID, now); err != nil {
 			return err
+		}
+		var description string
+		stmt := `SELECT description FROM "Posting" WHERE id=? AND complete=true AND ` + visiblePosition
+		if s.dialect == DialectPostgres {
+			stmt += ` FOR UPDATE`
+		}
+		if err := tx.QueryRowContext(ctx, s.rebind(stmt), command.PositionID).Scan(&description); err != nil {
+			return notFoundOrWrap("score posting", err)
+		}
+		if documentTrim(description) == "" {
+			return ErrNotFound
 		}
 		receipt, found, err := s.scoreReceipt(ctx, tx, key)
 		if err != nil {
 			return err
 		}
+		if !found {
+			oldKey, hashErr := scoreHash([]string{"score-request", command.TokenID, command.RequestKey})
+			if hashErr != nil {
+				return hashErr
+			}
+			if oldKey != key {
+				receipt, found, err = s.scoreReceipt(ctx, tx, oldKey)
+				if err != nil {
+					return err
+				}
+			}
+		}
 		if found {
-			if receipt.TokenID != command.TokenID || receipt.Operation != operation {
+			prior, hashErr := priorScoreOperation(command)
+			if receipt.TokenID != command.TokenID || receipt.Operation != operation && (hashErr != nil || receipt.Operation != prior) {
 				return ErrConflict
 			}
 			result, err = s.scoreResponse(ctx, tx, receipt.ResourceID)
@@ -125,9 +154,6 @@ func (s *Store) StartMobilePositionScore(ctx context.Context, command MobileScor
 		latest, found, err := s.scoreReceipt(ctx, tx, slot)
 		if err != nil {
 			return err
-		}
-		if found && latest.TokenID != command.TokenID {
-			return ErrNotFound
 		}
 		if found && latest.Operation != "score:done" {
 			return ErrConflict
@@ -156,7 +182,9 @@ func (s *Store) StartMobilePositionScore(ctx context.Context, command MobileScor
 		if err := checkProfileInsert(tx.ExecContext(ctx, s.rebind(`INSERT INTO "GoJobExecution" ("jobId","createdAt") VALUES (?,?)`), jobID, timestampArg(s.dialect, now))); err != nil {
 			return err
 		}
-		affected, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt") VALUES (?,?,?,?,?),(?,?,?,?,?)`), key, command.TokenID, operation, jobID, timestampArg(s.dialect, now), slot, command.TokenID, "score:queued", jobID, timestampArg(s.dialect, now))
+		// Concurrent inserts invisible to a repeatable-read snapshot trigger a
+		// serialization retry. A visible conflict rolls back both receipts.
+		affected, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "MobileRequest" ("key","tokenId",operation,"resourceId","createdAt") VALUES (?,?,?,?,?),(?,?,?,?,?) ON CONFLICT ("key") DO NOTHING`), key, command.TokenID, operation, jobID, timestampArg(s.dialect, now), slot, command.TokenID, "score:queued", jobID, timestampArg(s.dialect, now))
 		if err != nil {
 			return err
 		}

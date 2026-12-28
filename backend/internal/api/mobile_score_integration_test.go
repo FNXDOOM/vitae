@@ -172,6 +172,12 @@ func TestStandaloneMobileScoreSurvivesClientDisconnect(t *testing.T) {
 	if result.Status != "DONE" || result.Score == nil || *result.Score != 88 {
 		t.Fatalf("replay result = %+v", result)
 	}
+	e.database.Exec(`UPDATE "PersonalToken" SET "readOnly"=true WHERE id=?`, identity.ID)
+	headers := bearer(token)
+	headers["Idempotency-Key"] = "readonly-score-request"
+	if res := e.request(t, "POST", statusURL, string(body), headers); res.Code != 403 {
+		t.Fatalf("enabled score POST for read-only pairing: %d", res.Code)
+	}
 	if completions.Load() != 1 {
 		t.Fatalf("duplicate provider calls = %d", completions.Load())
 	}

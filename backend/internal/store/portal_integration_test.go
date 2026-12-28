@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
@@ -20,6 +21,26 @@ func portalID(t *testing.T, e *storetest.Env) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestPortalRevokedDuringRequest(t *testing.T) {
+	e, f := storetest.SeedPortal(t)
+	if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	execution, claimed, err := e.Store.ClaimPortalSearch(t.Context(), portalID(t, e))
+	if err != nil || !claimed {
+		t.Fatal(err)
+	}
+	e.Exec(`DELETE FROM "PersonalToken" WHERE id='portal-token'`)
+	page := jobsearch.Page{Postings: []jobsearch.FoundPosting{{Source: jobsearch.Freehire, ExternalID: "late", Title: "Late result"}}}
+	if _, err = e.Store.CompletePortalSearch(t.Context(), execution, page); err == nil {
+		t.Fatal("late result was saved after revocation")
+	}
+	var count int
+	if err := e.DB.QueryRow(`SELECT count(*) FROM "Posting" WHERE source='FREEHIRE'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("late findings=%d %v", count, err)
+	}
 }
 
 func TestPortalCommandReplayAndPause(t *testing.T) {
@@ -59,6 +80,39 @@ func TestPortalCommandReplayAndPause(t *testing.T) {
 	}
 }
 
+func TestPortalConcurrentLegacyReplay(t *testing.T) {
+	e, f := storetest.SeedPortal(t)
+	f.Command.Query.Keywords = "Go & <jobs> \u2028a\u2029b"
+	type outcome struct {
+		result jobsearch.SearchResult
+		err    error
+	}
+	results := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			r, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now)
+			results <- outcome{r, err}
+		}()
+	}
+	a, b := <-results, <-results
+	if a.err != nil || b.err != nil || a.result.Replayed == b.result.Replayed {
+		t.Fatalf("concurrent search: %+v %+v", a, b)
+	}
+	var operation string
+	if err := e.DB.QueryRow(`SELECT operation FROM "MobileRequest"`).Scan(&operation); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"keywords":"Go & <jobs> ` + "\u2028a\u2029b" + `","place":"Berlin","country":"nl","radiusKm":25,"remoteOnly":false,"postedWithin":"any"}`
+	if operation != "portal-search:"+auth.HashToken(legacy) {
+		t.Fatal("receipt not compatible with JSON.stringify")
+	}
+	old, _ := json.Marshal(f.Command.Query)
+	e.Exec(`UPDATE "MobileRequest" SET operation=?`, "portal-search:"+auth.HashToken(string(old)))
+	if replay, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil || !replay.Replayed {
+		t.Fatal("older receipt replay failed", err)
+	}
+}
+
 func TestPortalCompletionMergesAndExcludes(t *testing.T) {
 	e, f := storetest.SeedPortal(t)
 	if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil {
@@ -74,6 +128,9 @@ func TestPortalCompletionMergesAndExcludes(t *testing.T) {
 	}
 	remote := false
 	page := jobsearch.Page{Postings: []jobsearch.FoundPosting{{Source: jobsearch.Freehire, ExternalID: "linked", Title: "Senior Backend engineer", Company: "Northwind GmbH", Place: "Berlin", URL: "https://careers.northwind.example/jobs/123", Remote: &remote, Description: "A shorter preview", Complete: false}, {Source: jobsearch.Freehire, ExternalID: "excluded", Title: "Go engineer", Company: "Banned Consulting", Description: "Never enters library", Complete: true}}}
+	duplicate := page.Postings[0]
+	duplicate.ExternalID = "same-job-second-source-id"
+	page.Postings = append(page.Postings, duplicate)
 	count, err := e.Store.CompletePortalSearch(t.Context(), execution, page)
 	if err != nil || count != 1 {
 		t.Fatalf("completion=%d %v", count, err)

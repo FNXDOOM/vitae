@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Server) mobileScoreReady() bool {
-	return s.config.Standalone && s.config.GoScoreWorker && s.config.PositionScore && s.scoreWorker != nil && s.scoreWorker.SupportsMobileScoring()
+	return s.config.Standalone && s.config.GoScoreWorker && s.config.PositionScore && s.scoreWorker.Running() && s.scoreWorker.SupportsMobileScoring()
 }
 
 func validScoreResponse(result store.ScoreResult) bool {

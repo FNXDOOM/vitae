@@ -32,7 +32,7 @@ The [browser contract](../backend/browser.openapi.yaml) requires the HttpOnly se
 
 ## Editing documents
 
-Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation and refinement still require the original services. PDF export is independently available as described below.
+Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writable clients. Open **Docs**, select the application and edit a saved unit or confirm **Restore version**. Restores may also change omitted content, selected skills and the résumé's saved profile. Go keeps the newest 50 versions per document. Manual changes and restores work without a provider. Generation, refinement and PDF export have separate settings.
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
 
@@ -53,6 +53,16 @@ Theme and font overrides remain temporary and do not change the saved document. 
 Chromium 159 comparison fixtures produced identical legacy/standalone screenshots and extracted text/page counts for Arabic résumé/letter, Japanese sidebar résumé/letter and long résumé/letter, including a three-page letter. Production rendering requires no Node.js, Next.js or React runtime, and no web page from the legacy server. The optional legacy comparison tooling still uses Node only as a test fixture.
 
 To disable only export, clear `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM` and restart. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
+
+Run the renderer as an unprivileged user. Go refuses renderer startup as root. Queue time counts toward the render deadline. An oversized PDF returns HTTP 413 without any document bytes.
+
+## Worker ownership and rollback
+
+Startup adds `GoPortalScope` (006) and `GoWorkerLease` (007). Go checks TLS files, binds its listening socket and validates the web assets before starting workers. The AI and portal workers each acquire their own database lease before recovery. The AI worker shares its concurrency limit across enabled queues and rotates between them. A configured local generator or scorer limits the shared worker to one job. Disabled queues are left untouched.
+
+The database clock sets a 60-second lease. Renewal runs every 15 seconds. On renewal failure the worker stops accepting work and cancels its requests. Restart the service once database access is restored. After a crash a replacement may need to wait up to one minute before startup. A second owner must never clear the lease manually. Shutdown normally releases it after work drains. Older executors ignore these leases: stop all writers before switching versions, retain the new tables, and review uncertain outcomes before starting a different runner.
+
+Go checks the original pairing and receipt before provider dispatch and before saving. Previously queued portal jobs without `GoPortalScope` cannot authorize a request. The original active native pairing can inspect scores and searches after becoming read-only. Starting new work requires write access.
 
 ## Checking earlier document jobs
 
@@ -95,7 +105,7 @@ A queued operation reserves provider ownership only after rechecking source, clo
 
 The paired-device `profiles.manage.translate` capability starts work. The separate `profiles.manage.translation_status` capability can inspect an existing copy by source, copy and original token. Responses contain only profile ID and `QUEUED`, `RUNNING`, `DONE`, `FAILED` or `UNKNOWN`. Exact operation replay uses its stored copy/token binding; changing a recorded operation is rejected. Browser and read-only starts are refused.
 
-A client disconnect does not cancel the worker. Restart recovery leaves a queued operation queued, classifies prepared work as pre-provider FAILED, and preserves provider-started or ambiguous outcomes as UNKNOWN. UNKNOWN never automatically retries, and no delete-clone cleanup is used. Flutter saves only origin/device/source/copy/language in its pending bookmark, without credentials or provider text; an explicit status check enables **Continue to translated profile** only after a confirmed DONE. A different token/device does not transfer receipt access.
+A client disconnect does not cancel the worker. Restart recovery leaves queued operations queued, classifies prepared work as pre-provider FAILED, and preserves provider-started or ambiguous outcomes as UNKNOWN. Terminal attempts discard the captured source text. Profile deletion is blocked while an operation is unresolved. Before submission Flutter saves the exact command and key in secure storage scoped to origin, pairing and source profile. After a lost acknowledgement, reopen **Manage profiles** and use **Retry same request**. After acknowledgement, the copy ID replaces the command. No bearer token or provider text is stored in either record. Flutter never resubmits on startup. **Continue to translated profile** requires confirmed DONE.
 
 For rollback, stop and drain Go, clear `DOSSIER_GO_PROFILE_TRANSLATION` and optionally `DOSSIER_GO_REGENERATION_ENABLED`, keep `GoProfileTranslation`, `MobileRequest`, copied-profile and history rows, and reconcile every UNKNOWN operation with actual model activity before restoring another executor. Do not delete a clone or queued record to conceal uncertainty, and do not repeat unknown provider work. This capability migrates no other background Job.
 
@@ -177,7 +187,9 @@ Leave `DOSSIER_GO_RETENTION_DATA_DIR` empty for database-only cleanup. To remove
 
 ## Local verification and rollback
 
-Run `go -C backend test -tags=integration ./...` and, from `mobile/`, `flutter analyze` and `flutter test`. With the live build, Playwright Chromium and repository development dependencies installed, set `DOSSIER_TEST_STANDALONE_WEB=1` and run `go -C backend test -race -tags=integration -count=1 -run '^TestStandalone' ./internal/api`. The fixture starts a temporary loopback HTTPS server with a test certificate, creates a disposable database, signs in, syncs, reloads, approves a phone and signs out. For PostgreSQL point `DOSSIER_TEST_POSTGRES_URL` only at a disposable test cluster with database creation rights.
+From `mobile/`, run `flutter analyze` and `flutter test`. With the live build, Playwright Chromium and repository development dependencies installed, set `DOSSIER_TEST_STANDALONE_WEB=1` and run `go -C backend test -race -tags=integration -count=1 -run '^TestStandaloneFlutterHTTPS$' ./internal/api`. The fixture starts a temporary loopback HTTPS server with a test certificate, creates a disposable database, signs in, syncs, reloads, approves a phone and signs out. For PostgreSQL point `DOSSIER_TEST_POSTGRES_URL` only at a disposable test cluster with database creation rights.
+
+To check the packaged service, build live Flutter Web and the reviewed source ZIP first. Set `DOSSIER_TEST_PACKAGED_RUNTIME=1` and run `go -C backend test -tags=integration -count=1 -run '^TestStandalonePackagedRuntime$' ./cmd/dossier-backend`. The test builds the executable and starts it in a temporary directory with a new SQLite file, synthetic HTTPS credentials and a PATH containing only that directory. It checks initialization, refusal to overwrite a populated installation, occupied-port handling, sign-in, browser session bootstrap, assets, source and license. It does not exercise provider integrations.
 
 For document and cleanup checks run `go -C backend test -tags=integration -race -count=1 -run '^(TestStandaloneDocument|TestStandaloneRegenerationStatus|TestStandaloneRetention|TestStandaloneWeb|TestDocumentChangeHandoff|TestRegenerationStatusHandoffHTTPS)' ./internal/api`. Set `DOSSIER_TEST_NEXT_FULLSTACK=1` with a current production Next build for the handoff fixtures. With the Windows Flutter toolchain, set `DOSSIER_TEST_FLUTTER=1` and run `TestStandaloneFlutterDocumentsHTTPS` separately. It checks both kinds of saved jobs, loses a real save acknowledgement, retries and restores an earlier résumé, then checks the database.
 

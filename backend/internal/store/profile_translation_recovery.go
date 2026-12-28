@@ -31,7 +31,7 @@ func (s *Store) StopProfileTranslation(ctx context.Context, id string, now time.
 		if phase != "QUEUED" && phase != "PREPARING" && phase != "PROVIDER_STARTED" && phase != "COMMITTED" {
 			return nil
 		}
-		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase=?,"updatedAt"=? WHERE id=? AND phase=?`), target, timestampArg(s.dialect, now), id, phase)); err != nil {
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase=?,source='{}',"updatedAt"=?,"finishedAt"=? WHERE id=? AND phase=?`), target, timestampArg(s.dialect, now), timestampArg(s.dialect, now), id, phase)); err != nil {
 			return err
 		}
 		stopped = true

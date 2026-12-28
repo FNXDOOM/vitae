@@ -137,6 +137,54 @@ func TestRealMobileScoreWorkerOnce(t *testing.T) {
 	}
 }
 
+func TestScoreWorkerRefusesConcurrentStartup(t *testing.T) {
+	e, command, worker, calls := mobileScoreWorkerFixture(t, false, nil)
+	queues := jobs.EnabledQueues{Scores: true}
+	if err := worker.Start(t.Context(), queues); err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Stop(context.Background())
+	second, err := jobs.NewUnitWorker(e.Store, func(context.Context, store.UnitExecution, jobs.BeforeProvider) (store.UnitAnswer, error) {
+		return store.UnitAnswer{}, store.ErrConflict
+	}, 1, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.EnableMobileScoring(func(context.Context, store.MobileScoreExecution, jobs.BeforeProvider) (store.ScoreAnswer, error) {
+		return store.ScoreAnswer{}, store.ErrConflict
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Start(t.Context(), queues); err == nil {
+		second.Stop(context.Background())
+		t.Fatal("second process acquired a live worker queue")
+	}
+	if err := worker.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Start(t.Context(), queues); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Store.StartMobilePositionScore(t.Context(), command, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.Store.QueuedMobileScoreIDs(t.Context(), 1)
+	if err != nil || len(ids) != 1 {
+		t.Fatal(ids, err)
+	}
+	e.Exec(`UPDATE "PersonalToken" SET "readOnly"=true`)
+	if err := worker.ProcessMobileScore(t.Context(), ids[0]); err == nil {
+		t.Fatal("revoked score accepted")
+	}
+	ids, err = e.Store.QueuedMobileScoreIDs(t.Context(), 1)
+	if err != nil || len(ids) != 0 || calls.Load() != 0 {
+		t.Fatalf("stale score queue=%v calls=%d err=%v", ids, calls.Load(), err)
+	}
+}
+
 func TestRealMobileScoreFailureIsUnknown(t *testing.T) {
 	e, command, worker, calls := mobileScoreWorkerFixture(t, true, nil)
 	if _, err := e.Store.StartMobilePositionScore(t.Context(), command, e.Now); err != nil {

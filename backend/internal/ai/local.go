@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -52,7 +53,8 @@ func (provider *localProvider) flavour(ctx context.Context) (string, error) {
 		Version any `json:"version"`
 	}
 	err := provider.discovery.doJSON(probe, http.MethodGet, provider.root+"/api/version", provider.headers(), nil, &response)
-	if err != nil {
+	var failure *ProviderError
+	if err != nil && (!errors.As(err, &failure) || failure.status != http.StatusNotFound) {
 		return "", err
 	}
 	flavour = "openai"

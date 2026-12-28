@@ -1684,7 +1684,7 @@ paths:
       - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
     get:
       summary: Check a portal search using the original device and key
-      description: Standalone requires positions.status on the original writable pairing. A missing or expired job returns 404. This operation never starts a search.
+      description: Standalone requires positions.status on the original active pairing, including after a change to read-only. A missing or expired job returns 404. This operation never starts a search.
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/PortalStatus' }
@@ -1714,7 +1714,7 @@ paths:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
     get:
       summary: Check the latest mobile score attempt if owned by this pairing
-      description: Standalone requires positions.status on the original writable pairing and a complete, visible posting. An owned claim with a missing or failed job returns UNKNOWN.
+      description: Standalone requires positions.status on the original active pairing, including after a change to read-only, and a complete, visible posting. An owned claim with a missing or failed job returns UNKNOWN.
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/ScoreStatus' }

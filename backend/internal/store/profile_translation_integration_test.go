@@ -86,8 +86,31 @@ func TestProfileTranslationReservesAndCommitsAllDeclaredFields(t *testing.T) {
 	parts.Experience[0].Bullets = "Dirigí la investigación\nEntregué tokens"
 	parts.CustomSections[0].Title = "Premios"
 	parts.CustomSections[0].Items[0].Title = "Mejor app"
+	section := &parts.CustomSections[0]
+	sectionID, itemID := section.ID, section.Items[0].ID
+	section.ID, section.Items[0].ID = "awards", "award-one"
+	if err := e.Store.CompleteProfileTranslation(t.Context(), execution, parts); err == nil {
+		t.Fatal("foreign item accepted")
+	}
+	var original string
+	if err := e.DB.QueryRow(`SELECT title FROM "CustomItem" WHERE id='award-one'`).Scan(&original); err != nil || original != "Best app" {
+		t.Fatalf("source item=%q err=%v", original, err)
+	}
+	section.ID, section.Items[0].ID = sectionID, itemID
+	e.Exec(`UPDATE "PersonalToken" SET "readOnly"=true WHERE id='translation-token'`)
+	if err := e.Store.CompleteProfileTranslation(t.Context(), execution, parts); err == nil {
+		t.Fatal("read-only write accepted")
+	}
+	e.Exec(`UPDATE "PersonalToken" SET "readOnly"=false WHERE id='translation-token'`)
 	if err := e.Store.CompleteProfileTranslation(t.Context(), execution, parts); err != nil {
 		t.Fatal(err)
+	}
+	var cleared string
+	if err := e.DB.QueryRow(`SELECT source FROM "GoProfileTranslation"`).Scan(&cleared); err != nil || cleared != "{}" {
+		t.Fatal("terminal source retained", err)
+	}
+	if _, ok, err := e.Store.ClaimProfileTranslation(t.Context(), execution.ID); err != nil || ok {
+		t.Fatal("terminal re-claim", err)
 	}
 	scope, err := e.Store.ProfileTranslationStatus(t.Context(), command.TokenID, command.SourceID, started.ProfileID, e.Now)
 	if err != nil || scope.Status != "DONE" {

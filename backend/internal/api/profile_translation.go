@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) profileTranslationReady() bool {
-	return s.config.Standalone && s.config.IndependentProfileTranslation && s.config.ProfileManagement && s.translationWorker != nil && s.translationWorker.SupportsProfileTranslation()
+	return s.config.Standalone && s.config.IndependentProfileTranslation && s.config.ProfileManagement && s.translationWorker.Running() && s.translationWorker.SupportsProfileTranslation()
 }
 
 func (s *Server) handleProfileTranslation(w http.ResponseWriter, r *http.Request, source, name, language, revision string) {

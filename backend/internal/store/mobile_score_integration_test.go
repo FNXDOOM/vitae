@@ -14,6 +14,53 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
 
+func TestMobileScoreConcurrentSubmission(t *testing.T) {
+	e, command := storetest.SeedMobileScore(t)
+	type outcome struct {
+		result store.ScoreResult
+		err    error
+	}
+	results := make(chan outcome, 3)
+	for range 3 {
+		go func() {
+			result, err := e.Store.StartMobilePositionScore(t.Context(), command, e.Now)
+			results <- outcome{result, err}
+		}()
+	}
+	newJobs := 0
+	for range 3 {
+		got := <-results
+		if got.err != nil || got.result.Status != "QUEUED" {
+			t.Errorf("concurrent submit: %+v %v", got.result, got.err)
+		} else if !got.result.Replayed {
+			newJobs++
+		}
+	}
+	ids, err := e.Store.QueuedMobileScoreIDs(t.Context(), 3)
+	if err != nil || len(ids) != 1 || newJobs != 1 {
+		t.Fatalf("new jobs=%d, queued=%v: %v", newJobs, ids, err)
+	}
+}
+
+func TestMobileScoreMissingRequestBlocksDispatch(t *testing.T) {
+	e, c := storetest.SeedMobileScore(t)
+	if _, err := e.Store.StartMobilePositionScore(t.Context(), c, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.Store.QueuedMobileScoreIDs(t.Context(), 1)
+	if err != nil || len(ids) != 1 {
+		t.Fatal("queued score", err)
+	}
+	execution, ok, err := e.Store.ClaimMobileScore(t.Context(), ids[0], e.Now)
+	if err != nil || !ok {
+		t.Fatal("claim", err)
+	}
+	e.Exec(`DELETE FROM "MobileRequest" WHERE operation LIKE 'position-score:%'`)
+	if err := e.Store.ReserveMobileScore(t.Context(), &execution); !errors.Is(err, store.ErrNotFound) || execution.ProviderStarted {
+		t.Fatal("missing command authorized provider", err)
+	}
+}
+
 func TestMobileScoreCommandLifecyclePreservesOwnership(t *testing.T) {
 	e, command := storetest.SeedMobileScore(t)
 	started, err := e.Store.StartMobilePositionScore(t.Context(), command, e.Now)
@@ -44,8 +91,12 @@ func TestMobileScoreCommandLifecyclePreservesOwnership(t *testing.T) {
 	if _, claimed, err = e.Store.ClaimMobileScore(t.Context(), jobID, e.Now); err != nil || claimed {
 		t.Fatalf("duplicate claim = %v %v", claimed, err)
 	}
+	stale := execution
 	if err := e.Store.ReserveMobileScore(t.Context(), &execution); err != nil {
 		t.Fatal(err)
+	}
+	if err := e.Store.ReserveMobileScore(t.Context(), &stale); err == nil {
+		t.Fatal("duplicate provider reservation")
 	}
 	if !execution.ProviderStarted {
 		t.Fatal("provider reservation did not remember its boundary")
@@ -67,6 +118,8 @@ func TestMobileScoreCommandLifecyclePreservesOwnership(t *testing.T) {
 	}
 	// A stale first score is replaced only after the source checks succeed.
 	second := command
+	e.Exec(`INSERT INTO "PersonalToken" (id,name,hash,"passwordFingerprint","readOnly","createdAt") VALUES ('new-pairing','Replacement','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','fixture',false,?)`, e.Now)
+	second.TokenID = "new-pairing"
 	second.RequestKey = "mobile-score-second-key"
 	if _, err := e.Store.StartMobilePositionScore(t.Context(), second, e.Now); err != nil {
 		t.Fatal(err)
@@ -79,12 +132,17 @@ func TestMobileScoreCommandLifecyclePreservesOwnership(t *testing.T) {
 	if err != nil || !claimed {
 		t.Fatalf("next claim = %v %v", claimed, err)
 	}
-	execution.ProviderStarted = true
+	if err := e.Store.ReserveMobileScore(t.Context(), &execution); err != nil {
+		t.Fatal(err)
+	}
 	answer.Fit.Score = 87
 	if err := e.Store.CompleteMobileScore(t.Context(), execution, answer, e.Now); err != nil {
 		t.Fatal(err)
 	}
-	status, err = e.Store.PositionScoreStatus(t.Context(), command.TokenID, command.ProfileID, command.PositionID, e.Now)
+	if _, err := e.Store.PositionScoreStatus(t.Context(), command.TokenID, command.ProfileID, command.PositionID, e.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("previous pairing can see replacement score", err)
+	}
+	status, err = e.Store.PositionScoreStatus(t.Context(), second.TokenID, command.ProfileID, command.PositionID, e.Now)
 	if err != nil || status.Score == nil || *status.Score != 87 {
 		t.Fatalf("replaced score = %+v %v", status, err)
 	}

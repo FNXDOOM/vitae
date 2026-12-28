@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
+	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
@@ -140,7 +142,11 @@ func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error))
 				if err != nil {
 					return nil, err
 				}
-				return renderer(ctx, html)
+				body, err := renderer(ctx, html)
+				if errors.Is(err, pdf.ErrPDFTooLarge) {
+					return nil, store.ErrPDFTooLarge
+				}
+				return body, err
 			}
 		}
 		return nil
@@ -153,15 +159,17 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 	return func(server *Server) error {
 		unitEnabled := server.config.Standalone && server.config.DocumentRegeneration && server.config.GoRegenerationEnabled
 		documentEnabled := server.config.Standalone && server.config.IndependentDocumentAI
-		translationEnabled := server.config.Standalone && server.config.IndependentProfileTranslation
-		scoreEnabled := server.config.Standalone && server.config.GoScoreWorker
+		translationEnabled := server.config.Standalone && server.config.IndependentProfileTranslation && server.config.ProfileManagement
+		scoreEnabled := server.config.Standalone && server.config.GoScoreWorker && server.config.Positions && server.config.PositionScore
 		if !unitEnabled && !documentEnabled && !translationEnabled && !scoreEnabled {
 			return nil
 		}
 		if worker == nil {
 			return fmt.Errorf("standalone generation requires the provider dispatcher")
 		}
-		if err := worker.Start(context.Background()); err != nil {
+		if err := worker.Start(context.Background(), jobs.EnabledQueues{
+			Units: unitEnabled, Documents: documentEnabled, Translations: translationEnabled, Scores: scoreEnabled,
+		}); err != nil {
 			return err
 		}
 		if unitEnabled {
@@ -174,9 +182,6 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 			server.translationWorker = worker
 		}
 		if scoreEnabled {
-			if !worker.SupportsMobileScoring() {
-				return fmt.Errorf("standalone score worker requires a real scorer")
-			}
 			server.scoreWorker = worker
 		}
 		return nil
@@ -231,13 +236,6 @@ func New(
 		limiter:        newRateLimiter(),
 		internalClient: newRegenerationHTTPClient(),
 	}
-	for _, option := range options {
-		if option != nil {
-			if err := option(server); err != nil {
-				return nil, err
-			}
-		}
-	}
 	if configuration.Standalone {
 		if nextInternalURL != "" {
 			return nil, fmt.Errorf("standalone mode cannot call Next.js")
@@ -250,6 +248,13 @@ func New(
 		server.loginSlots = make(chan struct{}, 2)
 		if err := server.checkWebFiles(); err != nil {
 			return nil, err
+		}
+	}
+	for _, option := range options {
+		if option != nil {
+			if err := option(server); err != nil {
+				return nil, err
+			}
 		}
 	}
 	server.handler = server.middleware(server.routes())
@@ -338,9 +343,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/activity", s.requireDevice(s.handleActivity, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/details", s.requireDevice(s.handleEditDetails, true))
 	mux.HandleFunc("GET /api/mobile/v1/positions", s.requireDevice(s.handlePositions, false))
-	mux.HandleFunc("GET /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, true))
+	mux.HandleFunc("GET /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, !s.config.Standalone))
 	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/score", s.requireDevice(s.handlePositionScore, true))
-	mux.HandleFunc("GET /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
+	mux.HandleFunc("GET /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, !s.config.Standalone))
 	mux.HandleFunc("POST /api/mobile/v1/positions/search", s.requireDevice(s.handlePositionSearch, true))
 	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/save", s.requireDevice(s.positionSaved(true), true))
 	mux.HandleFunc("POST /api/mobile/v1/positions/{id}/unsave", s.requireDevice(s.positionSaved(false), true))

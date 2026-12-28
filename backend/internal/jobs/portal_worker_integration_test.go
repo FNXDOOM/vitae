@@ -116,3 +116,35 @@ func TestRealPortalWorkerFailureDoesNotRetry(t *testing.T) {
 		t.Fatal("terminal failure retried")
 	}
 }
+
+func TestPortalDispatchRechecksScope(t *testing.T) {
+	for name, change := range map[string]string{
+		"revoked":     `DELETE FROM "PersonalToken" WHERE id='portal-token'`,
+		"read-only":   `UPDATE "PersonalToken" SET "readOnly"=true`,
+		"expired":     `UPDATE "PersonalToken" SET "expiresAt"='2020-01-01T00:00:00Z'`,
+		"no receipt":  `DELETE FROM "MobileRequest"`,
+		"changed job": `UPDATE "Job" SET key='search:another'`,
+		"disabled":    `UPDATE "Setting" SET value='{}' WHERE key='portals'`,
+		"withdrawn":   `INSERT INTO "PortalCatalog" (id,withdrawn) VALUES (1,'[{"id":"FREEHIRE","withdrawnAt":"2026-12-27T12:00:00Z"}]')`,
+		"unsupported": `UPDATE "Setting" SET value='{"FREEHIRE":{"on":true},"OTHER":{"on":true}}' WHERE key='portals'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, f, worker, calls := realPortalWorkerFixture(t, false)
+			if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil {
+				t.Fatal(err)
+			}
+			ids, err := e.Store.QueuedPortalJobIDs(t.Context(), 1)
+			if err != nil || len(ids) != 1 {
+				t.Fatalf("queue: %v %v", ids, err)
+			}
+			e.Exec(change)
+			if err := worker.Process(t.Context(), ids[0]); err != nil {
+				t.Fatal(err)
+			}
+			var status string
+			if err := e.DB.QueryRow(`SELECT status FROM "Job"`).Scan(&status); err != nil || status != "FAILED" || calls.Load() != 0 {
+				t.Fatalf("status=%s calls=%d err=%v", status, calls.Load(), err)
+			}
+		})
+	}
+}

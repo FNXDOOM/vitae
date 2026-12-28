@@ -47,7 +47,10 @@ func (s *Store) scoreSourceTx(ctx context.Context, tx *sql.Tx, command MobileSco
 	err := tx.QueryRowContext(ctx, s.rebind(lock), command.PositionID).Scan(&source.Posting.ID, &source.Posting.Source,
 		&source.Posting.ExternalID, &source.Posting.Title, &source.Posting.Company, &source.Posting.Place,
 		&remote, &source.Posting.Salary, &source.Posting.Description, &updated)
-	if err != nil || documentTrim(source.Posting.Description) == "" {
+	if err != nil {
+		return ScoreSource{}, "", notFoundOrWrap("score source", err)
+	}
+	if documentTrim(source.Posting.Description) == "" {
 		return ScoreSource{}, "", ErrNotFound
 	}
 	source.Posting.Revision = updated.Time.UTC()

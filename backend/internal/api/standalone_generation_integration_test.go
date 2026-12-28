@@ -69,7 +69,7 @@ func TestStandaloneUnitGenerationSurvivesCancelledClient(t *testing.T) {
 	if err := WithUnitWorker(worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
-	token := e.issueToken(t, false)
+	token := e.issueWorkerToken(t)
 	if r := e.request(t, "GET", "/api/mobile/v1/session", nil, bearer(token)); r.Code != 200 || !decodeBody[sessionResponse](t, r).Capabilities["documents.regenerateUnit"] {
 		t.Fatal("independent unit capability was not enabled after provider readiness")
 	}

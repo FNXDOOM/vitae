@@ -47,12 +47,9 @@ func validLevel(s string) bool {
 func (q Query) Validate(first bool) (Query, error) {
 	q.Keywords = strings.TrimSpace(q.Keywords)
 	q.Place = strings.TrimSpace(q.Place)
-	q.Country = strings.TrimSpace(q.Country)
-	if utf16Length(q.Keywords) < 1 || utf16Length(q.Keywords) > 200 || utf16Length(q.Place) > 200 || !lowerCountry(q.Country) || !lowerCountry(strings.ToLower(q.Country)) {
+	q.Country = strings.ToLower(strings.TrimSpace(q.Country))
+	if utf16Length(q.Keywords) < 1 || utf16Length(q.Keywords) > 200 || utf16Length(q.Place) > 200 || !lowerCountry(q.Country) || strings.ContainsAny(q.Keywords+q.Place, "\x00\r\n") {
 		return Query{}, fmt.Errorf("invalid mobile first-page query")
-	}
-	if first && (q.RemoteOnly != false && q.RemoteOnly != true) {
-		return Query{}, fmt.Errorf("invalid remote filter")
 	}
 	if !validLevel(q.Experience) || !validLevel(q.ExperienceTo) || q.PayMin < 0 || q.PayMin > 100000000 {
 		return Query{}, fmt.Errorf("invalid search preferences")

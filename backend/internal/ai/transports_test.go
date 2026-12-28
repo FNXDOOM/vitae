@@ -77,7 +77,7 @@ func TestProviderProtocolFixtures(t *testing.T) {
 
 	t.Run("Anthropic structured output and cache tokens", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("X-Api-Key") != "fixture-key" || r.Header.Get("Authorization") != "" {
+			if r.Header.Get("X-Api-Key") != "fixture-key" || r.Header.Get("Authorization") != "" || r.Header.Get("Anthropic-Version") != "2026-10-21" {
 				t.Error("unexpected Anthropic credentials")
 			}
 			var body map[string]any
@@ -130,6 +130,35 @@ func TestProviderProtocolFixtures(t *testing.T) {
 			t.Fatalf("fallback = %+v %v calls=%d", result, err, calls)
 		}
 	})
+}
+
+func TestAmbiguousProviderResponseNeverRedispatches(t *testing.T) {
+	for _, kind := range []ProviderKind{Anthropic, Mistral, Local} {
+		t.Run(string(kind), func(t *testing.T) {
+			var posts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/version" {
+					http.NotFound(w, r)
+					return
+				}
+				posts.Add(1)
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"error":"grammar is too large: max_tokens"}`))
+			}))
+			defer server.Close()
+			config := ProviderConfig{Kind: kind, BaseURL: server.URL, Model: "fixture", APIKey: "fixture-key", Timeout: time.Second}
+			var chat chatProvider = newOpenAI(config, "")
+			if kind == Anthropic {
+				chat = newAnthropic(config)
+			} else if kind == Local {
+				chat = newLocal(config, "")
+			}
+			_, err := (&baseProvider{chat: chat, timeout: time.Second}).Complete(t.Context(), CompletionRequest{Schema: json.RawMessage(textUnitSchema)})
+			if err == nil || posts.Load() != 1 {
+				t.Fatalf("completion requests=%d err=%v", posts.Load(), err)
+			}
+		})
+	}
 }
 
 func TestProviderTimeoutRedirectAndBodyBounds(t *testing.T) {

@@ -3,6 +3,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -13,6 +14,59 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
+
+func TestWorkerLeaseTakeoverFencesLateWrites(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	id := startUnit(t, e, request).JobID
+	old, releaseOld, err := e.Store.AcquireWorkerLease(t.Context(), "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOld()
+	execution, ok, err := e.Store.ClaimUnit(old, id, e.Now)
+	if err != nil || !ok {
+		t.Fatal("first claim", err)
+	}
+	portal, releasePortal, err := e.Store.AcquireWorkerLease(t.Context(), "portal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releasePortal()
+	e.Exec(`UPDATE "GoWorkerLease" SET expires=0 WHERE queue='ai'`)
+	if err := e.Store.ReserveUnitProvider(old, execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("expired owner reserved the provider: %v", err)
+	}
+	next, releaseNext, err := e.Store.AcquireWorkerLease(t.Context(), "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseNext()
+	select {
+	case <-old.Done():
+	case <-time.After(25 * time.Second):
+		t.Fatal("renewal failure did not cancel old worker")
+	}
+	if portal.Err() != nil || next.Err() != nil {
+		t.Fatal("unrelated lease cancelled")
+	}
+	if _, err := e.Store.StopUnit(context.WithoutCancel(old), id, "RUNNING", e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("expired cleanup modified the job: %v", err)
+	}
+	releaseOld()
+	if err := e.Store.RecoverGoJobs(next, e.Now, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.ReserveUnitProvider(next, execution, e.Now); err != nil {
+		t.Fatalf("disabled recovery changed unit or stale release removed new lease: %v", err)
+	}
+	if err := e.Store.RecoverGoJobs(next, e.Now, true, false); err != nil {
+		t.Fatal(err)
+	}
+	var phase string
+	if err := e.DB.QueryRow(`SELECT phase FROM "MobileRegenerationAttempt"`).Scan(&phase); err != nil || phase != "QUARANTINED" {
+		t.Fatalf("takeover phase %s: %v", phase, err)
+	}
+}
 
 func unitFixture(t *testing.T) (*storetest.Env, store.UnitStartRequest, domain.Document) {
 	e := storetest.New(t)
@@ -182,6 +236,24 @@ func TestGoUnitChangedBeforeCommitNeverOverwrites(t *testing.T) {
 	doc, _ := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
 	if doc.Units[0].Text != "A user edit" {
 		t.Fatalf("user edit overwritten: %+v", doc.Units[0])
+	}
+}
+
+func TestGoUnitRechecksPermissionBeforeDispatchAndCommit(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	exec := claimUnit(t, e, startUnit(t, e, request).JobID)
+	e.Exec(`UPDATE "PersonalToken" SET "readOnly"=true`)
+	if err := e.Store.ReserveUnitProvider(t.Context(), exec, e.Now); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatalf("read-only reservation: %v", err)
+	}
+	e.Exec(`UPDATE "PersonalToken" SET "readOnly"=false`)
+	if err := e.Store.ReserveUnitProvider(t.Context(), exec, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	exec.ProviderStarted = true
+	e.Exec(`DELETE FROM "MobileRequest" WHERE "resourceId"=?`, exec.Scope.JobID)
+	if _, err := e.Store.CompleteUnit(t.Context(), exec, store.UnitAnswer{Text: "Late", PromptVersion: "regenerate-unit@7"}, e.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing receipt: %v", err)
 	}
 }
 

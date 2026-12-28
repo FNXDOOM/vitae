@@ -52,12 +52,12 @@ func TestStandalonePositionStatus(t *testing.T) {
 	for _, h := range []map[string]string{writer, reader, other} {
 		h["Idempotency-Key"] = searchHandle
 		c := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, h)).Capabilities
-		if c["positions.status"] != (h["Authorization"] != reader["Authorization"]) || c["positions.score"] || c["positions.search"] {
+		if !c["positions.status"] || c["positions.score"] || c["positions.search"] {
 			t.Fatal("incorrect job permissions")
 		}
 	}
 	for _, path := range []string{score, search} {
-		check(path, reader, 403, "")
+		check(path, reader, 404, "")
 		check(path, other, 404, "")
 		check(path, nil, 401, "")
 		check(path+"&profileId=profile-2", writer, 400, "")
@@ -66,8 +66,14 @@ func TestStandalonePositionStatus(t *testing.T) {
 			t.Fatal("status enabled a new job")
 		}
 	}
+	e.database.Exec(`UPDATE "PersonalToken" SET "readOnly"=true WHERE id=?`, identity.ID)
 	check(score, writer, 200, `{"status":"DONE","score":82}`)
 	check(search, writer, 200, `{"status":"DONE","found":7}`)
+	for _, path := range []string{score, search} {
+		if res := e.request(t, "POST", path, map[string]any{}, writer); res.Code != 404 {
+			t.Fatalf("disabled POST %s returned %d", path, res.Code)
+		}
+	}
 	e.database.Exec(`UPDATE "Job" SET result='{"Score":8,"Found":2}' WHERE id IN ('score-job','search-job')`)
 	check(score, writer, 200, `{"status":"UNKNOWN","score":null}`)
 	check(search, writer, 200, `{"status":"DONE","found":0}`)

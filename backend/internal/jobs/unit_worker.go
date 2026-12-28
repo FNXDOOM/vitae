@@ -18,7 +18,7 @@ type DocumentGenerator func(context.Context, store.DocumentExecution, BeforeDocu
 type ProfileTranslator func(context.Context, store.TranslationExecution, BeforeProvider) (store.TranslatableProfile, error)
 type ScoreGenerator func(context.Context, store.MobileScoreExecution, BeforeProvider) (store.ScoreAnswer, error)
 
-// UnitWorker owns only registered Go unit jobs. API request contexts are never
+// UnitWorker owns only explicitly enabled Go jobs. API request contexts are never
 // propagated into background execution or cancellation classification.
 type UnitWorker struct {
 	store      *store.Store
@@ -54,6 +54,15 @@ func (w *UnitWorker) SupportsProfileTranslation() bool {
 	w.begin.Lock()
 	defer w.begin.Unlock()
 	return w.translator != nil
+}
+
+func (w *UnitWorker) Running() bool {
+	if w == nil {
+		return false
+	}
+	w.begin.Lock()
+	defer w.begin.Unlock()
+	return w.started && w.ctx.Err() == nil
 }
 
 func (w *UnitWorker) SupportsMobileScoring() bool {
@@ -103,9 +112,12 @@ func (w *UnitWorker) EnableProfileTranslation(translator ProfileTranslator) erro
 	return nil
 }
 
-// Start is used only with the legacy runner absent. A second worker cannot
-// adopt old jobs and their process-ambiguous provider outcomes.
-func (w *UnitWorker) Start(parent context.Context) error {
+type EnabledQueues struct {
+	Units, Documents, Translations, Scores bool
+}
+
+// Start limits both recovery and dispatch to the explicitly enabled queues.
+func (w *UnitWorker) Start(parent context.Context, enabled EnabledQueues) error {
 	if parent == nil {
 		return fmt.Errorf("%w: worker context is required", store.ErrValidation)
 	}
@@ -114,15 +126,30 @@ func (w *UnitWorker) Start(parent context.Context) error {
 	if w.started {
 		return fmt.Errorf("unit worker already started")
 	}
-	if err := w.store.RecoverGoUnits(parent, time.Now().UTC()); err != nil {
-		return fmt.Errorf("recover unit jobs: %w", err)
+	if enabled == (EnabledQueues{}) || enabled.Documents && w.document == nil ||
+		enabled.Translations && w.translator == nil || enabled.Scores && w.score == nil {
+		return fmt.Errorf("%w: missing configured dispatcher", store.ErrValidation)
 	}
-	if w.score != nil {
+	parent, release, err := w.store.AcquireWorkerLease(parent, "ai")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if !w.started {
+			release()
+		}
+	}()
+	if enabled.Units || enabled.Documents {
+		if err := w.store.RecoverGoJobs(parent, time.Now().UTC(), enabled.Units, enabled.Documents); err != nil {
+			return fmt.Errorf("recover document jobs: %w", err)
+		}
+	}
+	if enabled.Scores {
 		if err := w.store.RecoverMobileScores(parent, time.Now().UTC()); err != nil {
 			return fmt.Errorf("recover mobile scores: %w", err)
 		}
 	}
-	if w.translator != nil {
+	if enabled.Translations {
 		if err := w.store.RecoverProfileTranslations(parent, time.Now().UTC()); err != nil {
 			return err
 		}
@@ -130,7 +157,11 @@ func (w *UnitWorker) Start(parent context.Context) error {
 	w.ctx, w.cancel = context.WithCancel(parent)
 	w.done = make(chan struct{})
 	w.started = true
-	go w.loop()
+	go func() {
+		defer close(w.done)
+		defer release()
+		w.loop(enabled)
+	}()
 	return nil
 }
 
@@ -155,8 +186,10 @@ func (w *UnitWorker) Stop(ctx context.Context) error {
 	select {
 	case <-done:
 		w.begin.Lock()
-		w.started = false
-		w.cancel, w.done = nil, make(chan struct{})
+		if w.done == done {
+			w.started = false
+			w.cancel, w.done = nil, nil
+		}
 		w.begin.Unlock()
 		return nil
 	case <-timer.C:
@@ -171,8 +204,25 @@ type unitResult struct {
 	err error
 }
 
-func (w *UnitWorker) loop() {
-	defer close(w.done)
+func (w *UnitWorker) loop(enabled EnabledQueues) {
+	type queue struct {
+		list    func(context.Context, int) ([]string, error)
+		process func(context.Context, string) error
+	}
+	var queues []queue
+	if enabled.Units {
+		queues = append(queues, queue{w.store.QueuedUnitIDs, w.Process})
+	}
+	if enabled.Documents {
+		queues = append(queues, queue{w.store.QueuedDocumentIDs, w.ProcessDocument})
+	}
+	if enabled.Scores {
+		queues = append(queues, queue{w.store.QueuedMobileScoreIDs, w.ProcessMobileScore})
+	}
+	if enabled.Translations {
+		queues = append(queues, queue{w.store.QueuedProfileTranslationIDs, w.ProcessProfileTranslation})
+	}
+	next := 0
 	running := make(map[string]struct{})
 	results := make(chan unitResult, w.limit)
 	defer func() {
@@ -203,56 +253,25 @@ func (w *UnitWorker) loop() {
 			return
 		}
 		collect()
-		ids, err := func() ([]string, error) {
-			remaining := w.limit - len(running)
-			if remaining <= 0 {
-				return nil, nil
-			}
-			pending, err := w.store.QueuedUnitIDs(w.ctx, remaining)
+		// Rotate even at concurrency one. Each list query already restricts
+		// the job type and each claim independently validates ownership.
+		for i := 0; i < len(queues) && len(running) < w.limit; i++ {
+			q := queues[next]
+			next = (next + 1) % len(queues)
+			ids, err := q.list(w.ctx, w.limit-len(running))
 			if err != nil {
-				return nil, err
-			}
-			if w.document != nil && len(pending) < remaining {
-				extra, err := w.store.QueuedDocumentIDs(w.ctx, remaining-len(pending))
-				if err != nil {
-					return nil, err
+				if w.ctx.Err() == nil {
+					log.Printf("standalone queue unavailable")
 				}
-				pending = append(pending, extra...)
+				continue
 			}
-			if w.score != nil && len(pending) < remaining {
-				extra, err := w.store.QueuedMobileScoreIDs(w.ctx, remaining-len(pending))
-				if err != nil {
-					return nil, err
-				}
-				pending = append(pending, extra...)
-			}
-			if w.translator != nil && len(pending) < remaining {
-				extra, err := w.store.QueuedProfileTranslationIDs(w.ctx, remaining-len(pending))
-				if err != nil {
-					return nil, err
-				}
-				pending = append(pending, extra...)
-			}
-			return pending, nil
-		}()
-		if err != nil && w.ctx.Err() == nil {
-			log.Printf("standalone unit queue unavailable")
-		}
-		if err == nil {
 			for _, id := range ids {
+				if _, active := running[id]; active {
+					continue
+				}
 				running[id] = struct{}{}
 				go func(jobID string) {
-					var result error
-					if jobType, _ := w.store.JobType(w.ctx, jobID); jobType == "write-document" || jobType == "refine" {
-						result = w.ProcessDocument(w.ctx, jobID)
-					} else if jobType == "mobile-position-score" {
-						result = w.ProcessMobileScore(w.ctx, jobID)
-					} else if jobType == "" && w.translator != nil {
-						result = w.ProcessProfileTranslation(w.ctx, jobID)
-					} else {
-						result = w.Process(w.ctx, jobID)
-					}
-					results <- unitResult{job: jobID, err: result}
+					results <- unitResult{job: jobID, err: q.process(w.ctx, jobID)}
 				}(id)
 			}
 		}
@@ -264,6 +283,14 @@ func (w *UnitWorker) loop() {
 			delete(running, result.job)
 			if result.err != nil {
 				log.Printf("unit execution stopped")
+				// Avoid repeatedly spinning on a persistent claim error.
+				select {
+				case <-w.ctx.Done():
+					return
+				case <-timer.C:
+					continue
+				case <-w.wake:
+				}
 			}
 			if !timer.Stop() {
 				select {
@@ -315,7 +342,7 @@ func (w *UnitWorker) Process(ctx context.Context, job string) error {
 	}
 	// Independent cancellation/time budget: an expired provider request must
 	// still record the terminal attempt outcome.
-	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, stopErr := w.store.StopUnit(stopCtx, execution.Scope.JobID, "RUNNING", time.Now().UTC())
 	if stopErr != nil {

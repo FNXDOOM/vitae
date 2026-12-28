@@ -88,6 +88,9 @@ func (s *Store) RenderPDF(ctx context.Context, req PDFRequest, now func() time.T
 		if ctx.Err() != nil {
 			return PDFDownload{}, ctx.Err()
 		}
+		if errors.Is(err, ErrPDFTooLarge) {
+			return PDFDownload{}, ErrPDFTooLarge
+		}
 		// Renderer diagnostics may contain private document text.
 		return PDFDownload{}, ErrPDFRender
 	}

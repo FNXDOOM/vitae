@@ -21,6 +21,7 @@ type chatAnswer struct {
 type chatCall struct {
 	Request   CompletionRequest
 	MaxTokens int
+	note      func(chatAnswer)
 }
 
 type chatProvider interface {
@@ -43,7 +44,8 @@ func (provider *baseProvider) Complete(parent context.Context, request Completio
 	if request.MaxTokens <= 0 {
 		request.MaxTokens = 4096
 	}
-	response, err := provider.chat.chat(ctx, chatCall{Request: request, MaxTokens: request.MaxTokens})
+	note := func(answer chatAnswer) { provider.note(request.Task, answer) }
+	response, err := provider.chat.chat(ctx, chatCall{Request: request, MaxTokens: request.MaxTokens, note: note})
 	if err != nil {
 		return CompletionResponse{}, normalizeProviderContext(parent, ctx, err)
 	}
@@ -64,7 +66,7 @@ func (provider *baseProvider) Complete(parent context.Context, request Completio
 	retry.Messages = append(append([]ChatMessage{}, request.Messages...),
 		ChatMessage{Role: "assistant", Content: withoutNUL(response.Text)},
 		ChatMessage{Role: "user", Content: "That answer didn't match the required JSON format. Reply again with only the corrected JSON, matching this schema:\n" + string(request.Schema)})
-	second, err := provider.chat.chat(ctx, chatCall{Request: retry, MaxTokens: request.MaxTokens})
+	second, err := provider.chat.chat(ctx, chatCall{Request: retry, MaxTokens: request.MaxTokens, note: note})
 	if err != nil {
 		return CompletionResponse{}, normalizeProviderContext(parent, ctx, err)
 	}

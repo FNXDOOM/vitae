@@ -41,14 +41,22 @@ func FreehireBase(getenv func(string) string) (string, error) {
 			value = testing + "/freehire"
 		}
 	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", fmt.Errorf("invalid FREEHIRE host")
-	}
-	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && harnessHost(parsed.Hostname())) {
-		return "", fmt.Errorf("FREEHIRE must use HTTPS; only a controlled loopback/server harness may use HTTP")
+	parsed, err := parseFreehireBase(value)
+	if err != nil {
+		return "", err
 	}
 	return strings.TrimRight(parsed.String(), "/"), nil
+}
+
+func parseFreehireBase(value string) (*url.URL, error) {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
+		return nil, fmt.Errorf("invalid FREEHIRE host")
+	}
+	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && harnessHost(parsed.Hostname())) {
+		return nil, fmt.Errorf("FREEHIRE must use HTTPS; only a controlled loopback/server harness may use HTTP")
+	}
+	return parsed, nil
 }
 
 func harnessHost(host string) bool {
@@ -57,9 +65,9 @@ func harnessHost(host string) bool {
 }
 
 func NewFreehire(base string) (*FreehireClient, error) {
-	parsed, err := url.Parse(base)
-	if err != nil || parsed.Host == "" || parsed.User != nil {
-		return nil, fmt.Errorf("invalid FREEHIRE base")
+	parsed, err := parseFreehireBase(base)
+	if err != nil {
+		return nil, err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 2
@@ -69,10 +77,8 @@ func NewFreehire(base string) (*FreehireClient, error) {
 		if len(previous) > maxPortalRedirects {
 			return fmt.Errorf("%w: too many redirects", errPortalRedirect)
 		}
-		for i, lenPrevious := 0, len(previous); i < lenPrevious; i++ {
-			if !allowedFreehireHost(request.URL, previous[lenPrevious-1].URL) {
-				return fmt.Errorf("%w: outside the configured host", errPortalRedirect)
-			}
+		if !allowedFreehireHost(request.URL, previous[len(previous)-1].URL) {
+			return fmt.Errorf("%w: outside the configured host", errPortalRedirect)
 		}
 		return nil
 	}
@@ -82,7 +88,7 @@ func NewFreehire(base string) (*FreehireClient, error) {
 // The controlled host can be self-hosted HTTP on loopback or the bundled
 // public HTTPS service. DNS-target redirects to private hosts never occur.
 func allowedFreehireHost(next, previous *url.URL) bool {
-	return strings.EqualFold(next.Host, previous.Host) && (next.Scheme == "https" || next.Scheme == "http" && harnessHost(next.Hostname()))
+	return next.User == nil && strings.EqualFold(next.Host, previous.Host) && (next.Scheme == "https" || previous.Scheme == "http" && next.Scheme == "http" && harnessHost(next.Hostname()))
 }
 
 func (c *FreehireClient) Portal() string { return Freehire }
@@ -119,7 +125,6 @@ func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) 
 		return Page{}, portalHTTPError(err)
 	}
 	defer response.Body.Close()
-	path := request.URL.Path
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal refused the request."}
 	}
@@ -132,9 +137,6 @@ func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal's answer changed. Review its configuration."}
 	}
-	if response.StatusCode >= 300 && response.StatusCode < 400 {
-		return Page{}, &ProviderError{Problem: "changed", Message: "The portal redirected unexpectedly."}
-	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, freehireMaxBody+1))
 	if err != nil {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal's answer could not be read."}
@@ -146,7 +148,6 @@ func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) 
 	if err != nil {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal's answer changed unexpectedly."}
 	}
-	_ = path // No server details are included in the durable failure record.
 	return page, nil
 }
 func portalHTTPError(err error) error {
@@ -174,8 +175,8 @@ func decodeFreehire(raw []byte) (Page, error) {
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return Page{}, fmt.Errorf("trailing JSON")
 	}
-	if top.Data == nil {
-		return Page{}, fmt.Errorf("missing postings")
+	if top.Data == nil || len(top.Data) > FirstPageLimit {
+		return Page{}, fmt.Errorf("invalid posting page size")
 	}
 	seen := map[string]bool{}
 	page := Page{Postings: []FoundPosting{}}

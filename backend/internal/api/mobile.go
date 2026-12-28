@@ -412,7 +412,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.config.Positions {
 		allowed["positions.read"] = true
-		if s.config.Standalone && s.config.PositionStatus && !identity.ReadOnly && !identity.Web {
+		if s.config.Standalone && s.config.PositionStatus && !identity.Web {
 			allowed["positions.status"] = true
 		}
 		allowed["positions.change"] = !identity.ReadOnly
@@ -433,9 +433,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly && !(s.config.Standalone && identity.Web)
 	allowed["documents.regenerationStatus"] = s.regenerationAllowed(http.MethodGet) && !identity.Web
-	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly
+	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly && !identity.Web
 	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && !identity.Web
-	allowed["documents.refine"] = s.documentAIReady() && !identity.ReadOnly
+	allowed["documents.refine"] = allowed["documents.generate"]
 	if s.savedMailReady() {
 		allowed["gmail.read"] = true
 		if s.config.Standalone && s.config.GmailStatus && !identity.ReadOnly && !identity.Web {

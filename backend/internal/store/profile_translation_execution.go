@@ -10,6 +10,19 @@ import (
 )
 
 func (s *Store) guardTranslation(ctx context.Context, tx *sql.Tx, execution TranslationExecution, final bool) error {
+	if strings.HasPrefix(execution.TokenID, "web_") || execution.SourceID == execution.CopyID {
+		return ErrUnauthorized
+	}
+	if err := s.requireWritableToken(ctx, tx, execution.TokenID, time.Now().UTC()); err != nil {
+		return err
+	}
+	var bound int
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT 1 FROM "GoProfileTranslation" t
+		JOIN "MobileRequest" m ON m.key=t."requestKey" AND m."tokenId"=t."tokenId" AND m.operation=t.operation AND m."resourceId"=t."copyId"
+		WHERE t.id=? AND t."tokenId"=? AND t."sourceId"=? AND t."copyId"=? AND t.language=? AND t.source=?`),
+		execution.ID, execution.TokenID, execution.SourceID, execution.CopyID, execution.Language, string(execution.Source)).Scan(&bound); err != nil {
+		return notFoundOrWrap("translation receipt", err)
+	}
 	if s.dialect == DialectPostgres {
 		lock := `LOCK TABLE "Profile","Skill","Experience","ExperienceSkill","Project","ProjectSkill","Education","Certification","Publication","Reference","CustomSection","CustomItem","ProfileField","Language","Fact" IN SHARE MODE`
 		if final {
@@ -61,6 +74,10 @@ func (s *Store) CompleteProfileTranslation(ctx context.Context, execution Transl
 	if !execution.ProviderStarted {
 		return ErrConflict
 	}
+	source, _, err := DecodeProfileTranslationSource(execution.Source)
+	if err != nil || !sameTranslationIDs(source, answer) {
+		return ErrValidation
+	}
 	return s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		var phase string
 		if err := s.queryState(ctx, tx, execution).Scan(&phase); err != nil {
@@ -93,9 +110,51 @@ func (s *Store) CompleteProfileTranslation(ctx context.Context, execution Transl
 			WHERE id=? AND "copyId"=? AND phase='PROVIDER_STARTED'`), timestampArg(s.dialect, time.Now().UTC()), execution.ID, execution.CopyID)); err != nil {
 			return err
 		}
-		return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase='SUCCEEDED',"finishedAt"=?,"updatedAt"=?
+		return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "GoProfileTranslation" SET phase='SUCCEEDED',source='{}',"finishedAt"=?,"updatedAt"=?
 			WHERE id=? AND "copyId"=? AND phase='COMMITTED'`), timestampArg(s.dialect, time.Now().UTC()), timestampArg(s.dialect, time.Now().UTC()), execution.ID, execution.CopyID))
 	})
+}
+
+// A translation may change text only. Reject a missing, duplicated, moved or
+// foreign ID before applying any fields, including nested custom items.
+func sameTranslationIDs(source, answer TranslatableProfile) bool {
+	if len(source.Skills) != len(answer.Skills) || len(source.Experience) != len(answer.Experience) ||
+		len(source.Projects) != len(answer.Projects) || len(source.Education) != len(answer.Education) ||
+		len(source.CustomSections) != len(answer.CustomSections) {
+		return false
+	}
+	for i, row := range source.Skills {
+		if answer.Skills[i].ID != row.ID {
+			return false
+		}
+	}
+	for i, row := range source.Experience {
+		if answer.Experience[i].ID != row.ID {
+			return false
+		}
+	}
+	for i, row := range source.Projects {
+		if answer.Projects[i].ID != row.ID {
+			return false
+		}
+	}
+	for i, row := range source.Education {
+		if answer.Education[i].ID != row.ID {
+			return false
+		}
+	}
+	for i, section := range source.CustomSections {
+		got := answer.CustomSections[i]
+		if got.ID != section.ID || len(got.Items) != len(section.Items) {
+			return false
+		}
+		for j, item := range section.Items {
+			if got.Items[j].ID != item.ID {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (s *Store) queryState(ctx context.Context, tx *sql.Tx, execution TranslationExecution) *sql.Row {
@@ -104,7 +163,7 @@ func (s *Store) queryState(ctx context.Context, tx *sql.Tx, execution Translatio
 }
 
 func (s *Store) writeProfileTranslation(ctx context.Context, tx *sql.Tx, profileID, sourceID string, translated TranslatableProfile) error {
-	if profileID == "" || sourceID != profileID && sourceID == "" {
+	if profileID == "" || sourceID == "" || sourceID == profileID {
 		return ErrValidation
 	}
 	if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Profile" SET headline=?,summary=?,"updatedAt"=? WHERE id=?`), translated.Headline, translated.Summary, timestampArg(s.dialect, time.Now().UTC()), profileID); err != nil {
@@ -191,7 +250,7 @@ func (s *Store) translateCustomSections(ctx context.Context, tx *sql.Tx, profile
 			return ErrValidation
 		}
 		seen[section.ID] = true
-		if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "CustomSection" SET title=? WHERE id=? AND "profileId"=?`), section.Title, section.ID, profileID); err != nil {
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "CustomSection" SET title=? WHERE id=? AND "profileId"=?`), section.Title, section.ID, profileID)); err != nil {
 			return err
 		}
 		items := map[string]bool{}
@@ -200,7 +259,7 @@ func (s *Store) translateCustomSections(ctx context.Context, tx *sql.Tx, profile
 				return ErrValidation
 			}
 			items[item.ID] = true
-			if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "CustomItem" SET title=?,subtitle=?,details=?,"updatedAt"=? WHERE id=? AND "sectionId"=?`), item.Title, item.Subtitle, item.Details, timestampArg(s.dialect, time.Now().UTC()), item.ID, section.ID); err != nil {
+			if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "CustomItem" SET title=?,subtitle=?,details=?,"updatedAt"=? WHERE id=? AND "sectionId"=? AND EXISTS (SELECT 1 FROM "CustomSection" WHERE id=? AND "profileId"=?)`), item.Title, item.Subtitle, item.Details, timestampArg(s.dialect, time.Now().UTC()), item.ID, section.ID, section.ID, profileID)); err != nil {
 				return err
 			}
 		}

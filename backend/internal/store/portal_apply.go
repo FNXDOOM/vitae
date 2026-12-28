@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
@@ -15,6 +16,14 @@ import (
 func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecution, page jobsearch.Page) (int, error) {
 	var added int
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		added = 0
+		input, err := s.portalJobTx(ctx, tx, execution.JobID, "RUNNING")
+		if errors.Is(err, sql.ErrNoRows) || err == nil && input.SearchID != execution.SearchID {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
 		if s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, `LOCK TABLE "Posting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`); err != nil {
 				return err
@@ -24,12 +33,15 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 		if err != nil {
 			return err
 		}
-		if query.Keywords != execution.Query.Keywords || query.Place != execution.Query.Place || query.Country != execution.Query.Country || query.PostedWithin != execution.Query.PostedWithin || query.RemoteOnly != execution.Query.RemoteOnly {
+		if !reflect.DeepEqual(query, execution.Query) || states[0].Status != "searching" {
 			return ErrConflict
 		}
-		states, err = portalChange(states, jobsearch.Freehire, map[string]any{"status": "searching", "message": nil})
+		authorized, err := s.portalAuthorized(ctx, tx, execution.JobID, execution.SearchID, query)
 		if err != nil {
 			return err
+		}
+		if !authorized {
+			return ErrConflict
 		}
 		rows, err := tx.QueryContext(ctx, s.rebind(`SELECT p.source,p."externalId" FROM "Posting" p JOIN "PostingFind" f ON f."postingId"=p.id WHERE f."searchId"=?`), execution.SearchID)
 		if err != nil {
@@ -69,7 +81,11 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 			if err := s.keepPortalPosting(ctx, tx, execution.SearchID, posting, now); err != nil {
 				return err
 			}
-			added++
+			known[posting.Source+":"+posting.ExternalID] = true
+		}
+		// Multiple source IDs can resolve to the same displayed posting.
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT count(*) FROM "PostingFind" WHERE "searchId"=?`), execution.SearchID).Scan(&added); err != nil {
+			return err
 		}
 		states, err = portalChange(states, jobsearch.Freehire, map[string]any{"status": "done", "found": added, "next": page.Next, "message": nil, "employers": removed})
 		if err != nil {
@@ -83,5 +99,8 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 		}
 		return updatePortalState(ctx, tx, s, execution.SearchID, states, now)
 	})
-	return added, err
+	if err != nil {
+		return 0, err
+	}
+	return added, nil
 }

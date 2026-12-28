@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -90,12 +92,14 @@ func run() (err error) {
 		options = append(options, api.WithPDFHTMLRenderer(renderer.Render))
 	}
 	var worker *jobs.UnitWorker
-	if configuration.Standalone && (configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation || configuration.GoScoreWorker) {
+	translate := configuration.IndependentProfileTranslation && configuration.ProfileManagement
+	score := configuration.GoScoreWorker && configuration.Positions && configuration.PositionScore
+	generationTasks := configuration.DocumentRegeneration || configuration.IndependentDocumentAI || translate
+	if configuration.Standalone && (generationTasks || score) {
 		factory, factoryErr := ai.NewUnitFactory(database, configuration.Secret, configuration.Version)
 		if factoryErr != nil {
 			return fmt.Errorf("initialize unit generation: %w", factoryErr)
 		}
-		generationTasks := configuration.DocumentRegeneration || configuration.IndependentDocumentAI || configuration.IndependentProfileTranslation
 		concurrency := 3
 		if generationTasks {
 			provider, providerErr := factory.Ready(startupContext)
@@ -103,6 +107,18 @@ func run() (err error) {
 				return fmt.Errorf("configure unit generation: %w", providerErr)
 			}
 			if provider.Kind == ai.Local || provider.Kind == ai.LMStudio {
+				concurrency = 1
+			}
+		}
+		if score {
+			selection, scoreErr := factory.ScoringConfig(startupContext)
+			if scoreErr != nil {
+				return fmt.Errorf("configure position scoring: %w", scoreErr)
+			}
+			if selection.Scorer != "AI" {
+				return fmt.Errorf("independent position scoring currently requires the AI scorer")
+			}
+			if selection.Provider.Kind == ai.Local || selection.Provider.Kind == ai.LMStudio {
 				concurrency = 1
 			}
 		}
@@ -115,22 +131,12 @@ func run() (err error) {
 				return fmt.Errorf("initialize document generation: %w", err)
 			}
 		}
-		if configuration.IndependentProfileTranslation {
+		if translate {
 			if err := worker.EnableProfileTranslation(factory.TranslateProfile); err != nil {
 				return fmt.Errorf("initialize profile translation: %w", err)
 			}
 		}
-		if configuration.GoScoreWorker {
-			selection, scoreErr := factory.ScoringConfig(startupContext)
-			if scoreErr != nil {
-				return fmt.Errorf("configure position scoring: %w", scoreErr)
-			}
-			if selection.Scorer != "AI" {
-				return fmt.Errorf("independent position scoring currently requires the AI scorer")
-			}
-			if !generationTasks && (selection.Provider.Kind == ai.Local || selection.Provider.Kind == ai.LMStudio) {
-				concurrency = 1
-			}
+		if score {
 			if err := worker.EnableMobileScoring(factory.ScoreMobilePosition); err != nil {
 				return fmt.Errorf("initialize mobile position scoring: %w", err)
 			}
@@ -167,12 +173,28 @@ func run() (err error) {
 			}
 		}()
 	}
+	// Validate HTTPS and own the listening socket before starting recovery or
+	// dispatch. An invalid certificate or occupied port must leave jobs alone.
+	var tlsConfig *tls.Config
+	if configuration.TLSCert != "" {
+		cert, loadErr := tls.LoadX509KeyPair(configuration.TLSCert, configuration.TLSKey)
+		if loadErr != nil {
+			return fmt.Errorf("load TLS certificate: %w", loadErr)
+		}
+		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
+	}
+	listener, err := net.Listen("tcp", configuration.Addr)
+	if err != nil {
+		return fmt.Errorf("bind http: %w", err)
+	}
+	defer listener.Close()
 	application, err := api.New(database, authenticator, configuration, logger, options...)
 	if err != nil {
 		return fmt.Errorf("initialize api: %w", err)
 	}
 	httpServer := &http.Server{
 		Addr:              configuration.Addr,
+		TLSConfig:         tlsConfig,
 		Handler:           application,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -190,11 +212,11 @@ func run() (err error) {
 	serverErrors := make(chan error, 1)
 	go func() {
 		logger.Info("backend listening", "addr", configuration.Addr)
-		if configuration.TLSCert != "" {
-			serverErrors <- httpServer.ListenAndServeTLS(configuration.TLSCert, configuration.TLSKey)
+		if tlsConfig != nil {
+			serverErrors <- httpServer.ServeTLS(listener, "", "")
 			return
 		}
-		serverErrors <- httpServer.ListenAndServe()
+		serverErrors <- httpServer.Serve(listener)
 	}()
 	select {
 	case serveErr := <-serverErrors:

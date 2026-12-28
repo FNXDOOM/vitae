@@ -17,6 +17,10 @@ func (w *UnitWorker) ProcessMobileScore(ctx context.Context, jobID string) error
 	}
 	execution, claimed, err := w.store.ClaimMobileScore(ctx, jobID, time.Now().UTC())
 	if err != nil {
+		if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrUnauthorized) ||
+			errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrLegacyExecution) {
+			err = errors.Join(err, w.store.RejectQueuedScore(ctx, jobID, time.Now().UTC()))
+		}
 		return fmt.Errorf("claim score: %w", err)
 	}
 	if !claimed {
@@ -42,7 +46,7 @@ func (w *UnitWorker) ProcessMobileScore(ctx context.Context, jobID string) error
 	if outcomeErr == nil {
 		return nil
 	}
-	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, stopErr := w.store.StopMobileScore(stopCtx, jobID, time.Now().UTC())
 	if stopErr != nil {

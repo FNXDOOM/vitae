@@ -33,7 +33,7 @@ const (
 var (
 	ErrBrowserUnavailable = errors.New("Chromium is unavailable")
 	ErrQueueFull          = errors.New("PDF renderer queue is full")
-	ErrHTMLTooLarge       = errors.New("print HTML exceeds 27 MiB")
+	ErrHTMLTooLarge       = errors.New("print HTML exceeds 28 MiB")
 	ErrPDFTooLarge        = errors.New("PDF exceeds 16 MiB")
 	ErrInvalidHTML        = errors.New("print HTML is not a complete document")
 )
@@ -50,6 +50,9 @@ type Chromium struct {
 // NewChromium validates an explicit executable path. Rendering is optional:
 // callers can leave the path empty and omit the pdf.export capability.
 func NewChromium(executable string, timeout time.Duration) (*Chromium, error) {
+	if os.Geteuid() == 0 {
+		return nil, fmt.Errorf("%w: run the sandboxed renderer as an unprivileged user", ErrBrowserUnavailable)
+	}
 	if !filepath.IsAbs(executable) {
 		return nil, fmt.Errorf("%w: configure an absolute executable path", ErrBrowserUnavailable)
 	}
@@ -87,18 +90,20 @@ func (r *Chromium) Render(parent context.Context, html []byte) ([]byte, error) {
 		return nil, ErrHTMLTooLarge
 	}
 	trimmed := bytes.TrimSpace(html)
-	if !bytes.HasPrefix(bytes.ToLower(trimmed), []byte("<!doctype html>")) || !bytes.HasSuffix(bytes.ToLower(trimmed), []byte("</html>")) {
+	const prefix, suffix = "<!doctype html>", "</html>"
+	if len(trimmed) < len(prefix)+len(suffix) || !bytes.EqualFold(trimmed[:len(prefix)], []byte(prefix)) || !bytes.EqualFold(trimmed[len(trimmed)-len(suffix):], []byte(suffix)) {
 		return nil, ErrInvalidHTML
 	}
-	if err := r.acquire(parent); err != nil {
+	ctx, timeout := context.WithTimeout(parent, r.timeout)
+	defer timeout()
+	if err := r.acquire(ctx); err != nil {
 		return nil, err
 	}
 	defer func() { <-r.slots }()
-	ctx, timeout := context.WithTimeout(parent, r.timeout)
-	defer timeout()
 	allocator, closeAllocator := chromedp.NewExecAllocator(ctx,
 		append(chromedp.DefaultExecAllocatorOptions[:],
 			chromedp.ExecPath(r.executable),
+			chromedp.Flag("no-sandbox", false),
 			chromedp.Flag("disable-background-networking", true),
 			chromedp.Flag("disable-component-update", true),
 			chromedp.Flag("disable-default-apps", true),
@@ -126,7 +131,7 @@ func (r *Chromium) Render(parent context.Context, html []byte) ([]byte, error) {
 			return
 		}
 		go func(id fetch.RequestID) {
-			_ = fetch.FailRequest(id, "BlockedByClient").Do(cdp.WithExecutor(context.WithoutCancel(ctx), target))
+			_ = fetch.FailRequest(id, "BlockedByClient").Do(executorContext)
 		}(request.RequestID)
 		if !strings.HasPrefix(request.Request.URL, "data:") {
 			select {
@@ -168,7 +173,7 @@ func (r *Chromium) Render(parent context.Context, html []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("print document: %w", err)
 	}
-	defer func() { _ = cdpio.Close(stream).Do(cdp.WithExecutor(context.WithoutCancel(ctx), target)) }()
+	defer func() { _ = cdpio.Close(stream).Do(executorContext) }()
 	var output bytes.Buffer
 	for {
 		data, eof, readErr := cdpio.Read(stream).WithSize(64 * 1024).Do(executorContext)

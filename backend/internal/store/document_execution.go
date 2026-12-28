@@ -99,6 +99,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) (DocumentExecution, bool, error) {
 	var execution DocumentExecution
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		execution = DocumentExecution{}
 		var raw jsonColumn
 		var jobType, storedApp, status string
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.type,j.input,j."applicationId",j.status
@@ -138,6 +139,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		if err := tx.QueryRowContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt" SET phase='PREPARING'
 			WHERE "jobId"=? AND phase='QUEUED' AND kind='DOCUMENT_AI' AND "unitId"='application'
 			AND "providerStarted"=FALSE AND "supersededAt" IS NULL RETURNING "attemptRevision"`), jobID).Scan(&execution.AttemptRevision); errors.Is(err, sql.ErrNoRows) {
+			execution = DocumentExecution{}
 			return nil
 		} else if err != nil {
 			return err
