@@ -32,12 +32,14 @@ class PdfProof extends StatefulWidget {
     required this.invalidated,
     required this.canvas,
     this.filename,
+    this.shareOnPreviewFailure = false,
     this.remember,
   });
 
   final Uint8List bytes;
   final String title;
   final String? filename;
+  final bool shareOnPreviewFailure;
   final PdfOutput output;
   final bool Function() current;
   final Future<void> invalidated;
@@ -94,7 +96,7 @@ class _PdfProofState extends State<PdfProof> {
     release();
     setState(() {
       // Base résumés have no separate share action outside this preview.
-      ready = widget.filename != null;
+      ready = widget.shareOnPreviewFailure;
       problem = ready
           ? 'Could not preview this PDF. You can still share the original file.'
           : 'Could not preview this PDF. Close the preview to read the saved text or share the original file.';

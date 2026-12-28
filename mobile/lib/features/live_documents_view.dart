@@ -1113,7 +1113,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              readFailed
+              kIsWeb
+                  ? 'Choose a theme and fonts for this download. Your saved document stays the same.'
+                  : readFailed
                   ? 'Could not read this device’s style. You can still preview a new one.'
                   : saved != null && saved.isEmpty
                   ? 'A remembered option is unavailable. Choose a new style or forget the old one.'
@@ -1141,7 +1143,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           FilledButton(
             onPressed: () =>
                 Navigator.pop(ctx, (forget: false, style: selected)),
-            child: const Text('Preview style'),
+            child: const Text(kIsWeb ? 'Download styled PDF' : 'Preview style'),
           ),
         ],
       ),
@@ -1178,7 +1180,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         Map<String, String> style = const {};
         Future<void> Function()? remember;
         if (customize) {
-          final store = PdfStyleStore(device, profile, application, document);
+          final store = kIsWeb
+              ? null
+              : PdfStyleStore(device, profile, application, document);
           final catalog = await widget.api.pdfStyles(
             device,
             profile,
@@ -1188,7 +1192,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           Map<String, String>? saved;
           var readFailed = false;
           try {
-            saved = await store.read(catalog);
+            saved = await store?.read(catalog);
           } catch (_) {
             readFailed = true;
           }
@@ -1199,7 +1203,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           setState(() => _reading = true);
           if (choice.forget) {
             try {
-              await store.forget();
+              await store?.forget();
             } catch (_) {
               if (mounted && current()) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1212,9 +1216,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             return;
           }
           style = choice.style;
-          if (style.isNotEmpty) remember = () => store.save(style, catalog);
+          if (store != null && style.isNotEmpty) {
+            remember = () => store.save(style, catalog);
+          }
         }
-        final data = await widget.api.exportPdf(
+        final file = await widget.api.documentPdf(
           device,
           profile,
           application,
@@ -1234,7 +1240,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               context: context,
               useSafeArea: false,
               builder: (_) => PdfProof(
-                bytes: data,
+                bytes: file.bytes,
+                filename: file.filename,
                 title: title,
                 output: output,
                 current: current,
@@ -1247,7 +1254,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             if (identical(_preview, invalidated)) _invalidatePreview();
           }
         } else {
-          await output.share(data, '$title.pdf');
+          await output.share(file.bytes, file.filename);
         }
       } else {
         final entries = await widget.api.linkedActivity(
@@ -1503,13 +1510,13 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                   icon: const Icon(Icons.preview_outlined),
                   label: const Text('Preview PDF'),
                 ),
-              if (!kIsWeb && widget.styles)
+              if (widget.styles)
                 TextButton.icon(
                   onPressed: _reading
                       ? null
                       : () => _readApplication(
                           document: detail,
-                          preview: true,
+                          preview: !kIsWeb,
                           customize: true,
                         ),
                   icon: const Icon(Icons.text_fields),
@@ -1520,7 +1527,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     ? null
                     : () => _readApplication(document: detail),
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Share PDF'),
+                label: const Text(kIsWeb ? 'Download PDF' : 'Share PDF'),
               ),
             ],
           ),

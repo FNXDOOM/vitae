@@ -72,6 +72,7 @@ try {
         throw Error(`Invalid ${suffix} download`);
       }
       await file.delete();
+      return file.suggestedFilename();
     };
     await click("Profile sections");
     await download(() => select("Base résumé PDF"), ".pdf", "%PDF-");
@@ -83,6 +84,29 @@ try {
     ]);
     if (prepared.status() !== 200) throw Error(`ZIP preparation failed: ${prepared.status()}`);
     await download(() => click("Save ZIP"), ".zip", "PK\x03\x04");
+    await page.getByRole("tab", { name: "Docs", exact: true }).click({ timeout: 10000 });
+    await page.getByRole("button", { name: /Review documents for Forma Studio/ }).click({ timeout: 10000 });
+    await page.getByRole("button", { name: /Resume.*versions/s }).click({ timeout: 10000 });
+    await click("PDF style");
+    await click("Cancel");
+    await click("PDF style");
+    await button("Download styled PDF").waitFor({ timeout: 10000 });
+    await click("Theme Saved theme");
+    await page.getByLabel("Classic", { exact: true }).click({ timeout: 10000 });
+    const [filename, styled] = await Promise.all([
+      download(() => click("Download styled PDF"), ".pdf", "%PDF-"),
+      page.waitForResponse(res => res.url().includes("/app-sent/documents/RESUME/pdf?")),
+    ]);
+    if (new URL(styled.url()).searchParams.get("themeId") !== "classic" || !filename.includes("Forma Studio")) {
+      throw Error("Styled PDF did not use the selected theme and server filename");
+    }
+    const [, original] = await Promise.all([
+      download(() => click("Download PDF"), ".pdf", "%PDF-"),
+      page.waitForResponse(res => res.url().includes("/app-sent/documents/RESUME/pdf?")),
+    ]);
+    if (new URL(original.url()).searchParams.has("themeId")) throw Error("Temporary theme persisted");
+    await click("Close documents");
+    await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   }
   await click("Agent drafts");
   await click("Dismiss");

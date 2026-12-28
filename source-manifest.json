@@ -765,7 +765,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "b083e9f57a605f8240ea8b43eff17733cc6aca45c86afaa9586bcacbf9daaef4"
+    "a6048e3e0c68db8d35e575cf92aa5a4fd9f60ef9447c6f69bf35912f95075ecf"
   ],
   "backend/internal/api/web_applications.go": [
     "100644",
@@ -2421,7 +2421,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "e324d9bfe0840213f380fbe20b06087e7e9e61cbf0541aaa29c3e4e535c56a48"
+    "8e8a54ec3068853af2bd4a6c407aefb04569c808304cd7d2777698e2bdece7ca"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3125,7 +3125,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "47876ded8436fafe53e86a73c022909e0bec15e5c2368c5e5decaee7bc89336d"
+    "2f7ddfccc7ce77ab0dc5ee9c1ebe1c24b50f2e8b97dafbc9aa34af29ed85aeb4"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3253,7 +3253,7 @@
   ],
   "mobile/lib/features/live_documents_view.dart": [
     "100644",
-    "5ba898107323323edb4c8e303a8a144fba86d8fd7463144fab25dc44c8cf69e7"
+    "a94ca27786aee20e443356d57bb5323316db5f80f61ee254db48fb39ff4e9220"
   ],
   "mobile/lib/features/live_match.dart": [
     "100644",
@@ -3269,7 +3269,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "e42bad207a4fc2e4b821219c4b15412d4f184fe0f82f296fbb306c35d9e2318c"
+    "b492f9865954cb518f21071fe3849689ebb48b96f4b05fe72a295503584d752d"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3281,7 +3281,7 @@
   ],
   "mobile/lib/features/pdf_proof.dart": [
     "100644",
-    "80f562d6a98bc5c927ec1cc2bdf965b5b0c9592b33297123874f91d1e19e2f81"
+    "6334969f82db364fa00297d0241f5f45b9d8b3da20343007988515963fca29b9"
   ],
   "mobile/lib/features/portal_search.dart": [
     "100644",
@@ -3485,11 +3485,11 @@
   ],
   "mobile/test/live_api_test.dart": [
     "100644",
-    "e8a5a7ce9dad616a588b31f5fd65606dd1f739d14a7ca3d87f187e5276dbc77b"
+    "8155418ce8bc053176fd04bbd07d9a6bef27735f72f7dbb5d2321ca2b56e7cae"
   ],
   "mobile/test/live_documents_view_test.dart": [
     "100644",
-    "841ccd5adee23c44ef7807fb9411e8f2619a6c941a43459c99337354f18fe263"
+    "b9e7e9c2f9e3c0ff49022a06a498035c5fcb53683a86ee93f0bf3586a41d5c71"
   ],
   "mobile/test/live_positions_test.dart": [
     "100644",
@@ -4281,7 +4281,7 @@
   ],
   "scripts/standalone-web-test.mjs": [
     "100644",
-    "db8defd796a5db98c3a4b6d829ac71c149153d09195a51d882d922d5905acf5e"
+    "a4c095426ca9a6a79676f406d04cde159cbdd80a193ebff7ab8c66fe6b45649e"
   ],
   "site/build.sh": [
     "100755",

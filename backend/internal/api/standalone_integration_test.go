@@ -414,6 +414,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.server.config.PDFRead, e.server.config.BasePDF, e.server.config.PDFArchive = true, true, true
+		e.server.config.PDFStyles = true
 		e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
 			VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"}]',?)`, decisionStamp)
 	}

@@ -28,7 +28,8 @@ part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
 typedef PortalResult = ({String status, int found, bool more});
-typedef BasePdf = ({Uint8List bytes, String filename});
+typedef PdfDownload = ({Uint8List bytes, String filename});
+typedef BasePdf = PdfDownload;
 typedef PdfArchive = ({Uint8List bytes, String filename, int count});
 typedef ProfileSkill = ({String name, String group});
 typedef SkillList = ({String revision, List<ProfileSkill> items});
@@ -2281,6 +2282,20 @@ class LiveApi {
     String application,
     DocumentDetail detail, {
     Map<String, String> style = const {},
+  }) async => (await documentPdf(
+    device,
+    profile,
+    application,
+    detail,
+    style: style,
+  )).bytes;
+
+  Future<PdfDownload> documentPdf(
+    Device device,
+    String profile,
+    String application,
+    DocumentDetail detail, {
+    Map<String, String> style = const {},
   }) async {
     if (device.origin != origin || detail.kind == DocumentKind.email) {
       throw const FormatException('Invalid export scope.');
@@ -2293,7 +2308,11 @@ class LiveApi {
         'revision': detail.revision,
       },
     );
-    return (await _pdfDownload(device, url)).bytes;
+    return _pdfDownload(
+      device,
+      url,
+      letter: detail.kind == DocumentKind.coverLetter,
+    );
   }
 
   Future<BasePdf> baseResumePdf(Device device, String profile) {
@@ -2460,7 +2479,11 @@ class LiveApi {
     if (local != offset || record != end) throw bad;
   }
 
-  Future<BasePdf> _pdfDownload(Device device, Uri url) async {
+  Future<PdfDownload> _pdfDownload(
+    Device device,
+    Uri url, {
+    bool letter = false,
+  }) async {
     final request = http.Request('GET', url)..followRedirects = false;
     request.headers.addAll(device._credentials);
     final response = await _client
@@ -2491,7 +2514,7 @@ class LiveApi {
         ).trimRight().endsWith('%%EOF')) {
       throw const FormatException('Incomplete PDF.');
     }
-    var filename = 'Resume.pdf';
+    var filename = letter ? 'Cover letter.pdf' : 'Resume.pdf';
     final encoded = RegExp(
       r"filename\*=UTF-8''([^;]+)",
     ).firstMatch(response.headers['content-disposition'] ?? '')?.group(1);
@@ -2499,13 +2522,14 @@ class LiveApi {
       try {
         final name = Uri.decodeComponent(encoded);
         if (name.endsWith('.pdf') &&
+            name.trim() == name &&
             !name.startsWith('.') &&
             utf8.encode(name).length <= 255 &&
             !RegExp(
               r'[/\\:*?"<>|\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]',
             ).hasMatch(name) &&
             !RegExp(
-              r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])\.',
+              r'^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *\.',
               caseSensitive: false,
             ).hasMatch(name)) {
           filename = name;

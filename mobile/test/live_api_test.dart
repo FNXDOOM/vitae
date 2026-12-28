@@ -90,7 +90,15 @@ void main() {
       final result = await api.baseResumePdf(device, 'p1');
       expect(result.filename, 'Ana – Resume.pdf');
       expect(ascii.decode(result.bytes), '%PDF-1.7\n%%EOF\n');
-      for (final bad in ['..%2Fx.pdf', '%xx.pdf', 'x.exe', 'NUL.pdf']) {
+      for (final bad in [
+        '..%2Fx.pdf',
+        '%xx.pdf',
+        'x.exe',
+        'NUL.pdf',
+        'COM1%20.pdf',
+        '%20hidden.pdf',
+        'LPT%C2%B2.pdf',
+      ]) {
         filename = bad;
         expect((await api.baseResumePdf(device, 'p1')).filename, 'Resume.pdf');
       }

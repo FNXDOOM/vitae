@@ -42,6 +42,8 @@ For a missing acknowledgement, including a timeout or a 408 or 429 response, use
 
 The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selection and sharing hidden until export is configured and ready. To disable catalog access, clear the flag and restart Go. Clear it before returning to bridge mode.
 
+With both capabilities enabled, open **Docs**, choose an application, expand its résumé or cover letter and select **PDF style**. Web applies the selected theme and fonts only to **Download styled PDF**. **Download PDF** uses the saved document style. Native preview allows remembering a choice on that device. Both downloads and shares use the validated attachment name, falling back to `Resume.pdf` or `Cover letter.pdf` when needed.
+
 ## Independent PDF export
 
 In standalone mode, set both `DOSSIER_GO_PDF_READ=true` and `DOSSIER_GO_PDF_CHROMIUM` to the absolute path of a local Chromium or Chrome executable. The two settings independently enable `pdf.export`; the signed bridge and `DOSSIER_NEXT_INTERNAL_URL` are not used. If either setting is absent, the capability and route are unavailable and the process does not fall back to an external renderer.

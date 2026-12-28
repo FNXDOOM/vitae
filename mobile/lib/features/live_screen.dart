@@ -1608,6 +1608,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           bytes: file.bytes,
           title: 'Base résumé',
           filename: file.filename,
+          shareOnPreviewFailure: true,
           output: const PdfOutput(),
           current: current,
           invalidated: invalidated.future,

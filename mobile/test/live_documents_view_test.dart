@@ -238,6 +238,7 @@ void main() {
   for (final scenario in [
     'share',
     'styled',
+    'named letter',
     'catalog only',
     'letter',
     'email',
@@ -248,7 +249,7 @@ void main() {
   ]) {
     testWidgets('PDF preview: $scenario', (tester) async {
       final (kind, label) = switch (scenario) {
-        'letter' => ('COVER_LETTER', 'Cover letter'),
+        'letter' || 'named letter' => ('COVER_LETTER', 'Cover letter'),
         'email' => ('EMAIL', 'Email'),
         _ => ('RESUME', 'Resume'),
       };
@@ -302,7 +303,15 @@ void main() {
             return http.Response.bytes(
               ascii.encode('%PDF-1.7\n%%EOF\n'),
               scenario == 'stale' ? 409 : 200,
-              headers: {'content-type': 'application/pdf'},
+              headers: {
+                'content-type': 'application/pdf',
+                if (scenario == 'named letter')
+                  'content-disposition':
+                      "attachment; filename*=UTF-8''Forma%20%E2%80%93%20Letter.pdf",
+                if (scenario == 'letter')
+                  'content-disposition':
+                      "attachment; filename*=UTF-8''..%2Fprivate.pdf",
+              },
             );
           }
           return reply({
@@ -402,7 +411,10 @@ void main() {
         await tester.tap(find.byTooltip('Share PDF'));
         await tester.pumpAndSettle();
         expect(output.shared, same(output.previewed));
-        expect(output.filename, '$label.pdf');
+        expect(
+          output.filename,
+          scenario == 'named letter' ? 'Forma – Letter.pdf' : '$label.pdf',
+        );
         expect(downloads, 1);
         if (scenario == 'styled') {
           await tester.pumpWidget(const SizedBox.shrink());
