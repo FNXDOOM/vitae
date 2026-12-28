@@ -141,6 +141,22 @@ func TestStandalonePortalCompletesAndReplaysAfterCancellation(t *testing.T) {
 	headers := bearer(token)
 	headers["Idempotency-Key"] = "continuation-request"
 	more := map[string]any{"previousRequestKey": fixture.Command.RequestKey}
+	for _, invalid := range []string{
+		`{"keywords":"a","country":"de","previousRequestKey":null}`,
+		`{"Keywords":"a","country":"de"}`,
+		`{"keywords":"a","\u006beywords":"b","country":"de"}`,
+		`{"keywords":"a","country":"de","remoteOnly":null}`,
+		`{"keywords":"a","country":"de","offset":20}`,
+	} {
+		if r := e.request(t, "POST", path, invalid, headers); r.Code != 400 {
+			t.Fatalf("invalid search %s: %d", invalid, r.Code)
+		}
+	}
+	for _, field := range []string{"keywords", "place", "country", "remoteOnly"} {
+		if r := e.request(t, "POST", path, map[string]any{"previousRequestKey": fixture.Command.RequestKey, field: nil}, headers); r.Code != 400 {
+			t.Fatalf("mixed null %s: %d", field, r.Code)
+		}
+	}
 	if r := e.request(t, "POST", path, map[string]any{"previousRequestKey": fixture.Command.RequestKey, "keywords": "new"}, headers); r.Code < 400 || r.Code >= 500 {
 		t.Fatalf("mixed request: %d", r.Code)
 	}

@@ -557,11 +557,11 @@
   ],
   "backend/internal/api/portal_search.go": [
     "100644",
-    "82a10be1b2cf8dbd302ab7cc4afa7c929e197c9e3cbc537bc6d3e5fa45dbab4c"
+    "fe26141d402f42b35b4115969830b6b362a263f45c0b8baed92614b957734e9f"
   ],
   "backend/internal/api/portal_search_integration_test.go": [
     "100644",
-    "03c019f370f96d98dbfe9805ce54e4370f70d8fcdf00edb250635997a62296ab"
+    "b6c9cdee817aadd2a9c633d7b4aaaf1809c5d93e0fd408f375eb1b920276f5b5"
   ],
   "backend/internal/api/position_status_integration_test.go": [
     "100644",
@@ -1021,7 +1021,7 @@
   ],
   "backend/internal/jobs/portal_worker_integration_test.go": [
     "100644",
-    "3d491bab7c7ba13147b5b76155542299d0f05732ff688ec41751437e5b9792ab"
+    "f34e36034e3013c46fc6f28d6f849c687c8c8a77f1d5f375b38b84798107d8d6"
   ],
   "backend/internal/jobs/profile_translation_integration_test.go": [
     "100644",
@@ -1062,6 +1062,10 @@
   "backend/internal/jobsearch/normalize_test.go": [
     "100644",
     "b7341ce1b4afbe0a9a95efba9c3fcbdafa12ac2e421de32ece023613e25faf4c"
+  ],
+  "backend/internal/jobsearch/object.go": [
+    "100644",
+    "70cbbcd8616f8e75cc6db066fd33e3787429204313c2fc6eefb4d2f6c22a1ffa"
   ],
   "backend/internal/jobsearch/types.go": [
     "100644",
@@ -1953,11 +1957,15 @@
   ],
   "backend/internal/store/portal_integration_test.go": [
     "100644",
-    "a80406ba5de92b333f9c7efb0f7ace05ad2648d6c880a24ad6e1ada4ca376e6d"
+    "47ebef0aa935d69cf4fc939081007faa7571f86bfbba70331e58a06fbc665547"
   ],
   "backend/internal/store/portal_plan.go": [
     "100644",
-    "d0b47b863f714bcc3abb0780b676ddaa0a42cf155f2148e003ab442dd962fff9"
+    "213be9f9b8f04d604f99db0df16a59a2440cb860e2f0cfebe774bfa6a7118c87"
+  ],
+  "backend/internal/store/portal_plan_test.go": [
+    "100644",
+    "ae2ea46bdeccab1d10a510f7f253425d8385d803f6bb4aba20fe02e254b201fd"
   ],
   "backend/internal/store/portal_posting.go": [
     "100644",
@@ -2413,7 +2421,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "42e452b5c1dad504a910a4f572a51f7bb7b8f4876b97699edd5e8edcafc2ab50"
+    "da26fcc4a41caf370e296b4c00e050eeb001fdb4aed33a1b70c05396c42f67f3"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3165,7 +3173,7 @@
   ],
   "mobile/lib/data/search_receipt_store.dart": [
     "100644",
-    "f46f39cfd40414a956a612bcdc37badefcc879d756ba4a8df40730f167ead103"
+    "6840c12a59edd15b3f4c246238cce3db187522460e5a0dcf1b84cc0d7529b515"
   ],
   "mobile/lib/data/translation_bookmark.dart": [
     "100644",
@@ -3261,7 +3269,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "9b00d134411510773a0b3ea615f98b89e57c43e2e5c9d6e837bcb97518ddd9e7"
+    "e42bad207a4fc2e4b821219c4b15412d4f184fe0f82f296fbb306c35d9e2318c"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3277,7 +3285,7 @@
   ],
   "mobile/lib/features/portal_search.dart": [
     "100644",
-    "d8939c9c817b40127baedbb1e3352bb0ba73a957f95c63dd22d2b6ce57e7cc69"
+    "8648660e99097609b90ea1ef0aaeb650afa8a3f426b5be382219b39e61f8e49b"
   ],
   "mobile/lib/features/profile_basics.dart": [
     "100644",
@@ -3495,6 +3503,10 @@
     "100644",
     "cbd56a496990bd5a42836197ae09a3713e27fcbbdf1a485351112652c9f8f769"
   ],
+  "mobile/test/portal_search_test.dart": [
+    "100644",
+    "ba28b3dc033d4818106676314515f842939c38199d57f860060b2e10febec621"
+  ],
   "mobile/test/profile_basics_test.dart": [
     "100644",
     "a78dd853bfdf250e764d831c516f04eeecef7819da0ad7b7171eeef76998480d"
@@ -3573,7 +3585,7 @@
   ],
   "mobile/test/search_receipt_store_test.dart": [
     "100644",
-    "bf9e0bd33fbf49d692f3c3e50442c4e0fc785734102acd28403e7bb70dda9661"
+    "4ea8e502fb1ac034469d2b13081b302ed608d0617171ab6b2d58916fadd1c207"
   ],
   "mobile/test/widget_test.dart": [
     "100644",

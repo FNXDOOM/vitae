@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import '../data/live_api.dart';
+import '../data/search_receipt_store.dart';
 
 class SearchNotStarted implements Exception {
   const SearchNotStarted();
+}
+
+class SearchReceiptNotUpdated implements Exception {
+  const SearchReceiptNotUpdated();
 }
 
 class PortalSearch extends StatefulWidget {
@@ -29,7 +34,10 @@ class _PortalSearchState extends State<PortalSearch> {
   Json? pending;
   String? message;
   bool get valid =>
-      keywords.isNotEmpty && RegExp(r'^[a-z]{2}$').hasMatch(country);
+      keywords.isNotEmpty &&
+      SearchReceiptStore.validText(keywords) &&
+      SearchReceiptStore.validText(place) &&
+      RegExp(r'^[a-z]{2}$').hasMatch(country);
   Future<void> submit({
     bool previous = false,
     bool next = false,
@@ -84,6 +92,13 @@ class _PortalSearchState extends State<PortalSearch> {
             'Searching your enabled portals. Results appear in the shared library.',
         };
       });
+    } on SearchReceiptNotUpdated {
+      if (!mounted) return;
+      setState(() {
+        finished = true;
+        message =
+            'Could not update secure storage. Reopen Find and check the last search before sending anything else.';
+      });
     } on SearchNotStarted {
       if (!mounted) return;
       setState(() {
@@ -102,6 +117,15 @@ class _PortalSearchState extends State<PortalSearch> {
         if (retry) {
           message =
               'No receipt found. Retry only the saved request. It may use portal quota.';
+          return;
+        }
+        if (pending != null &&
+            !widget.pages &&
+            e is LiveError &&
+            e.status == 404) {
+          finished = true;
+          message =
+              'The saved request is still on this device. Re-enable portal pages to retry it.';
           return;
         }
         finished =
@@ -132,7 +156,12 @@ class _PortalSearchState extends State<PortalSearch> {
           else if (!started) ...[
             TextField(
               maxLength: 200,
-              decoration: const InputDecoration(labelText: 'Keywords'),
+              decoration: InputDecoration(
+                labelText: 'Keywords',
+                errorText: SearchReceiptStore.validText(keywords)
+                    ? null
+                    : 'Use one line of up to 200 characters.',
+              ),
               onChanged: (v) => setState(() => keywords = v.trim()),
             ),
             TextField(
@@ -146,10 +175,13 @@ class _PortalSearchState extends State<PortalSearch> {
             ),
             TextField(
               maxLength: 200,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'City or region (optional)',
+                errorText: SearchReceiptStore.validText(place)
+                    ? null
+                    : 'Use one line of up to 200 characters.',
               ),
-              onChanged: (v) => place = v.trim(),
+              onChanged: (v) => setState(() => place = v.trim()),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

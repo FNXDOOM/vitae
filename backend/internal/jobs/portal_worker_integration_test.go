@@ -119,14 +119,17 @@ func TestRealPortalWorkerFailureDoesNotRetry(t *testing.T) {
 
 func TestPortalDispatchRechecksScope(t *testing.T) {
 	for name, change := range map[string]string{
-		"revoked":     `DELETE FROM "PersonalToken" WHERE id='portal-token'`,
-		"read-only":   `UPDATE "PersonalToken" SET "readOnly"=true`,
-		"expired":     `UPDATE "PersonalToken" SET "expiresAt"='2020-01-01T00:00:00Z'`,
-		"no receipt":  `DELETE FROM "MobileRequest"`,
-		"changed job": `UPDATE "Job" SET key='search:another'`,
-		"disabled":    `UPDATE "Setting" SET value='{}' WHERE key='portals'`,
-		"withdrawn":   `INSERT INTO "PortalCatalog" (id,withdrawn) VALUES (1,'[{"id":"FREEHIRE","withdrawnAt":"2026-12-27T12:00:00Z"}]')`,
-		"unsupported": `UPDATE "Setting" SET value='{"FREEHIRE":{"on":true},"OTHER":{"on":true}}' WHERE key='portals'`,
+		"revoked":                  `DELETE FROM "PersonalToken" WHERE id='portal-token'`,
+		"read-only":                `UPDATE "PersonalToken" SET "readOnly"=true`,
+		"expired":                  `UPDATE "PersonalToken" SET "expiresAt"='2020-01-01T00:00:00Z'`,
+		"no receipt":               `DELETE FROM "MobileRequest"`,
+		"changed job":              `UPDATE "Job" SET key='search:another'`,
+		"disabled":                 `UPDATE "Setting" SET value='{}' WHERE key='portals'`,
+		"withdrawn":                `INSERT INTO "PortalCatalog" (id,withdrawn) VALUES (1,'[{"id":"FREEHIRE","withdrawnAt":"2026-12-27T12:00:00Z"}]')`,
+		"missing withdrawal date":  `INSERT INTO "PortalCatalog" (id,withdrawn) VALUES (1,'[{"id":"FREEHIRE"}]')`,
+		"malformed saved settings": `UPDATE "Setting" SET value='invalid' WHERE key='portals'`,
+		"incorrect field case":     `UPDATE "Setting" SET value='{"FREEHIRE":{"ON":true}}' WHERE key='portals'`,
+		"unsupported":              `UPDATE "Setting" SET value='{"FREEHIRE":{"on":true},"OTHER":{"on":true}}' WHERE key='portals'`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, f, worker, calls := realPortalWorkerFixture(t, false)

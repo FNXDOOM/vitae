@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vitae_mobile/data/live_api.dart';
@@ -5,6 +7,82 @@ import 'package:vitae_mobile/data/search_receipt_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final origin = Uri.parse('https://vitae.example');
+  final device = Device(origin, 'token', deviceId: 'one');
+  final storageKey =
+      'vitae.search.v1.${base64UrlEncode(utf8.encode(jsonEncode([origin.origin, 'one', 'p'])))}';
+  test(
+    'reject malformed pending searches without overwriting the recovery record',
+    () async {
+      final key = draftKey();
+      final store = SearchReceiptStore(device, 'p');
+      final body = {
+        'country': 'de',
+        'keywords': 'Editor',
+        'place': '',
+        'remoteOnly': false,
+      };
+      for (final invalid in [
+        'pending [',
+        'pending ${jsonEncode([
+          key,
+          {'previousRequestKey': key},
+        ])}',
+        'pending ${jsonEncode([
+          key,
+          {...body, 'keywords': 'a\nb'},
+        ])}',
+        'pending ${jsonEncode([
+          key,
+          {...body, 'place': 'a\u0000b'},
+        ])}',
+        'pending ${jsonEncode([
+          key,
+          {...body, 'remoteOnly': 'true'},
+        ])}',
+        'pending ["$key",{"country":"pl","country":"de","keywords":"Editor","place":"","remoteOnly":false}]',
+      ]) {
+        FlutterSecureStorage.setMockInitialValues({storageKey: invalid});
+        await expectLater(store.latest(), throwsFormatException);
+        await expectLater(
+          store.save(draftKey(), previous: null),
+          throwsFormatException,
+        );
+        expect(
+          await const FlutterSecureStorage().read(key: storageKey),
+          invalid,
+        );
+      }
+    },
+  );
+  test(
+    'a stale acknowledgement cannot consume a replaced pending body',
+    () async {
+      final key = draftKey();
+      final store = SearchReceiptStore(device, 'p');
+      final body = {
+        'country': 'de',
+        'keywords': 'Editor',
+        'place': '',
+        'remoteOnly': false,
+      };
+      FlutterSecureStorage.setMockInitialValues({});
+      await store.save(key, previous: null, pending: body);
+      await expectLater(store.save(key, previous: key), throwsStateError);
+      final changed = {...body, 'country': 'fr'};
+      await expectLater(store.verifyPending(key, changed), throwsStateError);
+      await expectLater(
+        store.confirm(key, expected: changed),
+        throwsStateError,
+      );
+      await store.verifyPending(key, body);
+      await store.confirm(key);
+      await expectLater(
+        store.save(key, previous: key, pending: body),
+        throwsStateError,
+      );
+    },
+  );
   test(
     'pending pages survive renewal and cannot be silently replaced',
     () async {

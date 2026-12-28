@@ -119,6 +119,21 @@ func TestPortalRevokedDuringRequest(t *testing.T) {
 	}
 }
 
+func TestPortalLegacySettingsSuppressEnvironment(t *testing.T) {
+	e, f := storetest.SeedPortal(t)
+	e.Exec(`DELETE FROM "Setting" WHERE key='portals'`)
+	for _, key := range []string{"jsearchKeyEnc", "adzunaKeyEnc", "adzunaAppId", "arbeitsagenturAcceptedAt"} {
+		e.Exec(`INSERT INTO "Setting" (key,value,"updatedAt") VALUES (?,?,?)`, key, "2026-12-12T00:00:00Z", e.Now)
+		if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("saved %s allowed environment fallback: %v", key, err)
+		}
+		e.Exec(`DELETE FROM "Setting" WHERE key=?`, key)
+	}
+	if result, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil || result.Status != "QUEUED" {
+		t.Fatal("environment opt-in", err)
+	}
+}
+
 func TestPortalCommandReplayAndPause(t *testing.T) {
 	e, f := storetest.SeedPortal(t)
 	result, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now)
@@ -153,6 +168,14 @@ func TestPortalCommandReplayAndPause(t *testing.T) {
 	var newJobs int
 	if err := e.DB.QueryRow(`SELECT count(*) FROM "Job"`).Scan(&newJobs); err != nil || newJobs != 1 {
 		t.Fatalf("paused portal created job: %d %v", newJobs, err)
+	}
+	e.Exec(`INSERT INTO "Setting" (key,value,"updatedAt") VALUES ('portalWithdrawalsKept',?,?)`, `{"FREEHIRE":"2026-12-26T12:00:00Z"}`, e.Now)
+	if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("outdated consent: %v", err)
+	}
+	e.Exec(`UPDATE "Setting" SET value=? WHERE key='portalWithdrawalsKept'`, `{"FREEHIRE":"2026-12-27T12:00:00Z"}`)
+	if result, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil || result.Status != "QUEUED" {
+		t.Fatalf("current consent: %+v %v", result, err)
 	}
 }
 

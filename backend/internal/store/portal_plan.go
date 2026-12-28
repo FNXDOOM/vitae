@@ -6,13 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"strings"
+	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 )
 
 var portalIDPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,39}$`)
-var errUnsupportedPortal = errors.New("the reviewed portal is unavailable")
 
 // portalPlanTx reads existing settings/catalog snapshots only. It does not
 // download a catalog, inspect provider credentials or make a provider request.
@@ -25,7 +24,13 @@ func (s *Store) portalPlanTx(ctx context.Context, tx *sql.Tx, query jobsearch.Qu
 		return jobsearch.Plan{}, false, nil
 	}
 	values := map[string]string{}
-	rows, err := tx.QueryContext(ctx, s.rebind(`SELECT "key",value FROM "Setting" WHERE "key" IN ('portals','portalKeysEnc','jobSource','excludedEmployers','portalWithdrawalsKept')`))
+	// A legacy key or consent record suppresses environment defaults even
+	// when no source is selected. Only request the presence of those values.
+	rows, err := tx.QueryContext(ctx, `SELECT "key",
+		CASE WHEN "key" IN ('portals','jobSource','portalWithdrawalsKept') THEN value
+			WHEN value <> '' THEN 'present' ELSE '' END
+		FROM "Setting" WHERE "key" IN ('portals','portalKeysEnc','jobSource','portalWithdrawalsKept',
+			'jsearchKeyEnc','adzunaKeyEnc','adzunaAppId','arbeitsagenturAcceptedAt')`)
 	if err != nil {
 		return jobsearch.Plan{}, false, err
 	}
@@ -40,90 +45,81 @@ func (s *Store) portalPlanTx(ctx context.Context, tx *sql.Tx, query jobsearch.Qu
 	if err := rows.Close(); err != nil {
 		return jobsearch.Plan{}, false, err
 	}
-	chosen, _, err := enabledSavedPortals(values)
-	if err != nil {
+	if err := rows.Err(); err != nil {
 		return jobsearch.Plan{}, false, err
 	}
-	selected := ""
-	if chosen != nil {
-		for id, enabled := range chosen {
-			if !enabled {
-				continue
-			}
-			if id != jobsearch.Freehire {
-				return jobsearch.Plan{}, false, nil
-			}
-			selected = id
-		}
-	} else if s.searchEnvironment != nil && strings.EqualFold(s.searchEnvironment("DOSSIER_JOBS_SOURCE"), "freehire") {
-		selected = jobsearch.Freehire
+	if !freehireEnabled(values, s.searchEnvironment) {
+		return jobsearch.Plan{}, false, nil
 	}
-	if selected != "" {
-		paused, err := firstPageSettingsPaused(values["portalWithdrawalsKept"], func(query string) ([]byte, error) {
-			var raw jsonColumn
-			err := tx.QueryRowContext(ctx, query).Scan(&raw)
-			return raw.Raw, err
-		})
-		if err != nil {
-			return jobsearch.Plan{}, false, err
-		}
-		if paused {
-			return jobsearch.Plan{}, false, nil
-		}
-		return jobsearch.Plan{Query: query, Portals: []jobsearch.PortalState{{ID: selected, Status: "waiting", Found: 0, Next: nil, Message: nil}}}, true, nil
+	var raw jsonColumn
+	err = tx.QueryRowContext(ctx, `SELECT withdrawn FROM "PortalCatalog" WHERE id=1`).Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return jobsearch.Plan{}, false, err
 	}
-	return jobsearch.Plan{}, false, nil
+	if err == nil && !freehireAllowed(raw.Raw, values["portalWithdrawalsKept"]) {
+		return jobsearch.Plan{}, false, nil
+	}
+	return jobsearch.Plan{Query: query, Portals: []jobsearch.PortalState{{ID: jobsearch.Freehire, Status: "waiting"}}}, true, nil
 }
 
-func enabledSavedPortals(values map[string]string) (map[string]bool, bool, error) {
-	chosen := map[string]bool{}
+// Invalid configuration is a permanent refusal. Returning a transient error
+// here would leave the same job at the head of the queue indefinitely.
+func freehireEnabled(values map[string]string, getenv func(string) string) bool {
 	if raw, present := values["portals"]; present {
-		var saved map[string]struct {
-			On bool `json:"on"`
+		var saved jobsearch.Object
+		if json.Unmarshal([]byte(raw), &saved) != nil {
+			return false
 		}
-		if err := json.Unmarshal([]byte(raw), &saved); err != nil {
-			return nil, true, err
-		}
-		for id, entry := range saved {
-			if !portalIDPattern.MatchString(id) {
-				return nil, true, errUnsupportedPortal
+		for id, value := range saved {
+			var entry jobsearch.Object
+			if !portalIDPattern.MatchString(id) || json.Unmarshal(value, &entry) != nil {
+				return false
 			}
-			chosen[id] = entry.On
+			want := "false"
+			if id == jobsearch.Freehire {
+				want = "true"
+			}
+			if string(entry["on"]) != want {
+				return false
+			}
 		}
-		return chosen, true, nil
+		return saved[jobsearch.Freehire] != nil
 	}
-	if values["jobSource"] != "" || values["portalKeysEnc"] != "" {
-		chosen[strings.ToUpper(values["jobSource"])] = true
-		return chosen, true, nil
+	if source, present := values["jobSource"]; present {
+		return source == jobsearch.Freehire
 	}
-	return nil, false, nil
+	for _, key := range []string{"portalKeysEnc", "jsearchKeyEnc", "adzunaKeyEnc", "adzunaAppId", "arbeitsagenturAcceptedAt"} {
+		if values[key] != "" {
+			return false
+		}
+	}
+	return getenv != nil && getenv("DOSSIER_JOBS_SOURCE") == "freehire"
 }
 
-func firstPageSettingsPaused(keptRaw string, catalog func(string) ([]byte, error)) (bool, error) {
-	raw, err := catalog(`SELECT withdrawn FROM "PortalCatalog" WHERE id=1`)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+func freehireAllowed(raw []byte, keptRaw string) bool {
+	var entries []jobsearch.Object
+	if json.Unmarshal(raw, &entries) != nil || entries == nil {
+		return false
 	}
-	if err != nil {
-		return false, err
-	}
-	var entries []struct {
-		ID string `json:"id"`
-		At string `json:"withdrawnAt"`
-	}
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return false, err
-	}
-	var kept map[string]string
+	var kept jobsearch.Object
 	if keptRaw != "" && json.Unmarshal([]byte(keptRaw), &kept) != nil {
-		return false, errors.New("invalid catalog retention")
+		return false
 	}
 	for _, entry := range entries {
-		if entry.ID == jobsearch.Freehire && kept[entry.ID] != entry.At {
-			return true, nil
+		var id, at, accepted string
+		if json.Unmarshal(entry["id"], &id) != nil || !portalIDPattern.MatchString(id) {
+			return false
+		}
+		if id == jobsearch.Freehire {
+			if json.Unmarshal(entry["withdrawnAt"], &at) != nil || json.Unmarshal(kept[id], &accepted) != nil || at != accepted {
+				return false
+			}
+			if _, err := time.Parse(time.RFC3339Nano, at); err != nil {
+				return false
+			}
 		}
 	}
-	return false, nil
+	return true
 }
 
 func (s *Store) ConfigureJobSearch(getenv func(string) string) { s.searchEnvironment = getenv }

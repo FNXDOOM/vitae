@@ -18,6 +18,8 @@ class SearchReceiptStore {
   static const _storage = FlutterSecureStorage();
   static final _queue = RegenerationAttemptStoreQueue();
   static final _handle = RegExp(r'^[!-~]{16,128}$');
+  static bool validText(String text) =>
+      text.length <= 200 && !text.contains(RegExp(r'[\x00\r\n]'));
 
   static bool _valid(Json query, String key) {
     if (query.length == 1 && query['previousRequestKey'] is String) {
@@ -26,12 +28,12 @@ class SearchReceiptStore {
     }
     return query.length == 4 &&
         query['keywords'] is String &&
-        (query['keywords'] as String).length <= 200 &&
+        validText(query['keywords'] as String) &&
         (query['keywords'] as String).trim().isNotEmpty &&
         query['country'] is String &&
         RegExp(r'^[a-z]{2}$').hasMatch(query['country'] as String) &&
         query['place'] is String &&
-        (query['place'] as String).length <= 200 &&
+        validText(query['place'] as String) &&
         query['remoteOnly'] is bool;
   }
 
@@ -43,8 +45,10 @@ class SearchReceiptStore {
     if (value.startsWith('pending ') && value.length <= 4096) {
       final record = jsonDecode(value.substring(8));
       if (record case [String key, Json query]) {
-        if (_handle.hasMatch(key) && _valid(query, key)) {
-          return (key: key, pending: query);
+        if (_handle.hasMatch(key) &&
+            _valid(query, key) &&
+            value == 'pending ${jsonEncode(record)}') {
+          return (key: key, pending: Map<String, dynamic>.unmodifiable(query));
         }
       }
     }
@@ -54,30 +58,47 @@ class SearchReceiptStore {
   Future<SearchReceipt?> latest() => _queue.run(_read);
   Future<String?> read() async => (await latest())?.key;
 
-  Future<void> save(String key, {required String? previous, Json? pending}) =>
-      _queue.run(() async {
-        final current = await _read();
-        if (!_handle.hasMatch(key) ||
-            current?.key != previous ||
-            current?.pending != null ||
-            pending != null &&
-                (!_valid(pending, key) ||
-                    pending.containsKey('previousRequestKey') &&
-                        pending['previousRequestKey'] != previous)) {
-          throw StateError('Search receipt changed.');
-        }
-        final value = pending == null
-            ? key
-            : 'pending ${jsonEncode([key, pending])}';
-        await _storage.write(key: _key, value: value);
-        if (await _storage.read(key: _key) != value) {
-          throw StateError('Could not save search receipt.');
-        }
-      });
+  Future<void> save(String key, {required String? previous, Json? pending}) {
+    final snapshot = pending == null
+        ? null
+        : Map<String, dynamic>.unmodifiable(pending);
+    return _queue.run(() async {
+      final current = await _read();
+      if (!_handle.hasMatch(key) ||
+          key == previous ||
+          current?.key != previous ||
+          current?.pending != null ||
+          snapshot != null &&
+              (!_valid(snapshot, key) ||
+                  snapshot.containsKey('previousRequestKey') &&
+                      snapshot['previousRequestKey'] != previous)) {
+        throw StateError('Search receipt changed.');
+      }
+      final value = snapshot == null
+          ? key
+          : 'pending ${jsonEncode([key, snapshot])}';
+      await _storage.write(key: _key, value: value);
+      if (await _storage.read(key: _key) != value) {
+        throw StateError('Could not save search receipt.');
+      }
+    });
+  }
 
-  Future<void> confirm(String key) => _queue.run(() async {
+  Future<void> verifyPending(String key, Json expected) => _queue.run(() async {
+    final current = await _read();
+    if (current?.key != key ||
+        jsonEncode(current?.pending) != jsonEncode(expected)) {
+      throw StateError('Search receipt changed.');
+    }
+  });
+
+  Future<void> confirm(String key, {Json? expected}) => _queue.run(() async {
     final current = await _read();
     if (current?.key == key && current?.pending != null) {
+      if (expected != null &&
+          jsonEncode(current?.pending) != jsonEncode(expected)) {
+        throw StateError('Search receipt changed.');
+      }
       await _storage.write(key: _key, value: key);
       if (await _storage.read(key: _key) != key) {
         throw StateError('Could not confirm search receipt.');

@@ -1106,7 +1106,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         final PortalResult result;
         try {
           result = await api.portalSearch(device, profile, handle, null);
-          await receipts.confirm(handle);
+          await receipts.confirm(handle, expected: receipt?.pending);
         } catch (e) {
           if (e is LiveError && e.status == 401) rethrow;
           notice(
@@ -1125,6 +1125,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     }
     final pages = _capabilities['positions.searchMore'] == true;
     final previous = receipt;
+    Future<void> confirm(String key) async {
+      try {
+        await receipts.confirm(key, expected: receipt?.pending);
+      } catch (_) {
+        throw const SearchReceiptNotUpdated();
+      }
+      receipt = (key: key, pending: null);
+    }
+
     final refresh = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -1137,11 +1146,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           if (query != null) {
             try {
               if (receipt?.key == key) {
-                final stored = await receipts.latest();
-                if (!pages || stored?.key != key || stored?.pending == null) {
+                if (!pages || receipt?.pending == null) {
                   throw const SearchNotStarted();
                 }
-                query = stored!.pending!;
+                await receipts.verifyPending(key, query);
               } else {
                 await receipts.save(
                   key,
@@ -1165,13 +1173,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             result = await api.portalSearch(device, profile, key, query);
           } on LiveError catch (e) {
             if (query != null && [400, 409, 422].contains(e.status)) {
-              await receipts.confirm(key);
+              await confirm(key);
             }
             rethrow;
           }
           if (receipt?.pending != null) {
-            await receipts.confirm(key);
-            receipt = (key: key, pending: null);
+            await confirm(key);
           }
           return result;
         },

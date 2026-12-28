@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
@@ -33,40 +34,29 @@ func (s *Server) handleStandalonePortalSearch(w http.ResponseWriter, r *http.Req
 		s.writeValidationError(w, r, map[string]string{"idempotencyKey": "Supply one request key."})
 		return true
 	}
-	var body struct {
-		Keywords   *string `json:"keywords"`
-		Place      *string `json:"place"`
-		Country    *string `json:"country"`
-		RemoteOnly *bool   `json:"remoteOnly"`
-		Previous   *string `json:"previousRequestKey"`
-	}
+	var body jobsearch.Object
 	if err := s.decodeJSON(w, r, &body, 4096); err != nil {
 		s.writeAPIError(w, r, *err)
 		return true
 	}
 	command := jobsearch.Command{TokenID: identity.ID, ProfileID: profile, RequestKey: r.Header.Get("Idempotency-Key")}
-	if body.Previous != nil {
+	if raw, present := body["previousRequestKey"]; present {
 		if !s.config.PortalPages {
 			w.WriteHeader(http.StatusNotFound)
 			return true
 		}
-		if !validIdempotencyKey(*body.Previous) || body.Keywords != nil || body.Place != nil || body.Country != nil || body.RemoteOnly != nil {
+		if len(body) != 1 || json.Unmarshal(raw, &command.PreviousRequestKey) != nil || !validIdempotencyKey(command.PreviousRequestKey) {
 			s.writeValidationError(w, r, map[string]string{"previousRequestKey": "Choose one previous search without new filters."})
 			return true
 		}
-		command.PreviousRequestKey = *body.Previous
 	} else {
-		if body.Keywords == nil || body.Country == nil {
-			s.writeValidationError(w, r, map[string]string{"keywords": "Enter keywords and a two-letter country code."})
-			return true
-		}
 		q := jobsearch.DefaultQuery()
-		q.Keywords, q.Country = *body.Keywords, *body.Country
-		if body.Place != nil {
-			q.Place = *body.Place
-		}
-		if body.RemoteOnly != nil {
-			q.RemoteOnly = *body.RemoteOnly
+		fields := map[string]any{"keywords": &q.Keywords, "country": &q.Country, "place": &q.Place, "remoteOnly": &q.RemoteOnly}
+		for name, raw := range body {
+			if fields[name] == nil || string(raw) == "null" || json.Unmarshal(raw, fields[name]) != nil {
+				s.writeValidationError(w, r, map[string]string{"keywords": "Check your search filters."})
+				return true
+			}
 		}
 		command.Query = &q
 	}
