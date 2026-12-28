@@ -89,21 +89,25 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
   rules.push(css.replace(/\.([a-zA-Z][\w-]*)/g, (_, key) => `.${styles[key] ?? key}`));
   const browser = await chromium.launch({ executablePath: process.env.DOSSIER_TEST_CHROMIUM || undefined });
   try {
-    const page = await browser.newPage({ viewport: { width: 840, height: 1100 }, deviceScaleFactor: 1, locale: "en-US", timezoneId: "UTC" });
-    await page.route("**/*", (route) => {
-      const path = files.get(route.request().url());
-      return path ? route.fulfill({ path, contentType: "font/woff2", headers: { "Access-Control-Allow-Origin": "*" } }) : route.abort();
-    });
-    const capture = async (html: string) => {
+    const capture = async (html: string, name: string) => {
+      // Each reference must load its local fixture fonts independently of the
+      // preceding Go document's data-only CSP and font cache.
+      const page = await browser.newPage({ viewport: { width: 840, height: 1100 }, deviceScaleFactor: 1, locale: "en-US", timezoneId: "UTC" });
+      await page.route("**/*", (route) => {
+        const path = files.get(route.request().url());
+        return path ? route.fulfill({ path, contentType: "font/woff2", headers: { "Access-Control-Allow-Origin": "*" } }) : route.abort();
+      });
       await page.setContent(html.startsWith("<!doctype") ? html : `<!doctype html><meta charset="utf-8"><style>${rules.join("\n")}</style>${html}`);
       const metrics = await page.evaluate(async () => {
-        await document.fonts.ready;
         const article = document.querySelector("article")!;
+        // Force layout to start font selection before reading the ready promise.
+        void article.offsetWidth;
+        await document.fonts.ready;
         const fonts = Array.from(document.fonts).filter((face) => face.status === "loaded").map((face) => face.family);
         return { fonts: [...new Set(fonts)].sort(), dir: article.dir, width: article.offsetWidth, overflow: article.scrollWidth - article.clientWidth,
           badImages: Array.from(document.images).some((img) => !img.naturalWidth) };
       });
-      expect(metrics.fonts.some((name) => name.toLowerCase().includes("inter") || name.toLowerCase().includes("geist"))).toBe(true);
+      expect(metrics.fonts.some((font) => font.toLowerCase().includes("inter") || font.toLowerCase().includes("geist")), `${name}: ${metrics.fonts.join(", ")}`).toBe(true);
       expect(metrics.width).toBeGreaterThan(790);
       expect(metrics.width).toBeLessThan(820);
       expect(metrics.overflow).toBe(0);
@@ -112,15 +116,16 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
       const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
       const pages = await extractText(new Uint8Array(pdf), { mergePages: false });
       expect(pages.text.every((text) => text.trim().length > 0)).toBe(true);
+      await page.close();
       return { image, pages, metrics, pdf: new Uint8Array(pdf) };
     };
     const results = [`Chromium ${browser.version()}`];
     const artifacts = process.env.DOSSIER_DOCUMENT_BROWSER_DIFFS;
     if (artifacts) await mkdir(artifacts, { recursive: true });
     for (const pair of pairs) {
-      const web = await capture(pair.web);
+      const web = await capture(pair.web, `${pair.name} reference`);
       expect(pair.standalone, pair.name).toContain("<!doctype html>");
-      const go = await capture(pair.standalone!);
+      const go = await capture(pair.standalone!, `${pair.name} standalone`);
       expect({ ...go.metrics, fonts: [] }).toStrictEqual({ ...web.metrics, fonts: [] });
       expect(go.metrics.width).toBe(pair.name.startsWith("long") ? 794 : 816);
       expect(go.metrics.dir).toBe(pair.name.startsWith("arabic") ? "rtl" : "ltr");
@@ -131,7 +136,7 @@ export async function comparePrintPairs(pairs: PrintPair[]) {
       const hasFont = (font: string) => go.metrics.fonts.some((name) => name.toLowerCase().replaceAll(" ", "-").includes(font));
       for (const font of required) {
         if (!hasFont(font)) {
-          console.error(`${pair.name}: required font ${font}`, { legacy: web.metrics, standalone: go.metrics, text: referenceText, article: await page.locator("article").textContent() });
+          console.error(`${pair.name}: required font ${font}`, { legacy: web.metrics, standalone: go.metrics });
         }
         expect(hasFont(font), `${pair.name}: ${font}`).toBe(true);
       }

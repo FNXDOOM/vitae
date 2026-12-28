@@ -157,7 +157,7 @@ func (r *Chromium) Render(parent context.Context, html []byte) ([]byte, error) {
 	if err := page.SetDocumentContent(tree.Frame.ID, body).Do(executorContext); err != nil {
 		return nil, fmt.Errorf("load document markup: %w", err)
 	}
-	if err := chromedp.Run(browser, chromedp.Evaluate(`document.fonts.ready.then(() => true)`, new(bool), func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams {
+	if err := chromedp.Run(browser, chromedp.Evaluate(`(document.body.offsetWidth, document.fonts.ready.then(() => true))`, new(bool), func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams {
 		return p.WithAwaitPromise(true)
 	})); err != nil {
 		return nil, fmt.Errorf("load document fonts: %w", err)
