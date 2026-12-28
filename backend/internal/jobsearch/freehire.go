@@ -93,6 +93,20 @@ func allowedFreehireHost(next, previous *url.URL) bool {
 
 func (c *FreehireClient) Portal() string { return Freehire }
 func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) {
+	return c.SearchPage(ctx, query, 0)
+}
+
+// The adapter owns the cursor format. Never use a provider-supplied URL.
+func FreehireOffset(cursor string) (int, bool) {
+	offset, err := strconv.Atoi(strings.TrimPrefix(cursor, "offset:"))
+	return offset, err == nil && offset >= FirstPageLimit && offset <= 10000-FirstPageLimit &&
+		offset%FirstPageLimit == 0 && cursor == "offset:"+strconv.Itoa(offset)
+}
+
+func (c *FreehireClient) SearchPage(ctx context.Context, query Query, offset int) (Page, error) {
+	if offset < 0 || offset > 10000-FirstPageLimit || offset%FirstPageLimit != 0 {
+		return Page{}, &ProviderError{Problem: "changed", Message: "Invalid search page."}
+	}
 	if err := ctx.Err(); err != nil {
 		return Page{}, &ProviderError{Problem: "unavailable", Message: "The portal request was interrupted."}
 	}
@@ -106,7 +120,7 @@ func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) 
 	}
 	params.Set("description_format", "text")
 	params.Set("limit", strconv.Itoa(FirstPageLimit))
-	params.Set("offset", "0")
+	params.Set("offset", strconv.Itoa(offset))
 	params.Set("countries", strings.ToUpper(query.Country))
 	if query.RemoteOnly {
 		params.Set("work_mode", "remote")
@@ -144,7 +158,7 @@ func (c *FreehireClient) Search(ctx context.Context, query Query) (Page, error) 
 	if len(body) > freehireMaxBody {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal's answer was too large."}
 	}
-	page, err := decodeFreehire(body)
+	page, err := decodeFreehirePage(body, offset)
 	if err != nil {
 		return Page{}, &ProviderError{Problem: "changed", Message: "The portal's answer changed unexpectedly."}
 	}
@@ -161,10 +175,15 @@ func portalHTTPError(err error) error {
 }
 
 func decodeFreehire(raw []byte) (Page, error) {
+	return decodeFreehirePage(raw, 0)
+}
+
+func decodeFreehirePage(raw []byte, offset int) (Page, error) {
 	var top struct {
 		Data []json.RawMessage `json:"data"`
 		Meta struct {
-			Total any `json:"total"`
+			Total  any `json:"total"`
+			Offset any `json:"offset"`
 		} `json:"meta"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -178,6 +197,11 @@ func decodeFreehire(raw []byte) (Page, error) {
 	if top.Data == nil || len(top.Data) > FirstPageLimit {
 		return Page{}, fmt.Errorf("invalid posting page size")
 	}
+	if top.Meta.Offset != nil {
+		if actual, ok := freehireNumber(top.Meta.Offset); !ok || actual != float64(offset) {
+			return Page{}, fmt.Errorf("unexpected posting offset")
+		}
+	}
 	seen := map[string]bool{}
 	page := Page{Postings: []FoundPosting{}}
 	for _, item := range top.Data {
@@ -190,13 +214,10 @@ func decodeFreehire(raw []byte) (Page, error) {
 			page.Postings = append(page.Postings, posting)
 		}
 	}
-	if total, ok := freehireNumber(top.Meta.Total); ok {
-		if total > FirstPageLimit && FirstPageLimit*2 <= 10000 {
-			next := "offset:" + strconv.Itoa(FirstPageLimit)
-			page.Next = &next
-		}
-	} else if len(top.Data) == FirstPageLimit {
-		next := "offset:" + strconv.Itoa(FirstPageLimit)
+	nextOffset := offset + FirstPageLimit
+	total, known := freehireNumber(top.Meta.Total)
+	if nextOffset+FirstPageLimit <= 10000 && (known && total > float64(nextOffset) || !known && len(top.Data) == FirstPageLimit) {
+		next := "offset:" + strconv.Itoa(nextOffset)
 		page.Next = &next
 	}
 	return page, nil

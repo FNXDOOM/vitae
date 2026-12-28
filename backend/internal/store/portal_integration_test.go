@@ -23,6 +23,82 @@ func portalID(t *testing.T, e *storetest.Env) string {
 	return id
 }
 
+func TestPortalPageOwnershipAndReplay(t *testing.T) {
+	e, f := storetest.SeedPortal(t)
+	ctx := t.Context()
+	if _, err := e.Store.StartPortalSearch(ctx, f.Command, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	first, ok, err := e.Store.ClaimPortalSearch(ctx, portalID(t, e))
+	if err != nil || !ok {
+		t.Fatal("claim", err)
+	}
+	cursor := "offset:20"
+	page := jobsearch.Page{Next: &cursor, Postings: []jobsearch.FoundPosting{{Source: jobsearch.Freehire, ExternalID: "first", Title: "Engineer", Company: "Alpha", Description: "First posting"}}}
+	if n, err := e.Store.CompletePortalSearch(ctx, first, page); err != nil || n != 1 {
+		t.Fatal("first", n, err)
+	}
+	next := f.Command
+	next.Query = nil
+	next.PreviousRequestKey = f.Command.RequestKey
+	next.RequestKey = "second-page-request"
+	e.Exec(`INSERT INTO "PersonalToken" (id,name,hash,"passwordFingerprint","readOnly","createdAt") VALUES ('other-portal','Other','different','fp',false,?)`, e.Now)
+	foreign := next
+	foreign.TokenID = "other-portal"
+	if _, err := e.Store.StartPortalSearch(ctx, foreign, e.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("foreign receipt", err)
+	}
+	type response struct {
+		result jobsearch.SearchResult
+		err    error
+	}
+	responses := make(chan response, 2)
+	for range 2 {
+		go func() { result, err := e.Store.StartPortalSearch(ctx, next, e.Now); responses <- response{result, err} }()
+	}
+	a, b := <-responses, <-responses
+	if a.err != nil || b.err != nil || a.result.Replayed == b.result.Replayed || a.result.Status != "QUEUED" || b.result.Status != "QUEUED" {
+		t.Fatalf("duplicate submissions: %+v %+v", a, b)
+	}
+	if ids, err := e.Store.PortalQueue(ctx, 1, false); err != nil || len(ids) != 0 {
+		t.Fatal("disabled queue", ids, err)
+	}
+	ids, err := e.Store.PortalQueue(ctx, 2, true)
+	if err != nil || len(ids) != 1 {
+		t.Fatal("page queue", ids, err)
+	}
+	second, ok, err := e.Store.ClaimPortalSearch(ctx, ids[0])
+	if err != nil || !ok || second.Offset != 20 || second.SearchID != first.SearchID {
+		t.Fatalf("second claim: %+v %v", second, err)
+	}
+	if err := e.Store.RecoverPortalQueue(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	page.Postings = append(page.Postings, jobsearch.FoundPosting{Source: jobsearch.Freehire, ExternalID: "second", Title: "Reporter", Company: "Beta", Description: "Second posting"})
+	if _, err := e.Store.CompletePortalSearch(ctx, second, page); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("repeated cursor", err)
+	}
+	cursor = "offset:40"
+	if n, err := e.Store.CompletePortalSearch(ctx, second, page); err != nil || n != 2 {
+		t.Fatal("second", n, err)
+	}
+	if res, err := e.Store.StartPortalSearch(ctx, next, e.Now); err != nil || !res.More || !res.Replayed || res.Found != 2 {
+		t.Fatal("replay", res, err)
+	}
+	stale := next
+	stale.RequestKey = "other-page-request"
+	if _, err := e.Store.StartPortalSearch(ctx, stale, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("stale continuation", err)
+	}
+	stale.PreviousRequestKey = next.RequestKey
+	if _, err := e.Store.StartPortalSearch(ctx, stale, e.Now); err != nil {
+		t.Fatal("third page", err)
+	}
+	if ids, err := e.Store.PortalQueue(ctx, 2, true); err != nil || len(ids) != 1 {
+		t.Fatal("extra pages", ids, err)
+	}
+}
+
 func TestPortalRevokedDuringRequest(t *testing.T) {
 	e, f := storetest.SeedPortal(t)
 	if _, err := e.Store.StartPortalSearch(t.Context(), f.Command, e.Now); err != nil {

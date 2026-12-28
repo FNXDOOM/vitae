@@ -1061,24 +1061,25 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
     }
 
-    final String? previous;
+    SearchReceipt? receipt;
     try {
-      previous = await receipts.read();
+      receipt = await receipts.latest();
     } catch (_) {
       notice('Could not read the last search. Check secure storage.');
       return;
     }
     if (!mounted || !current() || _busy) return;
     if (!canStart) {
-      final handle = previous;
+      final handle = receipt?.key;
       if (handle == null) {
         notice('No search saved for this profile on this device.');
         return;
       }
       await _run(() async {
-        final ({String status, int found}) result;
+        final PortalResult result;
         try {
           result = await api.portalSearch(device, profile, handle, null);
+          await receipts.confirm(handle);
         } catch (e) {
           if (e is LiveError && e.status == 401) rethrow;
           notice(
@@ -1095,22 +1096,57 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       });
       return;
     }
+    final pages = _capabilities['positions.searchMore'] == true;
+    final previous = receipt;
     final refresh = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => PortalSearch(
-        previous: previous,
+        previous: previous?.key,
+        pending: previous?.pending,
+        pages: pages,
         request: (key, query) async {
           if (!current()) throw const SearchNotStarted();
           if (query != null) {
             try {
-              await receipts.save(key, previous: previous);
+              if (receipt?.key == key) {
+                final stored = await receipts.latest();
+                if (!pages || stored?.key != key || stored?.pending == null) {
+                  throw const SearchNotStarted();
+                }
+                query = stored!.pending!;
+              } else {
+                await receipts.save(
+                  key,
+                  previous: receipt?.key,
+                  pending: pages ? query : null,
+                );
+                receipt = (key: key, pending: pages ? query : null);
+              }
             } catch (_) {
               throw const SearchNotStarted();
             }
           }
-          if (!current()) throw const SearchNotStarted();
-          return api.portalSearch(device, profile, key, query);
+          if (!current() ||
+              query != null &&
+                  pages &&
+                  _capabilities['positions.searchMore'] != true) {
+            throw const SearchNotStarted();
+          }
+          final PortalResult result;
+          try {
+            result = await api.portalSearch(device, profile, key, query);
+          } on LiveError catch (e) {
+            if (query != null && [400, 409, 422].contains(e.status)) {
+              await receipts.confirm(key);
+            }
+            rethrow;
+          }
+          if (receipt?.pending != null) {
+            await receipts.confirm(key);
+            receipt = (key: key, pending: null);
+          }
+          return result;
         },
       ),
     );

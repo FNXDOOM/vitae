@@ -33,10 +33,10 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 		if err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(query, execution.Query) || states[0].Status != "searching" {
+		if !reflect.DeepEqual(query, execution.Query) || states[0].Status != "searching" || execution.Offset != input.Offset || !input.matchesCursor(states[0]) {
 			return ErrConflict
 		}
-		authorized, err := s.portalAuthorized(ctx, tx, execution.JobID, execution.SearchID, query)
+		authorized, err := s.portalAuthorized(ctx, tx, execution.JobID, input, query)
 		if err != nil {
 			return err
 		}
@@ -69,7 +69,7 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 			return ErrConflict
 		}
 		now := time.Now().UTC().Truncate(time.Millisecond)
-		removed := page.RemovedByEmployer
+		removed := states[0].Employers + page.RemovedByEmployer
 		for _, posting := range page.Postings {
 			if jobsearch.ExcludedEmployer(posting.Company, excluded) != "" {
 				removed++
@@ -91,9 +91,18 @@ func (s *Store) CompletePortalSearch(ctx context.Context, execution PortalExecut
 		if err != nil {
 			return err
 		}
+		var next int
+		if page.Next != nil {
+			offset, ok := jobsearch.FreehireOffset(*page.Next)
+			if !ok || offset != input.Offset+jobsearch.FirstPageLimit {
+				return ErrConflict
+			}
+			next = offset
+		}
 		resultJSON, _ := json.Marshal(struct {
 			Found int `json:"found"`
-		}{added})
+			Next  int `json:"nextOffset,omitempty"`
+		}{added, next})
 		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='DONE',result=?,step=NULL,"finishedAt"=?,"updatedAt"=? WHERE id=? AND type='portal-search' AND status='RUNNING' AND "startedAt"=?`), string(resultJSON), timestampArg(s.dialect, now), timestampArg(s.dialect, now), execution.JobID, timestampArg(s.dialect, execution.StartedAt))); err != nil {
 			return err
 		}

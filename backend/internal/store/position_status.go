@@ -99,5 +99,10 @@ func (s *Store) PortalSearchStatus(ctx context.Context, token, profile, handle s
 		return domain.SearchStatus{}, ErrNotFound
 	}
 	found, _ := jobResultInt(raw, "found")
-	return domain.SearchStatus{Status: status, Found: found}, nil
+	return domain.SearchStatus{Status: status, Found: found, More: portalHasMore(status, raw)}, nil
+}
+
+func portalHasMore(status string, raw []byte) bool {
+	offset, ok := jobResultInt(raw, "nextOffset")
+	return status == "DONE" && ok && offset > 0 && offset <= 9980 && offset%20 == 0
 }

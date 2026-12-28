@@ -8,6 +8,7 @@ type ScoreStatus struct {
 type SearchStatus struct {
 	Status string `json:"status"`
 	Found  int    `json:"found"`
+	More   bool   `json:"more,omitempty"`
 }
 
 // The latest score slot is shared across devices. Verify its owner on read.

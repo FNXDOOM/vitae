@@ -1,4 +1,4 @@
-// Package jobsearch contains the reviewed first-page portal contract.
+// Package jobsearch contains the reviewed portal search contract.
 // It intentionally excludes imported portal configs and job-agent automation.
 package jobsearch
 
@@ -137,14 +137,16 @@ type Plan struct {
 type SearchResult struct {
 	Status   string `json:"status"`
 	Found    int    `json:"found"`
+	More     bool   `json:"more,omitempty"`
 	Replayed bool   `json:"-"`
 }
 
 type Command struct {
-	TokenID    string
-	ProfileID  string
-	RequestKey string
-	Query      *Query
+	TokenID            string
+	ProfileID          string
+	RequestKey         string
+	PreviousRequestKey string
+	Query              *Query
 }
 
 type PageResult struct {

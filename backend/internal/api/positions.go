@@ -69,7 +69,7 @@ func (s *Server) handlePositionScore(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePositionSearch(w http.ResponseWriter, r *http.Request) {
 	q, valid := positionQuery(r, false)
-	if valid && s.handleStandalonePortalSearch(w, r, q.Get("profileId")) {
+	if valid && mobileResourceID.MatchString(q.Get("profileId")) && s.handleStandalonePortalSearch(w, r, q.Get("profileId")) {
 		return
 	}
 	keys := r.Header.Values("Idempotency-Key")
@@ -91,6 +91,7 @@ func (s *Server) handlePositionSearch(w http.ResponseWriter, r *http.Request) {
 			s.writeInternalError(w, r, errRegenerationUnavailable, false)
 			return
 		}
+		result.More = result.More && s.config.PortalPages && !identityFrom(r).ReadOnly && s.portalSearchReady()
 		s.writeJSON(w, r, 200, result)
 		return
 	}

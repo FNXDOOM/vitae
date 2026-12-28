@@ -1285,6 +1285,8 @@ void main() {
       const totals = {'sent': 8, 'heardBack': 4, 'interviews': 2, 'offers': 1};
       final writes = <String>[];
       String? searchKey;
+      String? nextKey;
+      var pageAttempts = 0;
       var scoreChecks = 0;
       final client = MockClient((r) async {
         final path = r.url.path.split('/').last;
@@ -1300,6 +1302,7 @@ void main() {
                 'positions.change': true,
                 'positions.score': true,
                 'positions.search': true,
+                'positions.searchMore': true,
                 'applications.create': true,
               },
             });
@@ -1371,6 +1374,14 @@ void main() {
           case 'search':
             expect(r.url.queryParameters['profileId'], 'p1');
             if (r.method == 'POST') {
+              if (searchKey != null) {
+                expect(jsonDecode(r.body), {'previousRequestKey': searchKey});
+                nextKey ??= r.headers['Idempotency-Key'];
+                expect(nextKey, isNot(searchKey));
+                expect(r.headers['Idempotency-Key'], nextKey);
+                if (++pageAttempts == 1) return reply({}, 503);
+                return reply({'status': 'DONE', 'found': 5});
+              }
               searchKey = r.headers['Idempotency-Key'];
               expect(searchKey, isNotEmpty);
               expect(jsonDecode(r.body), {
@@ -1381,8 +1392,12 @@ void main() {
               });
               return reply({}, 503);
             }
+            if (nextKey != null) {
+              expect(r.headers['Idempotency-Key'], nextKey);
+              return reply({}, 404);
+            }
             expect(r.headers['Idempotency-Key'], searchKey);
-            return reply({'status': 'DONE', 'found': 3});
+            return reply({'status': 'DONE', 'found': 3, 'more': true});
           case 'score':
             expect(r.url.queryParameters['profileId'], 'p1');
             expect(r.url.path.endsWith('/positions/job-1/score'), isTrue);
@@ -1470,16 +1485,27 @@ void main() {
       await tap('Search portals');
       await tap('Check last search');
       expect(find.textContaining('3 new positions'), findsOneWidget);
+      expect(writes, ['search']);
+      await tap('Load next page');
+      await tap('View positions');
+      await tap('Search portals');
+      await tap('Check last search');
+      expect(pageAttempts, 1);
+      await tap('Retry same request');
+      expect(find.textContaining('5 positions in this search'), findsOneWidget);
+      expect(find.text('Load next page'), findsNothing);
+      expect(writes, ['search', 'search', 'search']);
+      writes.clear();
       await tap('View positions');
       await tap('Score position');
       await tap('Cancel');
-      expect(writes, ['search']);
+      expect(writes, isEmpty);
       await tap('Score position');
       await tap('Score now');
       expect(scoreChecks, 0);
       await tap('Check score status');
       expect(scoreChecks, 1);
-      expect(writes, ['search', 'score']);
+      expect(writes, ['score']);
       // Let the progress and score notices clear the bottom controls.
       for (var i = 0; i < 2; i++) {
         await tester.pump(const Duration(seconds: 5));

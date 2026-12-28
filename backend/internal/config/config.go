@@ -37,6 +37,7 @@ type Config struct {
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
 	GoPortalWorker                bool
+	PortalPages                   bool
 	GoScoreWorker                 bool
 	PDFRead                       bool
 	PDFChromium                   string
@@ -178,6 +179,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
 		"DOSSIER_GO_WEB_APPLICATIONS":        &configuration.WebApplications,
 		"DOSSIER_GO_POSITION_SEARCH":         &configuration.PositionSearch,
+		"DOSSIER_GO_PORTAL_PAGES":            &configuration.PortalPages,
 		"DOSSIER_GO_POSITION_SCORE":          &configuration.PositionScore,
 		"DOSSIER_GO_POSITION_STATUS":         &configuration.PositionStatus,
 		"DOSSIER_GO_REGENERATION_STATUS":     &configuration.RegenerationStatus,
@@ -252,6 +254,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if portalWorkerFlag && !configuration.GoPortalWorker {
 		problems = append(problems, "DOSSIER_GO_PORTAL_WORKER requires standalone mode")
+	}
+	if configuration.PortalPages && (!configuration.GoPortalWorker || !configuration.Positions || !configuration.PositionStatus || !configuration.PositionSearch) {
+		problems = append(problems, "DOSSIER_GO_PORTAL_PAGES requires standalone portal execution, positions, search and status")
 	}
 	if scoreWorkerFlag && !configuration.GoScoreWorker {
 		problems = append(problems, "DOSSIER_GO_POSITION_SCORE_WORKER requires standalone mode and DOSSIER_GO_REGENERATION_ENABLED")

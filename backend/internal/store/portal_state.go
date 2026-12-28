@@ -48,10 +48,8 @@ func portalChange(states []jobsearch.PortalState, id string, change map[string]a
 		} else if _, present := change["problem"]; !present {
 			result[i].Problem = ""
 		}
-		if employers, present := change["employers"].(int); present && employers > 0 {
+		if employers, present := change["employers"].(int); present {
 			result[i].Employers = employers
-		} else {
-			result[i].Employers = 0
 		}
 		return result, nil
 	}
@@ -134,7 +132,13 @@ func (s *Store) FailPortalSearch(ctx context.Context, execution PortalExecution,
 }
 
 func (s *Store) RecoverPortalJobs(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT j.id,j.input,j."startedAt" FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId" WHERE j.type='portal-search' AND j.status='RUNNING'`)
+	return s.RecoverPortalQueue(ctx, true)
+}
+
+func (s *Store) RecoverPortalQueue(ctx context.Context, pages bool) error {
+	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id,j.input,j."startedAt" FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
+		WHERE j.type='portal-search' AND j.status='RUNNING' AND (? OR NOT EXISTS
+		(SELECT 1 FROM "GoPortalScope" b WHERE b."jobId"=j.id AND b.operation LIKE 'portal-search:page:%'))`), pages)
 	if err != nil {
 		return err
 	}

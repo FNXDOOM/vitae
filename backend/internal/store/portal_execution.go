@@ -18,6 +18,7 @@ type PortalExecution struct {
 	JobID     string
 	SearchID  string
 	Query     jobsearch.Query
+	Offset    int
 	StartedAt time.Time
 }
 
@@ -31,13 +32,22 @@ type portalJob struct {
 	SearchID string   `json:"searchId"`
 	Portals  []string `json:"portals"`
 	More     bool     `json:"more"`
+	Previous string   `json:"previous,omitempty"`
+	Offset   int      `json:"offset,omitempty"`
 }
 
 func (s *Store) QueuedPortalJobIDs(ctx context.Context, limit int) ([]string, error) {
+	return s.PortalQueue(ctx, limit, true)
+}
+
+func (s *Store) PortalQueue(ctx context.Context, limit int, pages bool) ([]string, error) {
 	if limit < 1 || limit > 100 {
 		return nil, ErrValidation
 	}
-	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId" WHERE j.type='portal-search' AND j.status='QUEUED' ORDER BY j."createdAt",j.id LIMIT ?`), limit)
+	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
+		WHERE j.type='portal-search' AND j.status='QUEUED' AND (? OR NOT EXISTS
+		(SELECT 1 FROM "GoPortalScope" b WHERE b."jobId"=j.id AND b.operation LIKE 'portal-search:page:%'))
+		ORDER BY j."createdAt",j.id LIMIT ?`), pages, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -48,15 +58,17 @@ func portalInput(raw []byte) (portalJob, error) {
 	var input portalJob
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil || !json.Valid(raw) || !validStoredID(input.SearchID, 100) || len(input.Portals) != 1 || input.Portals[0] != jobsearch.Freehire || input.More {
-		return input, fmt.Errorf("%w: first-page input", ErrLegacyExecution)
+	if err := decoder.Decode(&input); err != nil || !json.Valid(raw) || !validStoredID(input.SearchID, 100) || len(input.Portals) != 1 || input.Portals[0] != jobsearch.Freehire ||
+		input.More && (len(input.Previous) != 64 || input.Offset <= 0 || input.Offset > 10000-jobsearch.FirstPageLimit || input.Offset%jobsearch.FirstPageLimit != 0) ||
+		!input.More && (input.Previous != "" || input.Offset != 0) {
+		return input, fmt.Errorf("%w: portal input", ErrLegacyExecution)
 	}
 	return input, nil
 }
 
 // Never infer the profile from the shared posting library. Older jobs without
 // a durable scope may be inspected but cannot authorize new network calls.
-func (s *Store) portalAuthorized(ctx context.Context, tx *sql.Tx, job, search string, query jobsearch.Query) (bool, error) {
+func (s *Store) portalAuthorized(ctx context.Context, tx *sql.Tx, job string, input portalJob, query jobsearch.Query) (bool, error) {
 	var token, profile, operation string
 	statement := `SELECT b."tokenId",b."profileId",b.operation FROM "GoPortalScope" b
 		JOIN "MobileRequest" m ON m.key=b."receiptKey" AND m."resourceId"=b."jobId"
@@ -65,7 +77,7 @@ func (s *Store) portalAuthorized(ctx context.Context, tx *sql.Tx, job, search st
 	if s.dialect == DialectPostgres {
 		statement += ` FOR SHARE`
 	}
-	err := tx.QueryRowContext(ctx, s.rebind(statement), job, search).Scan(&token, &profile, &operation)
+	err := tx.QueryRowContext(ctx, s.rebind(statement), job, input.SearchID).Scan(&token, &profile, &operation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -73,7 +85,7 @@ func (s *Store) portalAuthorized(ctx context.Context, tx *sql.Tx, job, search st
 		return false, err
 	}
 	digest, err := domain.CanonicalMobileJSONHash(query)
-	if err != nil || operation != "portal-search:"+digest || strings.HasPrefix(token, "web_") {
+	if err != nil || operation != portalOperation(digest, input) || strings.HasPrefix(token, "web_") {
 		return false, err
 	}
 	if err := s.requireProfileWriter(ctx, tx, token, profile, time.Now().UTC()); err != nil {
@@ -131,10 +143,10 @@ func (s *Store) ClaimPortalSearch(ctx context.Context, jobID string) (PortalExec
 		if err != nil {
 			return err
 		}
-		if len(states) != 1 || states[0].Status != "waiting" {
+		if len(states) != 1 || states[0].Status != "waiting" || !input.matchesCursor(states[0]) {
 			return reject()
 		}
-		authorized, err := s.portalAuthorized(ctx, tx, jobID, input.SearchID, query)
+		authorized, err := s.portalAuthorized(ctx, tx, jobID, input, query)
 		if err != nil {
 			return err
 		}
@@ -166,13 +178,21 @@ func (s *Store) ClaimPortalSearch(ctx context.Context, jobID string) (PortalExec
 		} else if count != 1 {
 			return ErrConflict
 		}
-		execution = PortalExecution{JobID: jobID, SearchID: input.SearchID, Query: query, StartedAt: now}
+		execution = PortalExecution{JobID: jobID, SearchID: input.SearchID, Query: query, Offset: input.Offset, StartedAt: now}
 		return nil
 	})
 	return execution, execution.JobID != "" && err == nil, err
 }
 
-// readPortalSearch validates the exact first-page scope, not arbitrary portal ids.
+func (input portalJob) matchesCursor(state jobsearch.PortalState) bool {
+	if state.Next == nil {
+		return !input.More
+	}
+	offset, ok := jobsearch.FreehireOffset(*state.Next)
+	return input.More && ok && offset == input.Offset
+}
+
+// readPortalSearch validates the exact portal scope.
 func readPortalSearch(ctx context.Context, tx *sql.Tx, id string, s *Store) (jobsearch.Query, []jobsearch.PortalState, error) {
 	var queryRaw, portalsRaw jsonColumn
 	statement := `SELECT query,portals FROM "PostingSearch" WHERE id=?`
@@ -195,7 +215,7 @@ func readPortalSearch(ctx context.Context, tx *sql.Tx, id string, s *Store) (job
 	}
 	var states []jobsearch.PortalState
 	if err := json.Unmarshal(portalsRaw.Raw, &states); err != nil || len(states) != 1 || states[0].ID != jobsearch.Freehire {
-		return jobsearch.Query{}, nil, fmt.Errorf("%w: first-page search state", ErrLegacyExecution)
+		return jobsearch.Query{}, nil, fmt.Errorf("%w: portal search state", ErrLegacyExecution)
 	}
 	return validated, states, nil
 }

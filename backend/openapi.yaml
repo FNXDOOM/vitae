@@ -1697,14 +1697,21 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [keywords, country]
-              properties:
-                keywords: { type: string, minLength: 1, maxLength: 200 }
-                country: { type: string, pattern: '^[a-zA-Z]{2}$' }
-                place: { type: string, maxLength: 200 }
-                remoteOnly: { type: boolean, default: false }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [keywords, country]
+                  properties:
+                    keywords: { type: string, minLength: 1, maxLength: 200 }
+                    country: { type: string, pattern: '^[a-zA-Z]{2}$' }
+                    place: { type: string, maxLength: 200 }
+                    remoteOnly: { type: boolean, default: false }
+                - type: object
+                  description: Standalone positions.searchMore only. Submit the completed page's key with a distinct Idempotency-Key for the next page. Reuse that new key for exact retries.
+                  additionalProperties: false
+                  required: [previousRequestKey]
+                  properties:
+                    previousRequestKey: { type: string, pattern: '^[!-~]{16,128}$' }
       responses:
         '200': { $ref: '#/components/responses/PortalStatus' }
         '409': { description: No eligible portal or request key reused for a different query. }
@@ -3125,7 +3132,7 @@ components:
       schema: { type: string }
   responses:
     PortalStatus:
-      description: New positions found by this search. Check web history for individual portal failures.
+      description: Distinct positions found through this page. A continuation requires an explicit POST. Status checks never fetch additional pages.
       content:
         application/json:
           schema:
@@ -3134,6 +3141,7 @@ components:
             properties:
               status: { type: string, enum: [QUEUED, RUNNING, DONE, FAILED] }
               found: { type: integer, minimum: 0 }
+              more: { type: boolean, default: false, description: Another page was available at completion. }
     ScoreStatus:
       description: Only DONE has a score. UNKNOWN blocks further mobile attempts.
       content:
@@ -3872,6 +3880,7 @@ components:
         dashboard.read: { type: boolean, example: true }
         positions.read: { type: boolean }
         positions.search: { type: boolean }
+        positions.searchMore: { type: boolean }
         positions.score: { type: boolean }
         positions.status: { type: boolean, description: 'Standalone device lookup of prior portal searches and scores. Grants no job creation.' }
         agentDrafts.documents: { type: boolean }

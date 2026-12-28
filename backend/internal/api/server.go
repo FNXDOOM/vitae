@@ -188,7 +188,7 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 	}
 }
 
-// WithPortalWorker enables only the configured native first-page portal path.
+// WithPortalWorker enables only the configured native portal operations.
 func WithPortalWorker(worker *jobs.PortalWorker) Option {
 	return func(server *Server) error {
 		if !server.config.Standalone || !server.config.GoPortalWorker || !server.config.Positions || !server.config.PositionSearch {
@@ -197,7 +197,7 @@ func WithPortalWorker(worker *jobs.PortalWorker) Option {
 		if worker == nil || !worker.SupportsPortalSearch() {
 			return fmt.Errorf("standalone portal search requires its real provider adapter")
 		}
-		if err := worker.Start(context.Background()); err != nil {
+		if err := worker.Start(context.Background(), server.config.PortalPages); err != nil {
 			return err
 		}
 		server.portalWorker = worker

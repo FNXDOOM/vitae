@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "14949cbf1794cd6358a060b2c09336ceb0ab2c7e9179d4effdac0796c0551e89"
+    "9c7773ef51d34458aa86590a9aa13b058d5d72bc1f572f8b0a0abdbd9ef54ab5"
   ],
   "backend/.gitignore": [
     "100644",
@@ -505,7 +505,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "21bab341889a7efddd96fab32212c45ed07c7b04734058aafd496ab640b6c6ab"
+    "19a29dbf937d90eed8b19ab296b9ddd4c339dbc3d6d4dad4c596d2f976f5c6c4"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -549,11 +549,11 @@
   ],
   "backend/internal/api/portal_search.go": [
     "100644",
-    "dd8257a6d9f97edeeb7ca87f40769aa066f394aafdf550683ec8efa65b01294d"
+    "82a10be1b2cf8dbd302ab7cc4afa7c929e197c9e3cbc537bc6d3e5fa45dbab4c"
   ],
   "backend/internal/api/portal_search_integration_test.go": [
     "100644",
-    "73a2367c8d91939fb243015defa41b6833a998f4ec8cf01b5947db80502045ff"
+    "03c019f370f96d98dbfe9805ce54e4370f70d8fcdf00edb250635997a62296ab"
   ],
   "backend/internal/api/position_status_integration_test.go": [
     "100644",
@@ -561,7 +561,7 @@
   ],
   "backend/internal/api/positions.go": [
     "100644",
-    "4431e03e532384671a3bbdc07f0ed2f953ffa6dbfdfd7a69c1ca3f5da2937815"
+    "c70191ad35e444e81eb566b3a2b5b7a8bc577cab7b8531c0706009044eb49480"
   ],
   "backend/internal/api/positions_integration_test.go": [
     "100644",
@@ -709,7 +709,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "92e102442d65dc829c924c133883f578c276080a193fb108dd7a68fcc3d412ed"
+    "a4bc92cc2cfc682a25725fbceab2729fbb27ec706ced42e97502321c8b669051"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -793,7 +793,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "089eacd5ff153a974835eaeeb04abff8f5dacb29112f589db975e5eb9656abc4"
+    "78e7cfa2ddc0f7995eb5778862eabb67190d49e50a2e9821ebf5fe9dccd654e2"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -813,7 +813,7 @@
   ],
   "backend/internal/config/portal_flag_test.go": [
     "100644",
-    "05f8974b353cb83521743f3eb1fa8268374447d1e3302bcd3f76302fde1b6ac3"
+    "5b0d20cc745b2afc9c67acf2521b508a4648495594c422a88d326f3a56555d12"
   ],
   "backend/internal/domain/activity.go": [
     "100644",
@@ -905,7 +905,7 @@
   ],
   "backend/internal/domain/position_status.go": [
     "100644",
-    "ef450f62e44826b619a47f4618d0b8ceb267b4d90cee96c9e7747c054797539e"
+    "295f17447c4561cdab1d5eb96b9726c32e31cff3020790e2823507923988aecd"
   ],
   "backend/internal/domain/profile_entries.go": [
     "100644",
@@ -985,7 +985,7 @@
   ],
   "backend/internal/jobs/portal_worker.go": [
     "100644",
-    "cece68032214ad0b528264915eb3d9701427b7c92151af3256e01961a0778d58"
+    "485ddf7b5ff2591265250808ab25e713723c704f46e7abead26e3379faa54bd4"
   ],
   "backend/internal/jobs/portal_worker_integration_test.go": [
     "100644",
@@ -1013,11 +1013,11 @@
   ],
   "backend/internal/jobsearch/freehire.go": [
     "100644",
-    "d290f9469f06ddc2736d469c487224fe5d46df06f07bbb0edad39cce04f0aee1"
+    "fb33d4dbc52bbf5fc17833f0115c039d92a9a2f7f2fad15f21f3b38eacbcaaa3"
   ],
   "backend/internal/jobsearch/freehire_test.go": [
     "100644",
-    "acfda56d52752f08b5366d03cbf84dc76795f6ad8b87dcff0c9896c4f1da3d95"
+    "990bcb1b5b810c682efac5fc2f9677fc673e8bbfc6d1053a8cf966e46fcf17cc"
   ],
   "backend/internal/jobsearch/freehire_transport_test.go": [
     "100644",
@@ -1033,11 +1033,11 @@
   ],
   "backend/internal/jobsearch/types.go": [
     "100644",
-    "987fb972e4d9415fa0527070adc19488554ef918748531a5bc078e4cfcb24a24"
+    "18f139afbc03179b8117a1dd95ae225dc325fe76b022a58074442399a4956ecc"
   ],
   "backend/internal/pdf/chromium.go": [
     "100644",
-    "f2408038e2554ecbdbc67ff65a9b00add9c6b8e2b9c295a8ed82bf9b037f657f"
+    "1e1d5ee4bd29bef59eee5b84fd296d0e95d07021d0432112845a167328677bd3"
   ],
   "backend/internal/pdf/chromium_integration_test.go": [
     "100644",
@@ -1893,23 +1893,23 @@
   ],
   "backend/internal/store/portal_apply.go": [
     "100644",
-    "ddb6b4099fea95b676dd226f2bb0cf482364de379739735bd7401091615f9ffb"
+    "b5d528bbec69c7b56a8f0fdca1ee8ea6dcb5b5178fd8ef0dddf60474e9377214"
   ],
   "backend/internal/store/portal_command.go": [
     "100644",
-    "6ef625071786e8830686fc38d3b30326b48be53882ffe3f0947a5d58cba9ad26"
+    "20f507cdef2f4d6bfbbb00b4e290a53af0e7e9442b46acea7fbc60adee92f4f3"
   ],
   "backend/internal/store/portal_execution.go": [
     "100644",
-    "7e5e86fb4bf2a9b571b0c916f2d8cc8ab6d132a0b6aca8e6fd619af9f75e32a9"
+    "295e8e6c54156143d318568518c5068cd88ea8f2ec693a14417e3995884c7b7f"
   ],
   "backend/internal/store/portal_integration_test.go": [
     "100644",
-    "b8992991bd33481e110bedf31306c94fec0006547a666552f8f0bd6346ff0638"
+    "a80406ba5de92b333f9c7efb0f7ace05ad2648d6c880a24ad6e1ada4ca376e6d"
   ],
   "backend/internal/store/portal_plan.go": [
     "100644",
-    "d091f74919e0eb03400e1469dee460455ca162db7b2016feffdf14a46f645a35"
+    "d0b47b863f714bcc3abb0780b676ddaa0a42cf155f2148e003ab442dd962fff9"
   ],
   "backend/internal/store/portal_posting.go": [
     "100644",
@@ -1917,11 +1917,11 @@
   ],
   "backend/internal/store/portal_state.go": [
     "100644",
-    "f162bc75b1fa48d0ad6024e54cbb75d8a34a4db25e1cc6213df0167a730c78f0"
+    "d414421724e4fc6d07752d40ad43f6c4c09ff3894df33cc3d9a6cdef874b6da3"
   ],
   "backend/internal/store/position_status.go": [
     "100644",
-    "d25a5ffcb66cf5a0e9339babc7220ab2ff6608b1c0b5ffb393c5f8cd876388cf"
+    "55c255f96102fe2b81d2b349e5c08ba63917b50b8669e401cb3d066660a5bbc4"
   ],
   "backend/internal/store/positions.go": [
     "100644",
@@ -2165,7 +2165,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "bdb7b20f611643e951eee594746d5ff1a181c9d450b7bb994539635ecc26dbf7"
+    "6f3ce9a08263f21ec03fb43b7b381c77b4f6427cc0ab13a268d7e98aee506d27"
   ],
   "captain-definition": [
     "100644",
@@ -2357,7 +2357,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "99572123c9bec8c8482a9a2aa3ae584e7ceac3c3389d94720d27884c969480c7"
+    "98922cab01ca7b0fa404e9cc9c868da3f347b62e9f472f7fa32d0d5ca56e19ae"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3061,7 +3061,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "c23c8d76e823a214dfb0027e285ae649ff9e5c3b6499457d39847cc36a5c6d9b"
+    "84fd86236d8bcf08e041eb005806b0df6142f1d66f799e9b731c110e640d0560"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3101,7 +3101,7 @@
   ],
   "mobile/lib/data/search_receipt_store.dart": [
     "100644",
-    "4c7ceac57299ac6bf861da3420bd53a7e9cb4bf8282d79204e8f441b8cbf7907"
+    "f46f39cfd40414a956a612bcdc37badefcc879d756ba4a8df40730f167ead103"
   ],
   "mobile/lib/data/translation_bookmark.dart": [
     "100644",
@@ -3197,7 +3197,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "de6dfac120adba07b5e7149d2589435645745fd85dd092424d24d4c93d3ca8ef"
+    "e59035df24ba5a9b90a4b411fcadcaf491ffc3a4fea1eb4a26cb29a3cfd1d4d9"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3209,7 +3209,7 @@
   ],
   "mobile/lib/features/portal_search.dart": [
     "100644",
-    "bc1d6c60fcfc3b9abbdbbb6d2ba5eca54ed24d3f632aea9673a0bd89060d967d"
+    "d8939c9c817b40127baedbb1e3352bb0ba73a957f95c63dd22d2b6ce57e7cc69"
   ],
   "mobile/lib/features/profile_basics.dart": [
     "100644",
@@ -3413,7 +3413,7 @@
   ],
   "mobile/test/live_screen_regeneration_test.dart": [
     "100644",
-    "0c23c5422984b1a97a7f9973b5706f666c2aa9462ec317549e8c3ca63d354ec0"
+    "d811e3cbf37de8ca674c85e2d6b6cba9636f84ed05571653e490993edb7e5efd"
   ],
   "mobile/test/profile_basics_test.dart": [
     "100644",
@@ -3485,7 +3485,7 @@
   ],
   "mobile/test/search_receipt_store_test.dart": [
     "100644",
-    "e778e0ac34e306ff450a0a167c57c749c37b2fe8ae6d50612caef14d82bd8420"
+    "bf9e0bd33fbf49d692f3c3e50442c4e0fc785734102acd28403e7bb70dda9661"
   ],
   "mobile/test/widget_test.dart": [
     "100644",
@@ -8701,7 +8701,7 @@
   ],
   "src/test/document-browser.ts": [
     "100644",
-    "6966689c9a8fce52dc5afea1686eb1ec37acea132b598535b639d69ac578e9fa"
+    "7c1c0e299c774088afdc7b31da2eb960321f0db26627ba94bb94db46196341e9"
   ],
   "src/test/empty-module.ts": [
     "100644",

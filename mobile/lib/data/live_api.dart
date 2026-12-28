@@ -25,6 +25,7 @@ part 'workspace.dart';
 part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
+typedef PortalResult = ({String status, int found, bool more});
 typedef ProfileSkill = ({String name, String group});
 typedef SkillList = ({String revision, List<ProfileSkill> items});
 typedef ProfileLanguage = ({String id, String name, String level});
@@ -1206,7 +1207,7 @@ class LiveApi {
     };
   }
 
-  Future<({String status, int found})> portalSearch(
+  Future<PortalResult> portalSearch(
     Device device,
     String profile,
     String key,
@@ -1227,10 +1228,16 @@ class LiveApi {
           'FAILED',
           'DONE',
         ].contains(data['status']) ||
-        data['found'] is! int) {
+        data['found'] is! int ||
+        (data['found'] as int) < 0 ||
+        (data.containsKey('more') && data['more'] is! bool)) {
       throw const FormatException('Invalid search result.');
     }
-    return (status: data['status'] as String, found: data['found'] as int);
+    return (
+      status: data['status'] as String,
+      found: data['found'] as int,
+      more: data['status'] == 'DONE' && data['more'] == true,
+    );
   }
 
   Future<List<InboxHeader>> inbox(Device device, String profile) async {

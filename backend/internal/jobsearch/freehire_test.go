@@ -88,6 +88,29 @@ func TestFreehireActualHTTPRequestAndTypedPage(t *testing.T) {
 	}
 }
 
+func TestFreehirePageBounds(t *testing.T) {
+	server, req := syntheticFreehire(t)
+	client := freehireFixture(t, server.URL)
+	p, err := client.SearchPage(t.Context(), DefaultQueryWithCountry(), 20)
+	if err != nil || p.Next != nil || req.URL.Query().Get("offset") != "20" {
+		t.Fatalf("second page: %+v %v", p, err)
+	}
+	for _, bad := range []string{"offset:0", "offset:0020", "offset:-20", "offset:21", "offset:10000", "20", "https://example.invalid"} {
+		if _, ok := FreehireOffset(bad); ok {
+			t.Fatal("accepted", bad)
+		}
+	}
+	for _, offset := range []int{9960, 9980} {
+		p, err := decodeFreehirePage([]byte(`{"data":[],"meta":{"total":50000}}`), offset)
+		if err != nil || offset == 9960 && (p.Next == nil || *p.Next != "offset:9980") || offset == 9980 && p.Next != nil {
+			t.Fatalf("offset %d: %v %v", offset, p.Next, err)
+		}
+	}
+	if _, err := decodeFreehirePage([]byte(`{"data":[],"meta":{"offset":0}}`), 20); err == nil {
+		t.Fatal("previous page accepted")
+	}
+}
+
 func TestFreehireErrorsAndPaginationGuards(t *testing.T) {
 	body := "["
 	for i := 0; i < FirstPageLimit; i++ {

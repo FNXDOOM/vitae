@@ -424,6 +424,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		}
 		if !identity.ReadOnly && s.config.PositionSearch && (s.config.NextInternalURL != "" || s.portalSearchReady() && !identity.Web) {
 			allowed["positions.search"] = true
+			if s.config.Standalone && s.config.PortalPages {
+				allowed["positions.searchMore"] = true
+			}
 		}
 	}
 	if identity.ReadOnly {

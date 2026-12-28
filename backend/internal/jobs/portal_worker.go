@@ -12,7 +12,7 @@ import (
 
 type PortalClient interface {
 	Portal() string
-	Search(context.Context, jobsearch.Query) (jobsearch.Page, error)
+	SearchPage(context.Context, jobsearch.Query, int) (jobsearch.Page, error)
 }
 
 type PortalWorker struct {
@@ -28,7 +28,7 @@ type PortalWorker struct {
 
 func NewPortalWorker(db *store.Store, client PortalClient) (*PortalWorker, error) {
 	if db == nil || client == nil || client.Portal() != jobsearch.Freehire {
-		return nil, fmt.Errorf("%w: reviewed first-page portal required", store.ErrValidation)
+		return nil, fmt.Errorf("%w: reviewed portal required", store.ErrValidation)
 	}
 	return &PortalWorker{store: db, client: client, wake: make(chan struct{}, 1)}, nil
 }
@@ -47,7 +47,7 @@ func (w *PortalWorker) Wake() {
 	default:
 	}
 }
-func (w *PortalWorker) Start(parent context.Context) error {
+func (w *PortalWorker) Start(parent context.Context, pages bool) error {
 	if parent == nil {
 		return store.ErrValidation
 	}
@@ -60,7 +60,7 @@ func (w *PortalWorker) Start(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := w.store.RecoverPortalJobs(parent); err != nil {
+	if err := w.store.RecoverPortalQueue(parent, pages); err != nil {
 		release()
 		return err
 	}
@@ -70,7 +70,7 @@ func (w *PortalWorker) Start(parent context.Context) error {
 	go func() {
 		defer close(w.done)
 		defer release()
-		w.loop()
+		w.loop(pages)
 	}()
 	return nil
 }
@@ -95,7 +95,7 @@ func (w *PortalWorker) Stop(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-func (w *PortalWorker) loop() {
+func (w *PortalWorker) loop(pages bool) {
 	for {
 		select {
 		case <-w.wake:
@@ -104,7 +104,7 @@ func (w *PortalWorker) loop() {
 			return
 		}
 		for {
-			ids, err := w.store.QueuedPortalJobIDs(w.ctx, 1)
+			ids, err := w.store.PortalQueue(w.ctx, 1, pages)
 			if err != nil || len(ids) == 0 {
 				break
 			}
@@ -130,7 +130,7 @@ func (w *PortalWorker) Process(ctx context.Context, jobID string) error {
 	if !claimed {
 		return nil
 	}
-	page, err := w.client.Search(ctx, execution.Query)
+	page, err := w.client.SearchPage(ctx, execution.Query, execution.Offset)
 	if err == nil && ctx.Err() == nil {
 		_, saveErr := w.store.CompletePortalSearch(ctx, execution, page)
 		if saveErr == nil {

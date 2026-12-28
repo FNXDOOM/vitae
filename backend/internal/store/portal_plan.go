@@ -12,7 +12,7 @@ import (
 )
 
 var portalIDPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,39}$`)
-var errUnsupportedPortal = errors.New("the reviewed first-page portal is unavailable")
+var errUnsupportedPortal = errors.New("the reviewed portal is unavailable")
 
 // portalPlanTx reads existing settings/catalog snapshots only. It does not
 // download a catalog, inspect provider credentials or make a provider request.
