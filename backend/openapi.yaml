@@ -2663,6 +2663,26 @@ paths:
                   fonts: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/profile/documents.zip:
+    get:
+      summary: Export visible tailored résumés and cover letters for one profile
+      description: Requires pdf.archive. Deliver a complete ZIP only after checking access and all inputs again. One export at a time per process, with a two-minute render budget.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Up to 100 PDFs, 16 MiB per PDF and 32 MiB for the entire ZIP.
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '400': { description: Choose exactly one profile. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: "Disabled, unknown profile or no eligible documents." }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Export exceeds the size or document count limit. }
+        '429': { description: Another export is in progress. }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/mobile/v1/profile/resume.pdf:
     get:
       summary: Export the selected profile's base resume using its saved style and fit preference
@@ -3962,6 +3982,7 @@ components:
         documents.refine: { type: boolean, example: false, description: Only exposed when the corresponding generation/refinement executor is available to the writable paired device. Status checks do not grant new work. }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.base: { type: boolean, default: false, description: Independently enabled standalone base resume export. }
+        pdf.archive: { type: boolean, default: false, description: Export eligible tailored PDFs in the selected profile. }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

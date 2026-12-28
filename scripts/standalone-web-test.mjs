@@ -34,6 +34,26 @@ try {
   await page.locator("flt-semantics-placeholder").evaluate(node => node.click());
   const button = name => page.getByRole("button", { name, exact: true });
   const click = name => button(name).click({ timeout: 10000 });
+  if (process.env.DOSSIER_TEST_CHROMIUM) {
+    const select = name => page.getByRole("menuitem", { name, exact: true }).click({ timeout: 10000 });
+    const download = async (action, suffix, signature) => {
+      const [file] = await Promise.all([page.waitForEvent("download"), action()]).catch(async error => {
+        console.error(await page.locator("body").ariaSnapshot(), errors);
+        throw error;
+      });
+      const data = readFileSync(await file.path());
+      if (!file.suggestedFilename().endsWith(suffix) || !data.subarray(0, signature.length).equals(Buffer.from(signature))) {
+        throw Error(`Invalid ${suffix} download`);
+      }
+      await file.delete();
+    };
+    await click("Profile sections");
+    await download(() => select("Base résumé PDF"), ".pdf", "%PDF-");
+    await click("Profile sections");
+    await select("Export tailored PDFs");
+    await click("Prepare ZIP");
+    await download(() => click("Save ZIP"), ".zip", "PK\x03\x04");
+  }
   await click("Agent drafts");
   await click("Dismiss");
   await click("Cancel");

@@ -15,6 +15,7 @@ import '../data/search_receipt_store.dart';
 import 'live_positions.dart';
 import 'portal_search.dart';
 import 'pdf_proof.dart';
+import 'pdf_archive.dart';
 import 'live_activity.dart';
 import 'live_details_editor.dart';
 import 'saved_mail.dart';
@@ -66,6 +67,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   final _detailsScope = ValueNotifier<_LiveDetailsScope?>(null);
   int _detailsGeneration = 0;
   Completer<void>? _basePreview;
+  Completer<void>? _archive;
+  void _invalidateArchive() {
+    _archive?.complete();
+    _archive = null;
+  }
+
   void _invalidateBasePreview() {
     _basePreview?.complete();
     _basePreview = null;
@@ -131,6 +138,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _invalidateArchive();
     _invalidateBasePreview();
     WidgetsBinding.instance.removeObserver(this);
     _detailsGeneration += 1;
@@ -249,6 +257,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _capabilities['documents.regenerateUnit'] == true;
 
   void _clear() {
+    _invalidateArchive();
     _invalidateBasePreview();
     _device = null;
     _pairing = null;
@@ -370,6 +379,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _dashboard = dashboard;
     final saveSelection =
         remember && (_profile != profile || _pendingSelection != null);
+    if (_profile != profile || capabilities['pdf.archive'] != true) {
+      _invalidateArchive();
+    }
     if (_profile != profile || capabilities['pdf.base'] != true) {
       _invalidateBasePreview();
     }
@@ -1717,6 +1729,31 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         if (_capabilities['pdf.base'] == true) await _baseResume(profile);
         return;
       }
+      if (label == 'Export tailored PDFs') {
+        if (_capabilities['pdf.archive'] != true || _archive != null) return;
+        final active = Completer<void>();
+        _archive = active;
+        try {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => PdfArchiveDialog(
+              profileName: name,
+              prepare: (cancel) => api.pdfArchive(device, profile, cancel),
+              invalidated: active.future,
+              current: () =>
+                  mounted &&
+                  _device == device &&
+                  _profile == profile &&
+                  _api == api &&
+                  identical(_archive, active) &&
+                  _capabilities['pdf.archive'] == true,
+            ),
+          );
+        } finally {
+          if (identical(_archive, active)) _invalidateArchive();
+        }
+        return;
+      }
       if (label == 'Manage profiles') {
         final selected = await Navigator.push<String>(
           context,
@@ -1746,7 +1783,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     }
 
     final base = _capabilities['pdf.base'] == true;
+    final archive = _capabilities['pdf.archive'] == true;
     if (!base &&
+        !archive &&
         (screens.length == 1 ||
             screens.length == 2 && screens.containsKey('Skills'))) {
       return Row(
@@ -1771,6 +1810,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       icon: const Icon(Icons.person_outline),
       onSelected: open,
       itemBuilder: (_) => [
+        if (archive)
+          const PopupMenuItem(
+            value: 'Export tailored PDFs',
+            child: Text('Export tailored PDFs'),
+          ),
         if (base)
           const PopupMenuItem(
             value: 'Base résumé PDF',

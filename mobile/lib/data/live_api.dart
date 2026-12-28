@@ -27,6 +27,7 @@ part 'custom_sections.dart';
 typedef Json = Map<String, dynamic>;
 typedef PortalResult = ({String status, int found, bool more});
 typedef BasePdf = ({Uint8List bytes, String filename});
+typedef PdfArchive = ({Uint8List bytes, String filename, int count});
 typedef ProfileSkill = ({String name, String group});
 typedef SkillList = ({String revision, List<ProfileSkill> items});
 typedef ProfileLanguage = ({String id, String name, String level});
@@ -2302,6 +2303,156 @@ class LiveApi {
         queryParameters: {'profileId': profile},
       ),
     );
+  }
+
+  Future<PdfArchive> pdfArchive(
+    Device device,
+    String profile,
+    Future<void> cancel,
+  ) async {
+    if (device.origin != origin ||
+        !RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(profile)) {
+      throw const FormatException('Invalid export scope.');
+    }
+    final abort = Completer<void>();
+    void stop() {
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    unawaited(cancel.then((_) => stop()));
+    final deadline = Timer(const Duration(seconds: 155), stop);
+    final url = origin.replace(
+      path: '/api/mobile/v1/profile/documents.zip',
+      queryParameters: {'profileId': profile},
+    );
+    final request = http.AbortableRequest(
+      'GET',
+      url,
+      abortTrigger: abort.future,
+    )..followRedirects = false;
+    request.headers.addAll(device._credentials);
+    try {
+      final response = await _client.send(request);
+      final filename = RegExp(
+        r'(?:^|;\s*)filename="(dossier-pdfs-\d{4}-\d{2}-\d{2}\.zip)"(?:;|$)',
+      ).firstMatch(response.headers['content-disposition'] ?? '')?.group(1);
+      final size = response.contentLength;
+      if (response.statusCode != 200) {
+        response.stream.listen(null).cancel().ignore();
+        throw LiveError(switch (response.statusCode) {
+          404 => 'No tailored PDFs are available for this profile.',
+          409 => 'A document changed during export. Prepare a new ZIP.',
+          413 => 'This export is too large. Download individual PDFs instead.',
+          429 => 'Another export is running. Try again when it finishes.',
+          _ => 'Could not export the PDFs. Refresh your profile and try again.',
+        }, response.statusCode);
+      }
+      if (filename == null ||
+          response.headers['content-type'] != 'application/zip' ||
+          size == null ||
+          size < 52 ||
+          size > 32 * 1024 * 1024) {
+        response.stream.listen(null).cancel().ignore();
+        throw const FormatException('Invalid ZIP headers.');
+      }
+      final buffer = BytesBuilder(copy: false);
+      await for (final chunk in response.stream) {
+        if (abort.isCompleted || buffer.length + chunk.length > size) {
+          throw const FormatException('Invalid ZIP length.');
+        }
+        buffer.add(chunk);
+      }
+      final bytes = buffer.takeBytes();
+      if (abort.isCompleted || bytes.length != size) {
+        throw const FormatException('Incomplete ZIP.');
+      }
+      // Standalone archives are single-disk, without a ZIP comment or ZIP64.
+      final data = ByteData.sublistView(bytes);
+      final end = size - 22;
+      final count = data.getUint16(end + 10, Endian.little);
+      final offset = data.getUint32(end + 16, Endian.little);
+      if (data.getUint32(0) != 0x504b0304 ||
+          data.getUint32(end) != 0x504b0506 ||
+          count < 1 ||
+          count > 100 ||
+          count != data.getUint16(end + 8, Endian.little) ||
+          data.getUint32(end + 4) != 0 ||
+          data.getUint16(end + 20) != 0 ||
+          offset < 30 ||
+          offset + 46 * count > end ||
+          offset + data.getUint32(end + 12, Endian.little) != end) {
+        throw const FormatException('Incomplete ZIP directory.');
+      }
+      _checkPdfEntries(data, offset, count, end);
+      return (bytes: bytes, filename: filename, count: count);
+    } finally {
+      deadline.cancel();
+      stop();
+    }
+  }
+
+  // The server writes uncompressed PDFs with a signed data descriptor. Check
+  // each directory record against its local entry before offering the file.
+  static void _checkPdfEntries(ByteData data, int offset, int count, int end) {
+    int u16(int i) => data.getUint16(i, Endian.little);
+    int u32(int i) => data.getUint32(i, Endian.little);
+    const bad = FormatException('Invalid ZIP entry.');
+    var local = 0, record = offset;
+    for (var i = 0; i < count; i++) {
+      if (record + 46 > end ||
+          u32(record) != 0x02014b50 ||
+          local + 30 > offset ||
+          u32(local) != 0x04034b50 ||
+          u32(record + 42) != local ||
+          u16(record + 34) != 0 ||
+          u16(record + 10) != 0 ||
+          u16(local + 8) != 0 ||
+          u16(record + 8) != u16(local + 6) ||
+          !const {8, 0x808}.contains(u16(local + 6))) {
+        throw bad;
+      }
+      final size = u32(record + 24);
+      final length = u16(record + 28);
+      final start = local + 30 + length + u16(local + 28);
+      final descriptor = start + size;
+      if (size < 10 ||
+          size > 16 * 1024 * 1024 ||
+          size != u32(record + 20) ||
+          length != u16(local + 26) ||
+          length > 512 ||
+          record + 46 + length > end ||
+          descriptor + 16 > offset ||
+          u32(start) != 0x46445025 ||
+          data.getUint8(start + 4) != 45 ||
+          u32(descriptor) != 0x08074b50 ||
+          u32(descriptor + 4) != u32(record + 16) ||
+          u32(descriptor + 8) != size ||
+          u32(descriptor + 12) != size) {
+        throw bad;
+      }
+      for (var j = 0; j < length; j++) {
+        if (data.getUint8(local + 30 + j) != data.getUint8(record + 46 + j)) {
+          throw bad;
+        }
+      }
+      final name = utf8.decode(
+        Uint8List.sublistView(data, local + 30, local + 30 + length),
+      );
+      final parts = name.split('/');
+      if (parts.length != 2 ||
+          !name.endsWith('.pdf') ||
+          parts.any(
+            (part) =>
+                part.isEmpty ||
+                part.startsWith('.') ||
+                RegExp(r'[\\:*?"<>|\x00-\x1f\x7f]').hasMatch(part),
+          )) {
+        throw bad;
+      }
+      local = descriptor + 16;
+      record += 46 + length + u16(record + 30) + u16(record + 32);
+    }
+    if (local != offset || record != end) throw bad;
   }
 
   Future<BasePdf> _pdfDownload(Device device, Uri url) async {

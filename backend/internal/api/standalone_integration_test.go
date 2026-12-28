@@ -21,6 +21,7 @@ import (
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
 
@@ -269,6 +270,23 @@ func TestStandaloneWeb(t *testing.T) {
 	if e.request(t, "GET", baseResume, nil, first).Code != 200 {
 		t.Fatal("browser could not download base résumé")
 	}
+	archiveSession := login()
+	e.server.config.PDFArchive = true
+	e.database.Exec(`UPDATE "Application" SET "awaitingReview"=true WHERE id='app-invalid'`)
+	revoked := false
+	if err := WithPDFHTMLRenderer(func(context.Context, []byte) ([]byte, error) {
+		if r := e.request(t, "DELETE", "/api/mobile/v1/session", nil, archiveSession); r.Code != 204 {
+			t.Fatalf("logout during archive: %d", r.Code)
+		}
+		revoked = true
+		return []byte(pdfFixture), nil
+	})(e.server); err != nil {
+		t.Fatal(err)
+	}
+	const batch = "/api/mobile/v1/profile/documents.zip?profileId=profile-1"
+	if r := e.request(t, "GET", batch, nil, archiveSession); !revoked || r.Code != 401 || r.Header().Get("Content-Disposition") != "" || bytes.Contains(r.Body.Bytes(), []byte("PK")) {
+		t.Fatalf("logout during archive: revoked=%v status=%d", revoked, r.Code)
+	}
 	logoutDuringPDF(t, e, first)
 	if e.request(t, "GET", baseResume, nil, first).Code != 401 {
 		t.Fatal("revoked browser downloaded base résumé")
@@ -308,6 +326,18 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
+	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
+		renderer, err := pdf.NewChromium(executable, 25*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := WithPDFHTMLRenderer(renderer.Render)(e.server); err != nil {
+			t.Fatal(err)
+		}
+		e.server.config.PDFRead, e.server.config.BasePDF, e.server.config.PDFArchive = true, true, true
+		e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
+			VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"}]',?)`, decisionStamp)
+	}
 	enableStandaloneDecisions(e)
 	pendingDecision(e.database, "profile-1", "web-dismiss", "dismiss")
 	e.server.config.GmailRead = true

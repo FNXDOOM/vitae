@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,15 +45,67 @@ func (s *Server) basePDFReady() bool {
 	return s.config.Standalone && s.config.BasePDF && s.pdfReady()
 }
 
-func (s *Server) basePDF(w http.ResponseWriter, r *http.Request) {
+func (s *Server) pdfArchiveReady() bool {
+	return s.config.Standalone && s.config.PDFArchive && s.pdfReady()
+}
+
+func (s *Server) pdfProfile(w http.ResponseWriter, r *http.Request) string {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 || !mobileResourceID.MatchString(query.Get("profileId")) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Choose one profile."})
+		return ""
+	}
+	return query.Get("profileId")
+}
+
+func (s *Server) pdfArchive(w http.ResponseWriter, r *http.Request) {
+	profile := s.pdfProfile(w, r)
+	if profile == "" {
+		return
+	}
+	select {
+	case s.archiveSlot <- struct{}{}:
+		defer func() { <-s.archiveSlot }()
+	default:
+		s.writeAPIError(w, r, apiError{status: 429, code: "archive_busy", message: "Another PDF export is running."})
+		return
+	}
+	// Extend only this authenticated response, leaving ordinary requests at 30s.
+	const budget = 2 * time.Minute
+	controller := http.NewResponseController(w)
+	err := controller.SetWriteDeadline(time.Now().Add(budget + 30*time.Second))
+	if err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.storeError(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), budget)
+	defer cancel()
+	file, err := s.store.RenderPDFArchive(ctx, identityFrom(r).ID, profile, s.now, s.pdfRenderer)
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = store.ErrPDFRender
+	}
+	if errors.Is(err, store.ErrPDFTooLarge) {
+		s.writeAPIError(w, r, apiError{status: 413, code: "archive_too_large", message: "The export exceeds the PDF archive limits."})
+		return
+	}
+	if err != nil {
+		s.writePDF(w, r, store.PDFDownload{}, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Length", strconv.Itoa(len(file.Body)))
+	w.Header().Set("Content-Disposition", file.ContentDisposition)
+	_, _ = w.Write(file.Body)
+}
+
+func (s *Server) basePDF(w http.ResponseWriter, r *http.Request) {
+	profile := s.pdfProfile(w, r)
+	if profile == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	download, err := s.store.RenderBasePDF(ctx, identityFrom(r).ID, query.Get("profileId"), s.now, s.pdfRenderer)
+	download, err := s.store.RenderBasePDF(ctx, identityFrom(r).ID, profile, s.now, s.pdfRenderer)
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = store.ErrPDFRender
 	}

@@ -76,6 +76,66 @@ Widget liveApp(LiveApi Function(String server) apiFactory) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'profile PDF archive requires confirmation and drops canceled responses',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'dossier.device.v1': jsonEncode({'origin': server, 'token': 'token'}),
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      var requests = 0;
+      final delayed = Completer<http.Response>();
+      final client = MockClient((r) async {
+        switch (r.url.path.split('/').last) {
+          case 'session':
+            return reply({
+              'capabilities': {'pdf.archive': true},
+            });
+          case 'profiles':
+            return reply({
+              'items': [
+                {'id': 'p1', 'name': 'Studio'},
+              ],
+            });
+          case 'applications':
+            return reply({'items': [], 'nextCursor': null});
+          case 'documents.zip':
+            expect(r.url.queryParameters, {'profileId': 'p1'});
+            expect(r.headers['authorization'], 'Bearer token');
+            expect(r.followRedirects, isFalse);
+            requests++;
+            if (requests == 1) return delayed.future;
+            return reply({}, 409);
+          default:
+            return reply({}, 404);
+        }
+      });
+      await tester.pumpWidget(liveApp((_) => LiveApi(server, client: client)));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Profile sections'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Export tailored PDFs'));
+        await tester.pumpAndSettle();
+        expect(requests, i);
+        await tester.tap(find.text('Prepare ZIP'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(requests, i + 1);
+        if (i == 0) {
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          delayed.complete(reply({}, 409));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('changed during export'), findsNothing);
+        } else {
+          await tester.pumpAndSettle();
+          expect(find.textContaining('changed during export'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+      }
+    },
+  );
   for (final mode in ['writer', 'reader', 'conflict', 'legacy']) {
     testWidgets('live profile language menu: $mode', (tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 780));

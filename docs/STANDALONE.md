@@ -54,7 +54,11 @@ Chromium 159 comparison fixtures produced identical legacy/standalone screenshot
 
 Set `DOSSIER_GO_BASE_PDF=true` to add **Base résumé PDF** to the Flutter profile menu (`pdf.base`). The standalone `GET /api/mobile/v1/profile/resume.pdf?profileId=…` accepts a single profile ID, including from an active read-only pairing or scoped browser session. It uses saved language, sections, theme, photo visibility and filename settings. With fit enabled, up to four tighter layouts follow the original if needed, within one 25-second deadline. All render inputs and access are checked again before release. Native clients preview and share the same bytes. Web downloads directly.
 
-To disable only base export, clear `DOSSIER_GO_BASE_PDF` and restart. Clear that flag before disabling `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM`. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
+Set `DOSSIER_GO_PDF_ARCHIVE=true` to add **Export tailored PDFs** (`pdf.archive`) independently of base export. `GET /api/mobile/v1/profile/documents.zip?profileId=…` includes the selected profile’s visible résumés and cover letters. It excludes archived, pending-review and unassigned applications and all email. This is narrower than the legacy account-wide ZIP. Files use the saved pattern, safe company folders and numbered duplicate names. The server rechecks the entire selection, revisions, rendered inputs and session before sending anything.
+
+The server builds one ZIP at a time per process in memory. Limits are 100 PDFs, 16 MiB per PDF, 32 MiB total and two minutes of preparation. Allow 150 seconds for this request at any reverse proxy. Flutter cancels the request on dismissal, checks the download length and directory, and offers **Save ZIP** for five minutes. A disconnect requires a fresh export. No temporary ZIP, background job or unclaimed download remains on the server. Use individual downloads when a batch exceeds the limits.
+
+To roll back, disable `DOSSIER_GO_BASE_PDF` or `DOSSIER_GO_PDF_ARCHIVE` independently and restart. Clear both before disabling `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM`. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
 
 Run the renderer as an unprivileged user. Go refuses renderer startup as root. Queue time counts toward the render deadline. An oversized PDF returns HTTP 413 without any document bytes.
 

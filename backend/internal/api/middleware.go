@@ -26,6 +26,8 @@ type statusRecorder struct {
 	wrote  bool
 }
 
+func (w *statusRecorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *statusRecorder) WriteHeader(status int) {
 	if w.wrote {
 		return
@@ -107,6 +109,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 
 // Keep disabled services invisible before TLS checks and token lookups.
 func (s *Server) disabledApplicationService(method, path string) bool {
+	if path == "/api/mobile/v1/profile/documents.zip" {
+		return !s.pdfArchiveReady()
+	}
 	if path == "/api/mobile/v1/profile/resume.pdf" {
 		return !s.basePDFReady()
 	}

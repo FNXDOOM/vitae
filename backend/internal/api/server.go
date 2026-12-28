@@ -82,6 +82,7 @@ type Store interface {
 	PDFStyles(context.Context, string, string, string, time.Time) (domain.PDFStyles, error)
 	RenderPDF(context.Context, store.PDFRequest, func() time.Time, func(context.Context, store.DocumentRenderContext) ([]byte, error)) (store.PDFDownload, error)
 	RenderBasePDF(context.Context, string, string, func() time.Time, func(context.Context, []byte) ([]byte, error)) (store.PDFDownload, error)
+	RenderPDFArchive(context.Context, string, string, func() time.Time, func(context.Context, []byte) ([]byte, error)) (store.PDFDownload, error)
 	ReplyDraft(context.Context, string, string, string, *domain.ReplyEdit, time.Time) (*domain.ReplyDraft, error)
 	MailSent(context.Context, string, string, string, string, bool, time.Time) (bool, error)
 	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)
@@ -113,6 +114,7 @@ type Store interface {
 type Server struct {
 	verifyPassword    func(string) bool
 	loginSlots        chan struct{}
+	archiveSlot       chan struct{}
 	sourceLicense     []byte
 	store             Store
 	auth              *auth.Authenticator
@@ -231,6 +233,7 @@ func New(
 		logger:         logger,
 		now:            time.Now,
 		limiter:        newRateLimiter(),
+		archiveSlot:    make(chan struct{}, 1),
 		internalClient: newRegenerationHTTPClient(),
 	}
 	if configuration.Standalone {
@@ -298,6 +301,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/profile/skills", s.requireDevice(s.skills, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/basics", s.requireDevice(s.basics, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/resume.pdf", s.requireDevice(s.basePDF, false))
+	mux.HandleFunc("GET /api/mobile/v1/profile/documents.zip", s.requireDevice(s.pdfArchive, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/languages", s.requireDevice(s.languages, false))
 	mux.HandleFunc("POST /api/mobile/v1/profile/languages", s.requireDevice(s.languages, true))
 	mux.HandleFunc("GET /api/mobile/v1/profile/experience", s.requireDevice(s.experience, false))

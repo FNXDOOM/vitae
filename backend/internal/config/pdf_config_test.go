@@ -30,4 +30,13 @@ func TestPDFChromiumConfiguration(t *testing.T) {
 	if _, err := parse(); err == nil {
 		t.Fatal("base PDF accepted without Chromium")
 	}
+	delete(env, "DOSSIER_GO_BASE_PDF")
+	env["DOSSIER_GO_PDF_ARCHIVE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("archive accepted without Chromium")
+	}
+	env["DOSSIER_GO_PDF_CHROMIUM"] = "C:/Program Files/Chrome/chrome.exe"
+	if enabled, err := parse(); err != nil || !enabled.PDFArchive || enabled.BasePDF {
+		t.Fatal("archive must be independent of base PDF export", err)
+	}
 }
