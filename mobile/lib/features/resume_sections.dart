@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+
+import '../data/live_api.dart';
+
+class ResumeSectionsScreen extends StatefulWidget {
+  const ResumeSectionsScreen({
+    super.key,
+    required this.api,
+    required this.device,
+    required this.profile,
+    required this.name,
+    required this.writable,
+  });
+  final LiveApi api;
+  final Device device;
+  final String profile, name;
+  final bool writable;
+
+  @override
+  State<ResumeSectionsScreen> createState() => _ResumeSectionsState();
+}
+
+class _ResumeSectionsState extends State<ResumeSectionsScreen> {
+  ResumeSections? data;
+  Json? pending;
+  final drafts = <String, String>{};
+  bool busy = false;
+  String? problem;
+  bool get editable =>
+      widget.writable && !busy && problem == null && data != null;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (busy || pending != null) return;
+    setState(() {
+      busy = true;
+      problem = null;
+    });
+    try {
+      final result = await widget.api.resumeSections(
+        widget.device,
+        widget.profile,
+      );
+      if (mounted) {
+        setState(() {
+          data = result;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          problem = e is LiveError
+              ? e.message
+              : 'Could not load résumé sections.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> change(String action, [String? section, String? title]) async {
+    if (!editable) return;
+    await send({
+      'revision': data!.revision,
+      'action': action,
+      'section': ?section,
+      'title': ?title,
+    });
+  }
+
+  Future<void> send(Json body) async {
+    if (busy || !widget.writable) return;
+    setState(() {
+      busy = true;
+      problem = null;
+      pending = body;
+    });
+    try {
+      await widget.api.saveResumeSection(widget.device, widget.profile, body);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        if (e is LiveError &&
+            [400, 401, 403, 404, 409, 413, 422].contains(e.status)) {
+          pending = null;
+          problem = e.status == 409
+              ? 'The layout changed. Reload before making another change.'
+              : e.message;
+        } else {
+          problem =
+              'Save unconfirmed. Retry the same change or reopen to check the saved layout.';
+        }
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      pending = null;
+      if (body['action'] == 'TITLE') drafts.remove(body['section']);
+      data = null;
+    });
+    await load();
+  }
+
+  Future<void> rename(ResumeSectionRow row) async {
+    var value = drafts[row.key] ?? row.title;
+    final title = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          scrollable: true,
+          title: Text('Rename ${row.name}'),
+          content: TextFormField(
+            initialValue: value,
+            autofocus: true,
+            maxLength: 100,
+            decoration: InputDecoration(
+              labelText: 'Heading',
+              helperText: 'Leave blank to use ${row.name}.',
+              helperMaxLines: 3,
+              errorText: value.runes.length > 100
+                  ? 'Use at most 100 characters.'
+                  : null,
+            ),
+            onChanged: (text) => update(() {
+              value = text;
+            }),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: value.runes.length > 100
+                  ? null
+                  : () => Navigator.pop(ctx, value.trim()),
+              child: const Text('Save heading'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || title == null || !editable) return;
+    if (title == row.title) {
+      setState(() {
+        drafts.remove(row.key);
+      });
+      return;
+    }
+    drafts[row.key] = title;
+    await change('TITLE', row.key, title);
+  }
+
+  Future<void> leave() async {
+    final close = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave résumé sections?'),
+        content: Text(
+          pending == null
+              ? 'Unsaved headings will be discarded.'
+              : 'The last change may have been saved. Reopen to check before editing again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && close == true) Navigator.pop(context);
+  }
+
+  List<Widget> group(String name, List<ResumeSectionRow> rows) {
+    if (rows.isEmpty) return [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 8),
+        child: Text(name, style: Theme.of(context).textTheme.titleMedium),
+      ),
+      for (var i = 0; i < rows.length; i++)
+        tile(rows[i], i > 0, i + 1 < rows.length),
+    ];
+  }
+
+  Widget tile(ResumeSectionRow row, bool up, bool down) {
+    final label = row.title.isEmpty ? row.name : row.title;
+    return Column(
+      key: ValueKey(row.key),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.titleSmall),
+        if (row.title.isNotEmpty) Text('Default: ${row.name}'),
+        if (drafts.containsKey(row.key))
+          Text(
+            'Unsaved: ${drafts[row.key]!.isEmpty ? row.name : drafts[row.key]}',
+          ),
+        if (widget.writable)
+          Wrap(
+            children: [
+              if (!row.hidden) ...[
+                IconButton(
+                  tooltip: 'Move $label up',
+                  onPressed: editable && up
+                      ? () => change('UP', row.key)
+                      : null,
+                  icon: const Icon(Icons.arrow_upward),
+                ),
+                IconButton(
+                  tooltip: 'Move $label down',
+                  onPressed: editable && down
+                      ? () => change('DOWN', row.key)
+                      : null,
+                  icon: const Icon(Icons.arrow_downward),
+                ),
+              ],
+              if (!row.key.startsWith('custom:'))
+                IconButton(
+                  tooltip: 'Rename $label',
+                  onPressed: editable ? () => rename(row) : null,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              IconButton(
+                tooltip: row.hidden ? 'Show $label' : 'Hide $label',
+                onPressed: editable
+                    ? () => change(row.hidden ? 'SHOW' : 'HIDE', row.key)
+                    : null,
+                icon: Icon(
+                  row.hidden
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+              ),
+            ],
+          ),
+        const Divider(),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = data;
+    return PopScope<void>(
+      canPop: !busy && pending == null && drafts.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !busy) leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Résumé sections')),
+        body: SafeArea(
+          child: Column(
+            children: [
+              if (busy) const LinearProgressIndicator(),
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      Semantics(liveRegion: true, child: Text(problem!)),
+                      if (pending == null)
+                        OutlinedButton(
+                          onPressed: load,
+                          child: const Text('Reload sections'),
+                        )
+                      else if (widget.writable)
+                        FilledButton(
+                          onPressed: () => send(pending!),
+                          child: const Text('Retry same change'),
+                        ),
+                    ],
+                  ),
+                ),
+              if (state != null)
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      Text(
+                        widget.name,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      if (widget.writable)
+                        const Text(
+                          'Changes save immediately. Hiding a section keeps its content. Sent copies stay unchanged.',
+                        )
+                      else
+                        const Text('This connection is read-only.'),
+                      if (state.rows.isEmpty)
+                        const Text('Fill in your profile to add sections.'),
+                      ...group(
+                        state.split ? 'Main column' : 'On your résumé',
+                        state.rows
+                            .where((r) => !r.hidden && !r.sidebar)
+                            .toList(),
+                      ),
+                      ...group(
+                        'Sidebar',
+                        state.rows
+                            .where((r) => !r.hidden && r.sidebar)
+                            .toList(),
+                      ),
+                      ...group(
+                        'Hidden sections',
+                        state.rows.where((r) => r.hidden).toList(),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Show skills under roles and projects',
+                        ),
+                        value: state.entrySkills,
+                        onChanged: editable
+                            ? (v) => change(v ? 'SHOW_SKILLS' : 'HIDE_SKILLS')
+                            : null,
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Print link addresses'),
+                        subtitle: const Text(
+                          'Use website addresses in place of contact labels.',
+                        ),
+                        value: state.addresses,
+                        onChanged: editable
+                            ? (v) => change(v ? 'ADDRESS' : 'LABEL')
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

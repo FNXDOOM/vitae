@@ -60,6 +60,17 @@ func (s *Store) ResumeSettings(ctx context.Context, token, profile string, now t
 	return result, err
 }
 
+func (s *Store) checkResumeEdit(ctx context.Context, tx *sql.Tx, profile string) error {
+	var pending bool
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "GoProfileTranslation" WHERE "copyId"=? AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))`), profile).Scan(&pending); err != nil {
+		return err
+	}
+	if pending {
+		return ErrConflict
+	}
+	return nil
+}
+
 func (s *Store) ChangeResumeSettings(ctx context.Context, token, profile, key string, edit domain.ResumeSettingsEdit, now time.Time) (bool, error) {
 	validLimit := func(n *int) bool { return n == nil || *n >= 0 && *n <= 20 }
 	if !validLimit(edit.Projects) || !validLimit(edit.Items) ||
@@ -80,12 +91,8 @@ func (s *Store) ChangeResumeSettings(ctx context.Context, token, profile, key st
 		if revision != edit.Revision {
 			return ErrConflict
 		}
-		var pending bool
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "GoProfileTranslation" WHERE "copyId"=? AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))`), profile).Scan(&pending); err != nil {
+		if err := s.checkResumeEdit(ctx, tx, profile); err != nil {
 			return err
-		}
-		if pending {
-			return ErrConflict
 		}
 		set := func(k, v string) { prefs.settings[k], _ = json.Marshal(v) }
 		if edit.ThemeID != nil {

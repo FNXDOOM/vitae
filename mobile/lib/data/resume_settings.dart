@@ -61,13 +61,17 @@ extension LiveResumeSettings on LiveApi {
     );
   }
 
-  Future<void> saveResumeSettings(
+  Future<void> saveResumeSettings(Device device, String profile, Json body) =>
+      _saveResumePreference(device, profile, 'resume-settings', body);
+
+  Future<void> _saveResumePreference(
     Device device,
     String profile,
+    String operation,
     Json body,
   ) async {
     final scope = jsonEncode([
-      'resume-settings-v1',
+      '$operation-v1',
       device.origin.origin,
       device.deviceId,
       profile,
@@ -75,7 +79,7 @@ extension LiveResumeSettings on LiveApi {
     ]);
     await _request(
       'POST',
-      'profile/resume-settings',
+      'profile/$operation',
       device: device,
       query: {'profileId': profile},
       body: body,

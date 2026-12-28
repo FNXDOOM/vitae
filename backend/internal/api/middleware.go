@@ -112,6 +112,9 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 	if path == "/api/mobile/v1/profile/documents.zip" {
 		return !s.pdfArchiveReady()
 	}
+	if path == "/api/mobile/v1/profile/resume-sections" {
+		return !s.config.Standalone || !s.config.ResumeSections
+	}
 	if path == "/api/mobile/v1/profile/resume-settings" {
 		return !s.config.Standalone || !s.config.ResumeSettings
 	}

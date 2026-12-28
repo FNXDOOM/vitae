@@ -617,6 +617,87 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/resume-sections:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getResumeSections
+      summary: Read section order and visibility for the selected base résumé
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Filled built-ins and all current custom sections in saved order. Empty title uses the default name.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, revision, rows, split, addresses, entrySkills]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  split: { type: boolean }
+                  addresses: { type: boolean }
+                  entrySkills: { type: boolean }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, name, title, hidden, sidebar]
+                      additionalProperties: false
+                      properties:
+                        key: { type: string, minLength: 1, maxLength: 100 }
+                        name: { type: string }
+                        title: { type: string, maxLength: 100 }
+                        hidden: { type: boolean }
+                        sidebar: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Unreadable stored section layout. }
+    post:
+      operationId: changeResumeSections
+      summary: Apply one revision-checked change to the selected profile's résumé layout
+      description: Move within a column skipping hidden sections. TITLE changes a built-in heading only. An empty title restores the localized heading.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action, section]
+                  properties:
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    action: { type: string, enum: [UP, DOWN, HIDE, SHOW] }
+                    section: { type: string, minLength: 1, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action, section, title]
+                  properties:
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    action: { type: string, enum: [TITLE] }
+                    section: { type: string, minLength: 1, maxLength: 100 }
+                    title: { type: string, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action]
+                  properties:
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    action: { type: string, enum: [ADDRESS, LABEL, SHOW_SKILLS, HIDE_SKILLS] }
+      responses:
+        '204': { description: Saved or exact replay. Read the layout again before another edit. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale or invalid layout, unresolved translation or conflicting request key.' }
+        '413': { description: Request exceeds 2 KiB. }
+        '415': { description: Use application/json. }
   /api/mobile/v1/profile/resume-settings:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -4045,6 +4126,8 @@ components:
         pdf.archive: { type: boolean, default: false, description: Export eligible tailored PDFs in the selected profile. }
         profile.resume.read: { type: boolean, default: false }
         profile.resume.change: { type: boolean, default: false }
+        profile.resumeSections.read: { type: boolean, default: false }
+        profile.resumeSections.change: { type: boolean, default: false }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

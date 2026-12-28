@@ -1,0 +1,152 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vitae_mobile/data/live_api.dart';
+import 'package:vitae_mobile/features/resume_sections.dart';
+
+const origin = 'https://vitae.example';
+final device = Device(Uri.parse(origin), 'test', deviceId: 'one');
+Json row(String key, String name, {bool sidebar = false}) => {
+  'key': key,
+  'name': name,
+  'sidebar': sidebar,
+  'title': '',
+  'hidden': false,
+};
+Json layout() => {
+  'profileId': 'p',
+  'revision': 'a' * 64,
+  'entrySkills': true,
+  'addresses': false,
+  'split': true,
+  'rows': [
+    row('summary', 'Profile'),
+    row('skills', 'Skills', sidebar: true),
+    row('custom:c', 'Awards'),
+  ],
+};
+
+void main() {
+  test(
+    'section projection rejects mismatched profiles and duplicate rows',
+    () async {
+      final data = layout();
+      final api = LiveApi(
+        origin,
+        client: MockClient(
+          (r) async => http.Response.bytes(utf8.encode(jsonEncode(data)), 200),
+        ),
+      );
+      await expectLater(
+        api.resumeSections(device, 'other'),
+        throwsFormatException,
+      );
+      data['rows'][0]['title'] = '😀' * 100;
+      expect(
+        (await api.resumeSections(device, 'p')).rows.first.title,
+        '😀' * 100,
+      );
+      data['rows'].add(data['rows'][0]);
+      await expectLater(api.resumeSections(device, 'p'), throwsFormatException);
+    },
+  );
+  for (final scenario in ['read-only', 'unconfirmed', 'conflict']) {
+    testWidgets('layout: $scenario', (tester) async {
+      final state = layout();
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        origin,
+        client: MockClient((r) async {
+          expect(r.url.path, '/api/mobile/v1/profile/resume-sections');
+          expect(r.url.queryParameters, {'profileId': 'p'});
+          if (r.method == 'GET') return http.Response(jsonEncode(state), 200);
+          writes.add(r);
+          final body = jsonDecode(r.body);
+          if (writes.length == 1) {
+            if (scenario == 'unconfirmed') return http.Response('', 503);
+            state['revision'] = 'b' * 64;
+            return http.Response('', 409);
+          }
+          expect(body['revision'], state['revision']);
+          if (scenario == 'unconfirmed') {
+            expect(body['action'], 'HIDE');
+            expect(body['section'], 'custom:c');
+            state['rows'][2]['hidden'] = true;
+          } else {
+            expect(body['section'], 'summary');
+            expect(body['action'], 'TITLE');
+            state['rows'][0]['title'] = body['title'];
+          }
+          state['revision'] = 'c' * 64;
+          return http.Response('', 204);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResumeSectionsScreen(
+            api: api,
+            device: device,
+            profile: 'p',
+            name: 'Studio',
+            writable: scenario != 'read-only',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Main column'), findsOneWidget);
+      expect(find.text('Sidebar'), findsOneWidget);
+      expect(find.byTooltip('Rename Awards'), findsNothing);
+      if (scenario == 'read-only') {
+        expect(find.byTooltip('Hide Profile'), findsNothing);
+        expect(writes, isEmpty);
+        return;
+      }
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (w) => w is IconButton && w.tooltip == 'Move Skills up',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      if (scenario == 'unconfirmed') {
+        await tap(find.byTooltip('Hide Awards'));
+        expect(writes, hasLength(1));
+        await tap(find.text('Retry same change'));
+        expect(writes.last.body, writes.first.body);
+        expect(
+          writes.last.headers['idempotency-key'],
+          writes.first.headers['idempotency-key'],
+        );
+        expect(find.byTooltip('Show Awards'), findsOneWidget);
+      } else {
+        await tap(find.byTooltip('Rename Profile'));
+        await tester.enterText(find.byType(TextFormField), 'Introduction');
+        await tap(find.text('Save heading'));
+        await tap(find.text('Reload sections'));
+        expect(writes, hasLength(1));
+        expect(find.text('Unsaved: Introduction'), findsOneWidget);
+        await tap(find.byTooltip('Rename Profile'));
+        await tap(find.text('Save heading'));
+        expect(find.text('Introduction'), findsOneWidget);
+        expect(
+          writes.last.headers['idempotency-key'],
+          isNot(writes.first.headers['idempotency-key']),
+        );
+      }
+      expect(writes, hasLength(2));
+      expect(writes.first.headers['idempotency-key'], hasLength(64));
+    });
+  }
+}

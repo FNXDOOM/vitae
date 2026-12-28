@@ -87,7 +87,7 @@ func DefaultLetterFrame(input LetterFrameInput) map[string]string {
 		href := printWebHref(link.URL)
 		address := printDisplayLink(link.URL)
 		text := address
-		if input.LinkMode != "address" && href != "" && documentTrim(link.Label) != "" {
+		if !strings.EqualFold(input.LinkMode, "address") && href != "" && documentTrim(link.Label) != "" {
 			text = documentTrim(link.Label)
 		}
 		contacts = append(contacts, printContact{text: text, href: href, address: address})

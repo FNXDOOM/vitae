@@ -287,6 +287,8 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "Certification" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "publications", "publicationsRestore":
 			lock = `LOCK TABLE "Publication" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "resumeSections":
+			lock = `LOCK TABLE "CustomSection" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "customSections", "customSectionsRestore":
 			lock = `LOCK TABLE "CustomSection", "CustomItem" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		case "references", "referencesRestore":
@@ -301,7 +303,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget" || namespace == "resumeSettings"
+		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget" || namespace == "resumeSettings" || namespace == "resumeSections"
 		if err := s.requireProfileAccess(ctx, tx, token, profile, now, profileWriter); err != nil {
 			return err
 		}

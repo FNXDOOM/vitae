@@ -49,6 +49,18 @@ try {
   }
   await page.getByRole("switch", { name: /Fit to one page/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
   await click("Back");
+  await click("Profile sections");
+  await select("Résumé sections");
+  const [layout] = await Promise.all([
+    page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/profile/resume-sections?`) &&
+      res.request().method() === "POST"),
+    page.getByRole("switch", { name: /Print link addresses/ }).click({ timeout: 10000 }),
+  ]);
+  if (layout.status() !== 204 || !layout.request().headers()["idempotency-key"]) {
+    throw Error(`Browser résumé layout failed: ${layout.status()}`);
+  }
+  await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
+  await click("Back");
   if (process.env.DOSSIER_TEST_CHROMIUM) {
     const download = async (action, suffix, signature) => {
       const [file] = await Promise.all([page.waitForEvent("download"), action()]).catch(async error => {

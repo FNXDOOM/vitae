@@ -327,6 +327,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.ResumeSettings = true
+	e.server.config.ResumeSections = true
 	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
 		renderer, err := pdf.NewChromium(executable, 25*time.Second)
 		if err != nil {
@@ -357,7 +358,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var dismissed bool
 	var savedSettings string
-	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") {
+	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)
 	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "AgentCandidate" WHERE id='web-dismiss' AND status='DISMISSED')

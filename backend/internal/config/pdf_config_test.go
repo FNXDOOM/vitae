@@ -17,6 +17,15 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	if cfg, err := parse(); err != nil || !cfg.ResumeSettings || cfg.PDFRead || cfg.PDFStyles {
 		t.Fatal("settings should be independent of export", err)
 	}
+	delete(env, "DOSSIER_GO_RESUME_SETTINGS")
+	env["DOSSIER_GO_RESUME_SECTIONS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.ResumeSections || cfg.ResumeSettings || cfg.PDFRead {
+		t.Fatal("section opt-in", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("section edits outside standalone mode")
+	}
 }
 
 func TestPDFChromiumConfiguration(t *testing.T) {

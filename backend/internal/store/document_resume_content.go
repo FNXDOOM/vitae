@@ -76,7 +76,7 @@ func (doc *DocumentRenderContext) contactItemsForLinks(labels printLabels, linkM
 		href := printWebHref(link.URL)
 		address := printDisplayLink(link.URL)
 		text := address
-		if linkMode != "address" && href != "" && documentTrim(link.Label) != "" {
+		if !strings.EqualFold(linkMode, "address") && href != "" && documentTrim(link.Label) != "" {
 			text = documentTrim(link.Label)
 		}
 		items = append(items, printContact{text: text, href: href, address: address})

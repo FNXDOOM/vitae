@@ -10,6 +10,21 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
+func TestLegacyAddressPreference(t *testing.T) {
+	doc := DocumentRenderContext{}
+	doc.Profile.Basics.Links = []snapshotLink{{Label: "Portfolio", URL: "https://example.org/work"}}
+	frame := LetterFrameInput{Basic: FrameBasic{Links: []FrameLink{{Label: "Portfolio", URL: "https://example.org/work"}}}}
+	for mode, want := range map[string]string{"": "Portfolio", "ADDRESS": "example.org/work", "address": "example.org/work"} {
+		doc.Layout.Sections.Links, frame.LinkMode = mode, mode
+		if got := doc.contactItems(labelsForPrintLanguage(""))[0].text; got != want {
+			t.Errorf("resume %q: %s", mode, got)
+		}
+		if got := DefaultLetterFrame(frame)["sender"]; !strings.Contains(got, "["+want+"](") {
+			t.Errorf("letter %q: %s", mode, got)
+		}
+	}
+}
+
 func TestPrintHTMLLetterDefaultsAndEscaping(t *testing.T) {
 	doc := &DocumentRenderContext{Language: "German", Layout: DocumentLayout{Theme: editorialSnapshotTheme(), Paper: "A4", DateFormat: "DAY_MONTH_YEAR"},
 		Letter: &LetterFrame{Company: "Beispiel & Co", Location: "Berlin", Tone: "FORMAL", Date: "2026-03-27"}, today: time.Date(2026, 3, 27, 0, 0, 0, 0, time.UTC)}

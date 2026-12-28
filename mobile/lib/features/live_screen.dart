@@ -25,6 +25,7 @@ import 'profile_skills.dart';
 import 'asked_skills.dart';
 import 'profile_target.dart';
 import 'resume_settings.dart';
+import 'resume_sections.dart';
 import 'profile_management.dart';
 import 'workspace.dart';
 import 'workspace_tracking.dart';
@@ -1655,6 +1656,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           profile: profile,
           name: name,
           writable: _capabilities['profile.resume.change'] == true,
+        ),
+      if (_capabilities['profile.resumeSections.read'] == true)
+        'Résumé sections': ResumeSectionsScreen(
+          key: ValueKey((device.origin, device.deviceId, profile)),
+          api: api,
+          device: device,
+          profile: profile,
+          name: name,
+          writable: _capabilities['profile.resumeSections.change'] == true,
         ),
       if (_capabilities['profile.target.read'] == true)
         'Job preferences': ProfileTargetScreen(
