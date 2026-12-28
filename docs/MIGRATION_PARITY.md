@@ -127,6 +127,14 @@ Saved results use actual `Posting`/`PostingFind` writes, employer exclusion and 
 
 Focused tests cover configuration gates, idempotency/payload conflict, paused sources, duplicate suppression, source linking and employer exclusion, a conditional completed search, quota/provider failure, legacy non-adoption and guarded recovery, restricted HTTP redirects, response limits, request/result types and actual real worker/HTTPS completion/replay. Verification uses synthetic data and loopback endpoints only. Pagination, other built-ins, installed portal templates, agent automation, a native portal-retry action, physical devices and production-time provider behavior remain outside this milestone. To roll back, stop and drain Go, reconcile failed searches, retain all existing records, clear the portal worker flag and only then coordinate restoration of the legacy worker.
 
+## Résumé and PDF follow-up
+
+The original inventory keeps the planning disposition. The following replacements are available on standalone installations:
+
+- `setBaseTheme`, `setBaseResumeLanguage`, `setFitBaseResume` and `setTailoringCaps` in `src/app/(app)/resume/actions.ts` now have a profile-scoped GET/POST at `profile/resume-settings`. The Flutter profile menu offers **Résumé settings** with `DOSSIER_GO_RESUME_SETTINGS`. See `TestStandaloneResumeSettings`, `resume_settings_test.dart` and `TestResumeRanksLinkedSkillsAndRestoresVisiblePositions`. Section layout editing and creation, import, duplication, modification and deletion of custom themes remain separate.
+- Base résumé download uses `profile/resume.pdf` with `DOSSIER_GO_BASE_PDF`. `startZippingPdfs` from the legacy settings data section has a narrower replacement: `profile/documents.zip` with `DOSSIER_GO_PDF_ARCHIVE`. It exports one profile at a time and excludes archived and pending-review applications. Keep the legacy account-wide export for its original scope. See `TestStandaloneBasePDF`, `TestStandalonePDFArchive`, `TestPDFArchiveCountBeforeRendering`, `TestStandaloneWeb`, `TestStandaloneFlutterHTTPS` and `pdf_archive_test.dart`.
+- Disable each flag independently and restart. Keep shared settings, documents and receipts. The standalone guide covers renderer prerequisites and delivery limits.
+
 ## Verification and release boundary
 
 The independent `63b9fb5` review ran 15 isolated SQLite tests. Its isolated web and Flutter attempts stopped during setup. Subsequent working-tree checks used disposable databases and the configured Flutter workspace.

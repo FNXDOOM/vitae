@@ -78,16 +78,8 @@ func validPDFFont(value any) bool {
 }
 
 func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now time.Time) (domain.PDFStyles, error) {
-	builtins, err := builtInThemes()
-	if err != nil {
-		return domain.PDFStyles{}, err
-	}
-	ranks := make(map[string]int, len(builtins))
-	for i, t := range builtins {
-		ranks[t.ID] = i + 1
-	}
 	catalog := domain.PDFStyles{Themes: []domain.PDFChoice{}, Fonts: pdfFonts()}
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		if err := s.requireActiveToken(ctx, tx, token, now, false); err != nil {
 			return err
 		}
@@ -95,30 +87,47 @@ func (s *Store) PDFStyles(ctx context.Context, token, profile, app string, now t
 		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT 1 FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), app, profile).Scan(&found); err != nil {
 			return notFoundOrWrap("application", err)
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,name FROM "Theme" ORDER BY "createdAt" ASC`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		catalog.Themes = catalog.Themes[:0]
-		for rows.Next() {
-			var item domain.PDFChoice
-			if err := rows.Scan(&item.ID, &item.Name); err != nil {
-				return err
-			}
-			if pdfResourceID.MatchString(item.ID) && documentTrim(item.Name) != "" {
-				catalog.Themes = append(catalog.Themes, item)
-			}
-		}
-		return rows.Err()
+		var err error
+		catalog.Themes, err = resumeThemes(ctx, tx)
+		return err
 	})
 	if err != nil {
 		return domain.PDFStyles{}, err
 	}
+	return catalog, nil
+}
+
+func resumeThemes(ctx context.Context, tx *sql.Tx) ([]domain.PDFChoice, error) {
+	builtins, err := builtInThemes()
+	if err != nil {
+		return nil, err
+	}
+	ranks := make(map[string]int, len(builtins))
+	for i, t := range builtins {
+		ranks[t.ID] = i + 1
+	}
+	themes := []domain.PDFChoice{}
+	rows, err := tx.QueryContext(ctx, `SELECT id,name FROM "Theme" ORDER BY "createdAt" ASC,id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item domain.PDFChoice
+		if err := rows.Scan(&item.ID, &item.Name); err != nil {
+			return nil, err
+		}
+		if pdfResourceID.MatchString(item.ID) && documentTrim(item.Name) != "" {
+			themes = append(themes, item)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	// Unranked custom themes follow all built-ins, oldest first.
-	sort.SliceStable(catalog.Themes, func(i, j int) bool {
-		a, b := ranks[catalog.Themes[i].ID], ranks[catalog.Themes[j].ID]
+	sort.SliceStable(themes, func(i, j int) bool {
+		a, b := ranks[themes[i].ID], ranks[themes[j].ID]
 		return a != 0 && (b == 0 || a < b)
 	})
-	return catalog, nil
+	return themes, nil
 }

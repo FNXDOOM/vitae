@@ -18,6 +18,7 @@ part 'profile_entries.dart';
 part 'entry_order.dart';
 part 'asked_skills.dart';
 part 'profile_target.dart';
+part 'resume_settings.dart';
 part 'profile_management.dart';
 part 'profile_translation.dart';
 part 'translation_bookmark.dart';
@@ -2252,22 +2253,25 @@ class LiveApi {
       device: device,
       query: {'profileId': profile},
     );
-    Map<String, String> choices(String key) {
-      final result = <String, String>{};
-      for (final item in data[key] as List) {
-        final id = item['id'] as String;
-        final name = item['name'] as String;
-        if (!RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(id) ||
-            result.containsKey(id) ||
-            name.trim().isEmpty) {
-          throw const FormatException('Invalid PDF option.');
-        }
-        result[id] = name;
-      }
-      return result;
-    }
+    return (
+      themes: _pdfChoices(data['themes']),
+      fonts: _pdfChoices(data['fonts']),
+    );
+  }
 
-    return (themes: choices('themes'), fonts: choices('fonts'));
+  Map<String, String> _pdfChoices(dynamic rows) {
+    final result = <String, String>{};
+    for (final item in rows as List) {
+      final id = item['id'] as String;
+      final name = item['name'] as String;
+      if (!RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(id) ||
+          result.containsKey(id) ||
+          name.trim().isEmpty) {
+        throw const FormatException('Invalid PDF option.');
+      }
+      result[id] = name;
+    }
+    return result;
   }
 
   Future<Uint8List> exportPdf(

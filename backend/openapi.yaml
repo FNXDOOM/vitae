@@ -617,6 +617,66 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "Stale entry or order, invalid permutation or conflicting request key." }
         '413': { description: Request exceeds 256 KiB. }
+  /api/mobile/v1/profile/resume-settings:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getResumeSettings
+      summary: Read base résumé settings and future tailoring limits for one profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Available themes and built-in languages. Empty language means the default. Zero limits keep all entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, revision, themeId, language, fit, projects, items, themes, languages]
+                properties:
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  themeId: { type: string }
+                  language: { type: string }
+                  fit: { type: boolean }
+                  projects: { type: integer, minimum: 0, maximum: 20 }
+                  items: { type: integer, minimum: 0, maximum: 20 }
+                  themes: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
+                  languages: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: changeResumeSettings
+      summary: Update only specified settings against the current profile revision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              minProperties: 2
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                themeId: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
+                language: { type: string, description: A built-in language from GET or the empty string to reset. }
+                fit: { type: boolean }
+                projects: { type: integer, minimum: 0, maximum: 20 }
+                items: { type: integer, minimum: 0, maximum: 20 }
+      responses:
+        '204': { description: Saved or exact replay. Reload before another change. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale revision, missing theme, unresolved translation or conflicting receipt.' }
+        '413': { description: Request exceeds 2 KiB. }
+        '415': { description: Use application/json. }
   /api/mobile/v1/profile/target:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -3983,6 +4043,8 @@ components:
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.base: { type: boolean, default: false, description: Independently enabled standalone base resume export. }
         pdf.archive: { type: boolean, default: false, description: Export eligible tailored PDFs in the selected profile. }
+        profile.resume.read: { type: boolean, default: false }
+        profile.resume.change: { type: boolean, default: false }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

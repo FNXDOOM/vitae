@@ -42,6 +42,7 @@ type Config struct {
 	PDFRead                       bool
 	BasePDF                       bool
 	PDFArchive                    bool
+	ResumeSettings                bool
 	PDFChromium                   string
 	PDFStyles                     bool
 	Positions                     bool
@@ -178,6 +179,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PDF_READ":                &configuration.PDFRead,
 		"DOSSIER_GO_BASE_PDF":                &configuration.BasePDF,
 		"DOSSIER_GO_PDF_ARCHIVE":             &configuration.PDFArchive,
+		"DOSSIER_GO_RESUME_SETTINGS":         &configuration.ResumeSettings,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -282,6 +284,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.PDFArchive && (!configuration.Standalone || !configuration.PDFRead || configuration.PDFChromium == "") {
 		problems = append(problems, "DOSSIER_GO_PDF_ARCHIVE requires standalone PDF read and Chromium")
+	}
+	if configuration.ResumeSettings && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_RESUME_SETTINGS requires standalone mode")
 	}
 	if configuration.PDFStyles && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_PDF_STYLES requires standalone mode")

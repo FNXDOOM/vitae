@@ -301,7 +301,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 				return err
 			}
 		}
-		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget"
+		profileWriter := namespace == "entryOrder" || namespace == "askedSkills" || namespace == "profileTarget" || namespace == "resumeSettings"
 		if err := s.requireProfileAccess(ctx, tx, token, profile, now, profileWriter); err != nil {
 			return err
 		}

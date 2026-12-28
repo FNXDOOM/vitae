@@ -323,6 +323,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["profiles.manage.translation_status"] = s.config.Standalone && s.config.IndependentProfileTranslation && !identity.Web
 		allowed["profiles.manage.delete"] = !identity.ReadOnly && s.config.ProfileDeletion
 	}
+	if s.config.Standalone && s.config.ResumeSettings {
+		allowed["profile.resume.read"] = true
+		allowed["profile.resume.change"] = !identity.ReadOnly
+	}
 	if s.config.ProfileTarget {
 		allowed["profile.target.read"] = true
 		allowed["profile.target.change"] = !identity.ReadOnly
