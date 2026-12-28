@@ -26,6 +26,15 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	if _, err := parse(); err == nil {
 		t.Fatal("section edits outside standalone mode")
 	}
+	delete(env, "DOSSIER_GO_RESUME_SECTIONS")
+	env["DOSSIER_GO_DRAFT_APPEARANCE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("draft styles outside standalone mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DraftAppearance || cfg.PDFStyles || cfg.PDFRead {
+		t.Fatal("independent draft appearance flag", err)
+	}
 }
 
 func TestPDFChromiumConfiguration(t *testing.T) {

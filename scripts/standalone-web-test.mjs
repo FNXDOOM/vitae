@@ -106,8 +106,24 @@ try {
     ]);
     if (new URL(original.url()).searchParams.has("themeId")) throw Error("Temporary theme persisted");
     await click("Close documents");
-    await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   }
+  await page.getByRole("tab", { name: "Docs", exact: true }).click({ timeout: 10000 });
+  await page.getByRole("button", { name: /Review documents for Paper Works/ }).click({ timeout: 10000 });
+  await click("Draft appearance");
+  await click("Document theme Profile theme");
+  await page.getByLabel("Classic", { exact: true }).click({ timeout: 10000 });
+  const [appearance] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/draft-appearance?") && res.request().method() === "POST"),
+    click("Save appearance"),
+  ]);
+  if (appearance.status() !== 204 || !appearance.request().headers()["idempotency-key"]) {
+    throw Error(`Draft appearance failed: ${appearance.status()}`);
+  }
+  await click("Draft appearance");
+  await button("Document theme Classic").waitFor({ timeout: 10000 });
+  await click("Close");
+  await click("Close documents");
+  await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");
   await click("Dismiss");
   await click("Cancel");

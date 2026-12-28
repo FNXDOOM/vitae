@@ -405,6 +405,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
+	e.server.config.DraftAppearance = true
+	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
+		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
+	e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
+		VALUES ('web-resume','web-style','RESUME','[{"id":"summary","label":"Summary","text":"Draft proof"}]',?)`, decisionStamp)
 	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
 		renderer, err := pdf.NewChromium(executable, 25*time.Second)
 		if err != nil {
@@ -435,6 +440,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatalf("live Flutter browser: %v\n%s", err, output)
 	}
 	var dismissed bool
+	var styled bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND "themeId"='classic')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftAppearance:%')=1`).Scan(&styled); err != nil || !styled {
+		t.Fatal("browser appearance was not saved exactly once", err)
+	}
 	var savedSettings string
 	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)

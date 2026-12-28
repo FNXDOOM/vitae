@@ -44,6 +44,14 @@ The catalog does not enable `pdf.export`. Flutter keeps PDF preview, style selec
 
 With both capabilities enabled, open **Docs**, choose an application, expand its résumé or cover letter and select **PDF style**. Web applies the selected theme and fonts only to **Download styled PDF**. **Download PDF** uses the saved document style. Native preview allows remembering a choice on that device. Both downloads and shares use the validated attachment name, falling back to `Resume.pdf` or `Cover letter.pdf` when needed.
 
+## Saved draft appearance
+
+Enable `DOSSIER_GO_DRAFT_APPEARANCE=true` in standalone mode to expose **Draft appearance** in the documents view. This setting works independently of PDF rendering and temporary styles. `documents.appearance.read` includes read-only pairings. `documents.appearance.change` requires a writable pairing or a scoped browser session. The catalog includes installation-wide custom theme names.
+
+The editor applies a chosen theme to the draft’s résumé and cover letter. Leave different themes in place by changing only the résumé photo or layout. **Profile theme**, **Theme default** and **Profile preference** remove the corresponding overrides. Text, email, history and sent snapshots stay untouched. Archived applications, pending agent drafts and applications without printable documents are excluded. Legacy edits to sent copies remain outside this workflow.
+
+On a conflict, reload and review retained choices before saving. Unresolved rewrites and delivery records can block saving. After a connection failure, retry the exact request in the dialog or reopen the draft to check the saved choices. Disable the flag and restart to roll back. Existing columns and receipts remain readable; no schema rollback is needed.
+
 ## Independent PDF export
 
 In standalone mode, set both `DOSSIER_GO_PDF_READ=true` and `DOSSIER_GO_PDF_CHROMIUM` to the absolute path of a local Chromium or Chrome executable. The two settings independently enable `pdf.export`; the signed bridge and `DOSSIER_NEXT_INTERNAL_URL` are not used. If either setting is absent, the capability and route are unavailable and the process does not fall back to an external renderer.

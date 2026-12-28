@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 94 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 96 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -71,10 +71,10 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
 | sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
+| setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | setInterviewDate | `app/(app)/applications/[id]/interview-date.tsx`<br>`app/(app)/applications/board.tsx` | Retain | — | — | Gap |
-| setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | startCheckingRequirements | `app/(app)/applications/[id]/fit-summary.tsx` | Retain | — | — | Gap |
 | startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestRegenerationFullStackHTTPSAndStartup |

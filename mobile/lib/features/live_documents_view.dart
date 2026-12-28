@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'pdf_proof.dart';
+import 'draft_appearance.dart';
 
 import '../data/demo_data.dart';
 import '../data/live_api.dart';
@@ -23,6 +24,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
+    this.appearance = false,
+    this.changeAppearance = false,
     this.pdfOutput = const PdfOutput(),
     this.gmail = false,
     this.calendar = false,
@@ -44,6 +47,7 @@ class LiveDocumentsView extends StatefulWidget {
   final String? generateRevision;
   final bool pdf;
   final bool styles;
+  final bool appearance, changeAppearance;
   final PdfOutput pdfOutput;
   final bool gmail;
   final bool calendar;
@@ -1074,6 +1078,43 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
   }
 
+  Future<void> _appearance() async {
+    final generation = _scopeGeneration;
+    final owner = widget.isScopeCurrent;
+    final writable = widget.changeAppearance;
+    bool current() =>
+        mounted &&
+        generation == _scopeGeneration &&
+        (owner?.call() ?? true) &&
+        widget.appearance &&
+        widget.changeAppearance == writable &&
+        (!writable || _canStartAI);
+    if (!current() || _reading) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DraftAppearanceDialog(
+        api: widget.api,
+        device: widget.device,
+        profile: widget.profile,
+        application: widget.applicationId,
+        writable: writable,
+        current: current,
+      ),
+    );
+    if (saved != true || !current()) return;
+    _invalidatePreview();
+    setState(() {
+      _documentsFuture = _loadDocuments();
+      for (final kind in [DocumentKind.resume, DocumentKind.coverLetter]) {
+        if (_detailFutures.containsKey(kind)) {
+          _detailFutures[kind] = _loadDetail(kind);
+        }
+      }
+    });
+    widget.onRestore?.call();
+  }
+
   Future<({bool forget, Map<String, String> style})?> _chooseStyle(
     PdfStyles catalog,
     Map<String, String>? saved,
@@ -1390,6 +1431,16 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             }
             return Column(
               children: [
+                if (widget.appearance &&
+                    documents.any((doc) => doc.kind != DocumentKind.email))
+                  TextButton.icon(
+                    onPressed:
+                        _reading || widget.changeAppearance && !_canStartAI
+                        ? null
+                        : _appearance,
+                    icon: const Icon(Icons.palette_outlined),
+                    label: const Text('Draft appearance'),
+                  ),
                 for (final document in documents) _documentTile(document),
                 if (widget.generateRevision != null)
                   for (final kind in [

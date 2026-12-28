@@ -240,6 +240,8 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 			return !s.config.Activity
 		case "pdf-styles":
 			return !s.pdfStylesReady()
+		case "draft-appearance":
+			return !s.config.Standalone || !s.config.DraftAppearance
 		case "gmail":
 			return !s.savedMailReady()
 		case "calendar":

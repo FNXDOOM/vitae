@@ -534,6 +534,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       documentAIStatusEnabled: _capabilities['documents.aiStatus'] != false,
       pdf: _capabilities['pdf.export'] == true,
       styles: _capabilities['pdf.styles'] == true,
+      appearance:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.appearance.read'] == true,
+      changeAppearance: _capabilities['documents.appearance.change'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
@@ -590,6 +595,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.documentAIStatusEnabled == next.documentAIStatusEnabled &&
         open.pdf == next.pdf &&
         open.styles == next.styles &&
+        open.appearance == next.appearance &&
+        open.changeAppearance == next.changeAppearance &&
+        (!next.appearance ||
+            open.application.revision == next.application.revision) &&
         open.gmail == next.gmail &&
         open.webApplication == next.webApplication &&
         open.drafts == next.drafts &&
@@ -706,6 +715,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       generateRevision: scope.generate ? item.revision : null,
       pdf: scope.pdf,
       styles: proof && scope.styles,
+      appearance: scope.appearance,
+      changeAppearance: scope.changeAppearance,
       gmail: !proof && scope.gmail,
       calendar: !proof && scope.calendar,
       refineRevision: scope.refine ? item.revision : null,
@@ -2158,6 +2169,8 @@ class _LiveDetailsScope {
     required this.generate,
     required this.pdf,
     required this.styles,
+    required this.appearance,
+    required this.changeAppearance,
     required this.gmail,
     required this.webApplication,
     required this.drafts,
@@ -2184,6 +2197,7 @@ class _LiveDetailsScope {
   final bool generate;
   final bool pdf;
   final bool styles;
+  final bool appearance, changeAppearance;
   final bool gmail;
   final bool webApplication;
   final bool drafts;

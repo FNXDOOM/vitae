@@ -2784,6 +2784,69 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/draft-appearance:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getDraftAppearance
+      summary: Read saved appearance for an unsent draft with printable documents
+      description: Requires documents.appearance.read. No content, photos or document text are returned. An empty themeId follows the profile unless mixed is true.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Settings and available themes for this draft.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId, revision, themes, themeId, mixed, resume, layout, photo]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  themes: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
+                  themeId: { type: string }
+                  mixed: { type: boolean, description: The résumé and letter have different themes. }
+                  resume: { type: boolean, description: A résumé is present. }
+                  layout: { type: string, enum: [DEFAULT, THEME, SINGLE] }
+                  photo: { type: string, enum: [DEFAULT, SHOW, HIDE] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: changeDraftAppearance
+      summary: Save selected settings on the unsent draft
+      description: Requires documents.appearance.change. Supply at least one change. An explicit theme applies to all printable documents, including mixed drafts. Omit themeId to keep separate themes. Layout and photo require a résumé. Retry an uncertain write only with the same scope, body and key.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 2
+              required: [revision]
+              properties:
+                revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                themeId: { type: string, description: Available theme ID or empty string to follow the profile. }
+                layout: { type: string, enum: [DEFAULT, THEME, SINGLE] }
+                photo: { type: string, enum: [DEFAULT, SHOW, HIDE] }
+      responses:
+        '204':
+          description: Saved or previously committed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/mobile/v1/applications/{id}/pdf-styles:
     get:
       summary: List server themes and fonts available for a temporary PDF preview
@@ -4128,6 +4191,8 @@ components:
         profile.resume.change: { type: boolean, default: false }
         profile.resumeSections.read: { type: boolean, default: false }
         profile.resumeSections.change: { type: boolean, default: false }
+        documents.appearance.read: { type: boolean, default: false }
+        documents.appearance.change: { type: boolean, default: false }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }
