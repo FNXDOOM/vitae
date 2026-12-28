@@ -54,8 +54,9 @@ func (s *Store) QueuedUnitIDs(ctx context.Context, limit int) ([]string, error) 
 	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId"
-		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id
+		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
 		WHERE j.type='regenerate-unit' AND j.status='QUEUED' AND a.phase='QUEUED'
+		AND a.kind IN ('RESUME','COVER_LETTER')
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
 		ORDER BY j."createdAt",j.id LIMIT ?`), limit)
 	if err != nil {
@@ -95,9 +96,11 @@ func (s *Store) ClaimUnit(ctx context.Context, jobID string, now time.Time) (Uni
 		if status != "QUEUED" {
 			return nil
 		}
+		var kind, unitID string
 		err = tx.QueryRowContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt" SET phase='PREPARING'
-			WHERE "jobId"=? AND phase='QUEUED' AND "providerStarted"=FALSE AND "supersededAt" IS NULL
-			RETURNING "attemptRevision"`), jobID).Scan(&revision)
+			WHERE "jobId"=? AND "applicationId"=? AND kind IN ('RESUME','COVER_LETTER')
+			AND phase='QUEUED' AND "providerStarted"=FALSE AND "supersededAt" IS NULL
+			RETURNING "attemptRevision",kind,"unitId"`), jobID, storedApp).Scan(&revision, &kind, &unitID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -110,7 +113,8 @@ func (s *Store) ClaimUnit(ctx context.Context, jobID string, now time.Time) (Uni
 			return err
 		}
 		var stored unitJobInput
-		if !input.Valid || json.Unmarshal(input.Raw, &stored) != nil || stored.MobileScope == nil || stored.ApplicationID != storedApp {
+		if !input.Valid || json.Unmarshal(input.Raw, &stored) != nil || stored.MobileScope == nil || stored.ApplicationID != storedApp ||
+			string(stored.Document) != kind || stored.UnitID != unitID {
 			return fmt.Errorf("%w: invalid mobile input", ErrLegacyExecution)
 		}
 		execution.Scope = domain.UnitRegenerationScope{
@@ -169,12 +173,12 @@ func (s *Store) ClaimUnit(ctx context.Context, jobID string, now time.Time) (Uni
 	return execution, err == nil && execution.Scope.JobID != "", err
 }
 
-func (s *Store) reserveGoProviderTx(ctx context.Context, tx *sql.Tx, jobID string, attemptRevision int64, now time.Time) error {
+func (s *Store) reserveGoProviderTx(ctx context.Context, tx *sql.Tx, jobID, appID, kind, unitID string, attemptRevision int64, now time.Time) error {
 	return oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt"
 		SET phase='PROVIDER_STARTED',"providerStarted"=TRUE,"providerStartedAt"=?
-		WHERE "jobId"=? AND "attemptRevision"=? AND phase='PREPARING'
+		WHERE "jobId"=? AND "applicationId"=? AND kind=? AND "unitId"=? AND "attemptRevision"=? AND phase='PREPARING'
 		AND "providerStarted"=FALSE AND "supersededAt" IS NULL`),
-		now.UTC().Format("2006-01-02T15:04:05.000Z"), jobID, attemptRevision))
+		now.UTC().Format("2006-01-02T15:04:05.000Z"), jobID, appID, kind, unitID, attemptRevision))
 }
 
 func (s *Store) authorizeUnit(ctx context.Context, tx *sql.Tx, scope domain.UnitRegenerationScope, now time.Time) error {
@@ -198,7 +202,10 @@ func (s *Store) authorizeUnit(ctx context.Context, tx *sql.Tx, scope domain.Unit
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return s.checkOtherWriters(ctx, tx, scope.ApplicationID, scope.JobID, true)
 }
 
 // ReserveProvider commits the provider boundary before the HTTP call starts.
@@ -218,7 +225,8 @@ func (s *Store) ReserveUnitProvider(ctx context.Context, execution UnitExecution
 		if !ok || unit.Text != execution.From {
 			return ErrConflict
 		}
-		return s.reserveGoProviderTx(ctx, tx, execution.Scope.JobID, execution.Revision, now)
+		scope := execution.Scope
+		return s.reserveGoProviderTx(ctx, tx, scope.JobID, scope.ApplicationID, string(scope.Kind), scope.UnitID, execution.Revision, now)
 	})
 }
 

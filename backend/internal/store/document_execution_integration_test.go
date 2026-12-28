@@ -3,11 +3,37 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
+
+func TestDocumentReservationRequiresOriginalAttemptScope(t *testing.T) {
+	e, request, _ := documentFixture(t, "app-empty")
+	started, err := e.Store.StartDocumentJob(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution, claimed, err := e.Store.ClaimDocument(t.Context(), started.JobID, e.Now)
+	if err != nil || !claimed {
+		t.Fatal("claim", err)
+	}
+	profile, err := e.Store.DocumentProfileSnapshot(t.Context(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.SourceFingerprint = profile.Fingerprint
+	e.Exec(`UPDATE "MobileRegenerationAttempt" SET "applicationId"='app-other' WHERE "jobId"=?`, started.JobID)
+	if err := e.Store.ReserveDocumentProvider(t.Context(), execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("changed document scope dispatched: %v", err)
+	}
+	e.Exec(`UPDATE "MobileRegenerationAttempt" SET "applicationId"='app-empty' WHERE "jobId"=?`, started.JobID)
+	if err := e.Store.ReserveDocumentProvider(t.Context(), execution, e.Now); err != nil {
+		t.Fatal("original scope could not reserve", err)
+	}
+}
 
 func TestDocumentClaimIsSingleAndProviderStopIsUnknown(t *testing.T) {
 	e, request, _ := documentFixture(t, "app-empty")

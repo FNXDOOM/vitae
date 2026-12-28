@@ -20,7 +20,7 @@ func (w *UnitWorker) ProcessDocument(ctx context.Context, job string) error {
 	}
 	execution, claimed, err := w.store.ClaimDocument(ctx, job, time.Now().UTC())
 	if err != nil || !claimed {
-		return err
+		return w.rejectInvalidRewrite(ctx, job, err)
 	}
 	var executionErr error
 	if execution.Changed {

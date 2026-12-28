@@ -125,6 +125,9 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	if !matchesDocumentJob(input.Raw, scope) {
 		return ErrConflict
 	}
+	if err := s.checkOtherWriters(ctx, tx, scope.ApplicationID, scope.JobID, false); err != nil {
+		return err
+	}
 	if err := lockDocumentSource(ctx, tx, s, execution); err != nil {
 		return err
 	}
@@ -162,7 +165,7 @@ func (s *Store) ReserveDocumentProvider(ctx context.Context, execution DocumentE
 		if err := s.verifyDocumentInputs(ctx, tx, execution); err != nil {
 			return err
 		}
-		return s.reserveGoProviderTx(ctx, tx, execution.Scope.JobID, execution.AttemptRevision, now)
+		return s.reserveGoProviderTx(ctx, tx, execution.Scope.JobID, execution.Scope.ApplicationID, "DOCUMENT_AI", "application", execution.AttemptRevision, now)
 	})
 	if changed {
 		return ErrConflict

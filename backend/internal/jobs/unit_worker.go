@@ -323,6 +323,17 @@ func (w *UnitWorker) loop(enabled EnabledQueues) {
 	}
 }
 
+// A failed claim rolls back to QUEUED. Retire only permanent input failures
+// before dispatch, or the same oldest row will consume every free slot.
+// Keep the lease and cancellation on this write; leave transient failures queued.
+func (w *UnitWorker) rejectInvalidRewrite(ctx context.Context, job string, err error) error {
+	if !errors.Is(err, store.ErrLegacyExecution) && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	_, stopErr := w.store.StopGoJob(ctx, job, "QUEUED", time.Now().UTC())
+	return errors.Join(err, stopErr)
+}
+
 // Process executes exactly one claim. No raw provider answer or error is
 // written to the Job record by this function.
 func (w *UnitWorker) Process(ctx context.Context, job string) error {
@@ -331,7 +342,7 @@ func (w *UnitWorker) Process(ctx context.Context, job string) error {
 	}
 	execution, claimed, err := w.store.ClaimUnit(ctx, job, time.Now().UTC())
 	if err != nil || !claimed {
-		return err
+		return w.rejectInvalidRewrite(ctx, job, err)
 	}
 	var generateErr error
 	if execution.Changed {

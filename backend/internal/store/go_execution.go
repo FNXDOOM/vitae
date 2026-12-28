@@ -9,16 +9,39 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
+// Legacy batch writers do not have mobile attempts. Check active jobs at
+// submission, dispatch and commit. Independent units may run concurrently.
+func (s *Store) checkOtherWriters(ctx context.Context, tx *sql.Tx, app, job string, unit bool) error {
+	var active bool
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "Job"
+		WHERE "applicationId"=? AND id<>? AND status IN ('QUEUED','RUNNING')
+		AND (type IN ('write-documents','write-document','refine') OR (type='regenerate-unit' AND NOT ?)))`),
+		app, job, unit).Scan(&active); err != nil {
+		return err
+	}
+	if active {
+		return ErrLegacyExecution
+	}
+	return nil
+}
+
 // StopGoJob is shared by unit and document workers. It only targets jobs in
 // the explicit Go registry; raw provider errors never reach these records.
 func (s *Store) StopGoJob(ctx context.Context, jobID, expectedStatus string, now time.Time) (bool, error) {
 	var stopped bool
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		stopped = false
 		if expectedStatus != "QUEUED" && expectedStatus != "RUNNING" {
 			return ErrValidation
 		}
 		var owned bool
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "GoJobExecution" WHERE "jobId"=?)`), jobID).Scan(&owned); err != nil {
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "GoJobExecution" g
+			JOIN "Job" j ON j.id=g."jobId"
+			JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
+			WHERE j.id=? AND ((j.type='regenerate-unit' AND a.kind IN ('RESUME','COVER_LETTER'))
+				OR (j.type IN ('write-document','refine') AND a.kind='DOCUMENT_AI' AND a."unitId"='application'))
+			AND a."supersededAt" IS NULL AND (? OR (a.phase='QUEUED' AND a."providerStarted"=false)))`),
+			jobID, expectedStatus == "RUNNING").Scan(&owned); err != nil {
 			return err
 		}
 		if !owned {
@@ -37,7 +60,7 @@ func (s *Store) StopGoJob(ctx context.Context, jobID, expectedStatus string, now
 			WHERE "jobId"=? AND "supersededAt" IS NULL RETURNING phase,"attemptRevision"`), jobID).Scan(&phase, &revision); err != nil {
 			return err
 		}
-		before := phase == "QUEUED" || (phase == "PREPARING" && expectedStatus == "RUNNING")
+		before := (phase == "QUEUED" && expectedStatus == "QUEUED") || (phase == "PREPARING" && expectedStatus == "RUNNING")
 		target := "FAILED_PRE_PROVIDER"
 		if !before {
 			target = "QUARANTINED"

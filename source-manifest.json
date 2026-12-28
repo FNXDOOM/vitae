@@ -1013,7 +1013,7 @@
   ],
   "backend/internal/jobs/document_worker.go": [
     "100644",
-    "ff19e74377b9ba16d84a8b3ab2c1db60586860b9c0b2bd73434e64abbc5a1f23"
+    "01c5ae42e49413740dca0f4f0dd394fdaf25a08248a292f8155d0467f82389d8"
   ],
   "backend/internal/jobs/document_worker_integration_test.go": [
     "100644",
@@ -1047,13 +1047,17 @@
     "100644",
     "d74de6a0c1c1bb6c1b05743918ed3ef290a06bfac373e4429400a04fdf23a9d7"
   ],
+  "backend/internal/jobs/queue_progress_integration_test.go": [
+    "100644",
+    "1dbd39a176d8939c711d27588f7bc343a18a29048b56612848145ab3d3760586"
+  ],
   "backend/internal/jobs/translation_sql_integration_test.go": [
     "100644",
     "8bbffd98c5777d2b61fd8b66a1644035139f667707cdfa0be08f6489bcaf8c8d"
   ],
   "backend/internal/jobs/unit_worker.go": [
     "100644",
-    "68b751ab485fe3ef5650ff36dfc4019c5c834d19bc31c799bff5ef8b7fbd9590"
+    "ff02fb074d8aa91a5b191de6e0fd27fd4863b597b046d38a9ae8655d210fc257"
   ],
   "backend/internal/jobs/unit_worker_integration_test.go": [
     "100644",
@@ -1665,7 +1669,7 @@
   ],
   "backend/internal/store/document_command.go": [
     "100644",
-    "571ccfd55e95fd695c4f0c7ec5ba30c2d259cbb6cb7337d4f3c9eb0fbbb60b62"
+    "c5bd0249c89cf9924ca83aae09438d9e402c69553708aa6fd74260594fc66e18"
   ],
   "backend/internal/store/document_command_integration_test.go": [
     "100644",
@@ -1681,11 +1685,11 @@
   ],
   "backend/internal/store/document_execution.go": [
     "100644",
-    "09daf2f3041adafb48825e3cec5f263fb41b8d3fbc73d62721db21f1a02733b6"
+    "26ef265141f9e79779dd1543be778d48f206185e5f147396dda3ec81572e863c"
   ],
   "backend/internal/store/document_execution_integration_test.go": [
     "100644",
-    "02df40e806c4f3cf4ea2f97c7d764c95f42d6cb9adad6fa7da503e2250bf3a8a"
+    "e4eb35a7e8a766664d8e503ddc92ec57b39d536eeb6d9a0d19824704f265c9c9"
   ],
   "backend/internal/store/document_facts.go": [
     "100644",
@@ -1781,7 +1785,7 @@
   ],
   "backend/internal/store/document_source.go": [
     "100644",
-    "50c735e173833429ee282426de0b502ecc8888ce43461e8427489ab78b127d3a"
+    "fdc54dc1a6339e74eecc4125caa6b65b9505a23c2344baea89181132e4946b96"
   ],
   "backend/internal/store/draft_appearance.go": [
     "100644",
@@ -1841,7 +1845,7 @@
   ],
   "backend/internal/store/go_execution.go": [
     "100644",
-    "5ba610e91de4efc7850bf3f1e6dd29d50812768847b3a3f21e4cafb137abbd99"
+    "f1468fe992b52fb81315a06db3f7e882d7662dac239997328aefaf199baed2ca"
   ],
   "backend/internal/store/inbox.go": [
     "100644",
@@ -2165,11 +2169,11 @@
   ],
   "backend/internal/store/unit_command.go": [
     "100644",
-    "d1d358eca466de495fd5bcf8cc7b56c6298b303beb3f1b3f61b1c46c6246960a"
+    "7ca55bb86354f7f2921db5fc14e1273eec7dfc94234814c0a668d0d228fd0180"
   ],
   "backend/internal/store/unit_command_integration_test.go": [
     "100644",
-    "d42c95b46af9d55dd45709a6b2ec7d62e713f3c3826ced6f970bde7f8da19b4c"
+    "7de048eb807616b2141af1f917b93404f389109a102373dcccfd0ce0613b1c5b"
   ],
   "backend/internal/store/unit_context.go": [
     "100644",
@@ -2177,7 +2181,7 @@
   ],
   "backend/internal/store/unit_execution.go": [
     "100644",
-    "d54721ebd31ef6c79a7c9981136b82936b99cc10bb660f844ff1ab203b39ab36"
+    "09524bb83c11594535b561b214ea2f10598b28d589ee511cfeef9bfadf15aef5"
   ],
   "backend/internal/store/web_applications.go": [
     "100644",
@@ -2437,7 +2441,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "cdf00cc6de6fb64b380c887651ba12ca02c08fbbe2f317d23f52ccce4a2f820b"
+    "137b8ffb02062d56503d6d11b5808ca5354b505c02da3dffc0bb2c3b11a38984"
   ],
   "docs/WORKSPACE.md": [
     "100644",

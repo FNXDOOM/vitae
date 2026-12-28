@@ -142,12 +142,8 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		if hasPending {
 			return ErrConflict
 		}
-		var active bool
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "Job" WHERE "applicationId"=? AND type IN ('write-document','refine','regenerate-unit') AND status IN ('QUEUED','RUNNING'))`), request.Scope.ApplicationID).Scan(&active); err != nil {
+		if err := s.checkOtherWriters(ctx, tx, request.Scope.ApplicationID, "", false); err != nil {
 			return err
-		}
-		if active {
-			return ErrLegacyExecution
 		}
 		whole, err := s.lockUnitCurrent(ctx, tx, request.Scope.ApplicationID, "DOCUMENT_AI", "application")
 		if err != nil {

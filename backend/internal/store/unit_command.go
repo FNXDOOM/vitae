@@ -88,12 +88,9 @@ func (s *Store) StartUnitRegeneration(ctx context.Context, r UnitStartRequest) (
 		}
 		// Both runtimes use an application no-op write as their serialization point.
 		var locked int
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*) FROM "Application"
-			WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`),
-			r.Scope.ApplicationID, r.Scope.ProfileID).Scan(&locked); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Application" SET id=id WHERE id=?`), r.Scope.ApplicationID); err != nil {
+		if err := tx.QueryRowContext(ctx, s.rebind(`UPDATE "Application" SET id=id
+			WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false RETURNING 1`),
+			r.Scope.ApplicationID, r.Scope.ProfileID).Scan(&locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err := s.requireWritableToken(ctx, tx, r.Scope.TokenID, r.Now); err != nil {
@@ -132,6 +129,9 @@ func (s *Store) StartUnitRegeneration(ctx context.Context, r UnitStartRequest) (
 		}
 		if whole != nil && whole.phase != "SUCCEEDED" {
 			return ErrConflict
+		}
+		if err := s.checkOtherWriters(ctx, tx, r.Scope.ApplicationID, "", true); err != nil {
+			return err
 		}
 		current, err := s.lockUnitCurrent(ctx, tx, r.Scope.ApplicationID, string(r.Scope.Kind), r.Scope.UnitID)
 		if err != nil {
@@ -222,10 +222,7 @@ func (s *Store) StartUnitRegeneration(ctx context.Context, r UnitStartRequest) (
 			result = UnitStartResult{JobID: active[0].id}
 			return nil
 		}
-		if current != nil && current.phase != "SUCCEEDED" && current.phase != "FAILED_PRE_PROVIDER" {
-			return ErrConflict
-		}
-		if current != nil && current.phase == "FAILED_PRE_PROVIDER" {
+		if current != nil && current.phase != "SUCCEEDED" {
 			return ErrConflict
 		}
 		jobID, err := randomid.New("job_")

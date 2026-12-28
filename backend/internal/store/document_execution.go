@@ -74,7 +74,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId"
-		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id
+		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
 		WHERE j.type IN ('write-document','refine') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
@@ -137,8 +137,8 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			}
 		}
 		if err := tx.QueryRowContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt" SET phase='PREPARING'
-			WHERE "jobId"=? AND phase='QUEUED' AND kind='DOCUMENT_AI' AND "unitId"='application'
-			AND "providerStarted"=FALSE AND "supersededAt" IS NULL RETURNING "attemptRevision"`), jobID).Scan(&execution.AttemptRevision); errors.Is(err, sql.ErrNoRows) {
+			WHERE "jobId"=? AND "applicationId"=? AND phase='QUEUED' AND kind='DOCUMENT_AI' AND "unitId"='application'
+			AND "providerStarted"=FALSE AND "supersededAt" IS NULL RETURNING "attemptRevision"`), jobID, storedApp).Scan(&execution.AttemptRevision); errors.Is(err, sql.ErrNoRows) {
 			execution = DocumentExecution{}
 			return nil
 		} else if err != nil {
@@ -156,7 +156,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT "profileId",language,tone,"postingText",frozen,extracted,match,company,location,"updatedAt"
 			FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), storedApp, input.Source.ProfileID).
 			Scan(&execution.ProfileID, &execution.Language, &execution.Tone, &execution.PostingText, &frozen, &extracted, &match, &execution.Company, &execution.Location, new(timestamp)); err != nil {
-			return err
+			return notFoundOrWrap("document application", err)
 		}
 		execution.Frozen = append([]byte(nil), frozen.Raw...)
 		execution.Extracted = append([]byte(nil), extracted.Raw...)
@@ -181,7 +181,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		var written string
 		if execution.Operation == DocumentRefine && execution.Scope.Kind == domain.DocumentKindResume {
 			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT COALESCE("writtenWith",'') FROM "Document" WHERE id=?`), execution.Original.ID).Scan(&written); err != nil {
-				return err
+				return notFoundOrWrap("original document", err)
 			}
 			execution.OriginalWrittenWith = written
 		}

@@ -257,6 +257,73 @@ func TestGoUnitRechecksPermissionBeforeDispatchAndCommit(t *testing.T) {
 	}
 }
 
+func TestGoUnitAndDocumentRefuseLegacyBatch(t *testing.T) {
+	e, unit, _ := unitFixture(t)
+	d, document, _ := documentFixture(t, "app-empty")
+	for _, status := range []string{"QUEUED", "RUNNING"} {
+		for _, fixture := range []*storetest.Env{e, d} {
+			app := "app-sent"
+			if fixture == d {
+				app = "app-empty"
+			}
+			fixture.SeedJob(storetest.JobFixture{ID: "batch-" + status, ApplicationID: app, Key: "batch-" + status, Type: "write-documents", Status: status, Input: `{}`})
+		}
+		if _, err := e.Store.StartUnitRegeneration(t.Context(), unit); !errors.Is(err, store.ErrLegacyExecution) {
+			t.Fatalf("unit with %s batch: %v", status, err)
+		}
+		if _, err := d.Store.StartDocumentJob(t.Context(), document); !errors.Is(err, store.ErrLegacyExecution) {
+			t.Fatalf("document with %s batch: %v", status, err)
+		}
+		for _, fixture := range []*storetest.Env{e, d} {
+			fixture.Exec(`UPDATE "Job" SET status='DONE' WHERE type='write-documents'`)
+		}
+	}
+	u := claimUnit(t, e, startUnit(t, e, unit).JobID)
+	started, err := d.Store.StartDocumentJob(t.Context(), document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, claimed, err := d.Store.ClaimDocument(t.Context(), started.JobID, d.Now)
+	if err != nil || !claimed {
+		t.Fatal("claim", err)
+	}
+	snapshot, err := d.Store.DocumentProfileSnapshot(t.Context(), full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full.SourceFingerprint = snapshot.Fingerprint
+	for _, fixture := range []*storetest.Env{e, d} {
+		fixture.Exec(`UPDATE "Job" SET status='RUNNING' WHERE id='batch-RUNNING'`)
+	}
+	if err := e.Store.ReserveUnitProvider(t.Context(), u, e.Now); !errors.Is(err, store.ErrLegacyExecution) {
+		t.Fatal("batch appeared before unit dispatch", err)
+	}
+	if err := d.Store.ReserveDocumentProvider(t.Context(), full, d.Now); !errors.Is(err, store.ErrLegacyExecution) {
+		t.Fatal("batch appeared before document dispatch", err)
+	}
+}
+
+func TestGoUnitReservationRequiresOriginalAttemptScope(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	id := startUnit(t, e, request).JobID
+	execution := claimUnit(t, e, id)
+	e.Exec(`UPDATE "MobileRegenerationAttempt" SET "unitId"='experience:1' WHERE "jobId"=?`, id)
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("changed unit scope dispatched: %v", err)
+	}
+	e.Exec(`UPDATE "MobileRegenerationAttempt" SET "unitId"='summary',"applicationId"='app-other' WHERE "jobId"=?`, id)
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("changed application dispatched: %v", err)
+	}
+	e.Exec(`UPDATE "MobileRegenerationAttempt" SET "applicationId"='app-sent' WHERE "jobId"=?`, id)
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now); err != nil {
+		t.Fatal("original scope could not reserve", err)
+	}
+	if stopped, err := e.Store.StopGoJob(t.Context(), id, "QUEUED", e.Now); err != nil || stopped {
+		t.Fatal("late rejection stopped a running job", err)
+	}
+}
+
 func TestGoUnitUnknownAndPreProviderOutcomeCannotBeOverwritten(t *testing.T) {
 	e, request, _ := unitFixture(t)
 	stopped, err := e.Store.StopUnit(t.Context(), startUnit(t, e, request).JobID, "QUEUED", e.Now.Add(time.Second))
