@@ -19,7 +19,15 @@ func TestPDFChromiumConfiguration(t *testing.T) {
 	}
 	env["DOSSIER_GO_PDF_READ"] = "true"
 	configuration, err := parse()
-	if err != nil || configuration.PDFChromium == "" || configuration.PDFStyles {
+	if err != nil || configuration.PDFChromium == "" || configuration.PDFStyles || configuration.BasePDF {
 		t.Fatalf("PDF configuration: %+v, %v", configuration, err)
+	}
+	env["DOSSIER_GO_BASE_PDF"] = "true"
+	if enabled, err := parse(); err != nil || !enabled.BasePDF {
+		t.Fatal("base PDF opt-in unavailable", err)
+	}
+	delete(env, "DOSSIER_GO_PDF_CHROMIUM")
+	if _, err := parse(); err == nil {
+		t.Fatal("base PDF accepted without Chromium")
 	}
 }

@@ -52,7 +52,9 @@ Theme and font overrides remain temporary and do not change the saved document. 
 
 Chromium 159 comparison fixtures produced identical legacy/standalone screenshots and extracted text/page counts for Arabic résumé/letter, Japanese sidebar résumé/letter and long résumé/letter, including a three-page letter. Production rendering requires no Node.js, Next.js or React runtime, and no web page from the legacy server. The optional legacy comparison tooling still uses Node only as a test fixture.
 
-To disable only export, clear `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM` and restart. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
+Set `DOSSIER_GO_BASE_PDF=true` to add **Base résumé PDF** to the Flutter profile menu (`pdf.base`). The standalone `GET /api/mobile/v1/profile/resume.pdf?profileId=…` accepts a single profile ID, including from an active read-only pairing or scoped browser session. It uses saved language, sections, theme, photo visibility and filename settings. With fit enabled, up to four tighter layouts follow the original if needed, within one 25-second deadline. All render inputs and access are checked again before release. Native clients preview and share the same bytes. Web downloads directly.
+
+To disable only base export, clear `DOSSIER_GO_BASE_PDF` and restart. Clear that flag before disabling `DOSSIER_GO_PDF_READ` and `DOSSIER_GO_PDF_CHROMIUM`. Keep `DOSSIER_GO_PDF_STYLES` separately enabled if the catalog is wanted. Existing documents, themes and receipts need no schema rollback.
 
 Run the renderer as an unprivileged user. Go refuses renderer startup as root. Queue time counts toward the render deadline. An oversized PDF returns HTTP 413 without any document bytes.
 

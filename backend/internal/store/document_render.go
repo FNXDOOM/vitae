@@ -122,12 +122,16 @@ func (s *Store) documentRenderTx(ctx context.Context, tx *sql.Tx, applicationID,
 	if photo.Valid && !photo.Bool {
 		return nil
 	}
+	return s.resumePhotoTx(ctx, tx, result, photo.Valid && photo.Bool)
+}
+
+func (s *Store) resumePhotoTx(ctx context.Context, tx *sql.Tx, result *DocumentRenderContext, force bool) error {
 	// Photos always come from live profile fields, even on a sent copy.
 	var src string
-	err = tx.QueryRowContext(ctx, s.rebind(`SELECT "value" FROM "ProfileField"
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT "value" FROM "ProfileField"
 			WHERE "key" = 'photo' AND length("value") <= 700000
 			AND (? OR NOT EXISTS (SELECT 1 FROM "ProfileField"
-				WHERE "key" = 'photoOnResumes' AND "value" = 'false'))`), photo.Valid && photo.Bool).Scan(&src)
+				WHERE "key" = 'photoOnResumes' AND "value" = 'false'))`), force).Scan(&src)
 	if err == sql.ErrNoRows {
 		return nil
 	}

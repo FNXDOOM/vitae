@@ -459,6 +459,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["pdf.styles"] = true
 	}
 	allowed["pdf.export"] = s.pdfReady()
+	if s.basePDFReady() {
+		allowed["pdf.base"] = true
+	}
 	if s.config.NextInternalURL != "" {
 		if s.config.GmailRead {
 			if s.config.GmailDelivery && !identity.ReadOnly {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'reply_editor.dart';
@@ -13,6 +14,7 @@ import '../data/position.dart';
 import '../data/search_receipt_store.dart';
 import 'live_positions.dart';
 import 'portal_search.dart';
+import 'pdf_proof.dart';
 import 'live_activity.dart';
 import 'live_details_editor.dart';
 import 'saved_mail.dart';
@@ -63,6 +65,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   final _regenerationStore = RegenerationAttemptStore();
   final _detailsScope = ValueNotifier<_LiveDetailsScope?>(null);
   int _detailsGeneration = 0;
+  Completer<void>? _basePreview;
+  void _invalidateBasePreview() {
+    _basePreview?.complete();
+    _basePreview = null;
+  }
+
   LiveApi? _api;
   Pairing? _pairing;
   Device? _device;
@@ -123,6 +131,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _invalidateBasePreview();
     WidgetsBinding.instance.removeObserver(this);
     _detailsGeneration += 1;
     _detailsScope.dispose();
@@ -240,6 +249,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _capabilities['documents.regenerateUnit'] == true;
 
   void _clear() {
+    _invalidateBasePreview();
     _device = null;
     _pairing = null;
     _profile = null;
@@ -360,6 +370,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _dashboard = dashboard;
     final saveSelection =
         remember && (_profile != profile || _pendingSelection != null);
+    if (_profile != profile || capabilities['pdf.base'] != true) {
+      _invalidateBasePreview();
+    }
     _profiles = profiles;
     _profile = profile;
     _pendingSelection = null;
@@ -1533,6 +1546,58 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _baseResume(String profile) async {
+    final device = _device!, api = _api!;
+    bool current() =>
+        mounted &&
+        identical(device, _device) &&
+        identical(api, _api) &&
+        _profile == profile &&
+        _capabilities['pdf.base'] == true;
+    BasePdf? download;
+    await _run(() async {
+      try {
+        download = await api.baseResumePdf(device, profile);
+        if (kIsWeb && current()) {
+          final file = download!;
+          await const PdfOutput().share(file.bytes, file.filename);
+        }
+      } catch (_) {
+        if (mounted && current()) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not export this résumé. Refresh the profile and try again.',
+              ),
+            ),
+          );
+        }
+      }
+    });
+    final file = download;
+    if (kIsWeb || !mounted || !current() || file == null) return;
+    final invalidated = Completer<void>();
+    _basePreview = invalidated;
+    final canvas = DossierScope.of(context).palette.canvas;
+    try {
+      await showDialog<void>(
+        context: context,
+        useSafeArea: false,
+        builder: (_) => PdfProof(
+          bytes: file.bytes,
+          title: 'Base résumé',
+          filename: file.filename,
+          output: const PdfOutput(),
+          current: current,
+          invalidated: invalidated.future,
+          canvas: canvas,
+        ),
+      );
+    } finally {
+      if (identical(_basePreview, invalidated)) _invalidateBasePreview();
+    }
+  }
+
   Widget _profileMenu(String profile) {
     final api = _api!;
     final device = _device!;
@@ -1648,6 +1713,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     };
     Future<void> open(String label) async {
       if (!mounted || _busy || _profile != profile || _device != device) return;
+      if (label == 'Base résumé PDF') {
+        if (_capabilities['pdf.base'] == true) await _baseResume(profile);
+        return;
+      }
       if (label == 'Manage profiles') {
         final selected = await Navigator.push<String>(
           context,
@@ -1676,8 +1745,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
     }
 
-    if (screens.length == 1 ||
-        screens.length == 2 && screens.containsKey('Skills')) {
+    final base = _capabilities['pdf.base'] == true;
+    if (!base &&
+        (screens.length == 1 ||
+            screens.length == 2 && screens.containsKey('Skills'))) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1700,6 +1771,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       icon: const Icon(Icons.person_outline),
       onSelected: open,
       itemBuilder: (_) => [
+        if (base)
+          const PopupMenuItem(
+            value: 'Base résumé PDF',
+            child: Text('Base résumé PDF'),
+          ),
         for (final label in screens.keys)
           PopupMenuItem(value: label, child: Text(label)),
       ],

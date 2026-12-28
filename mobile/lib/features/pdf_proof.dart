@@ -31,11 +31,13 @@ class PdfProof extends StatefulWidget {
     required this.current,
     required this.invalidated,
     required this.canvas,
+    this.filename,
     this.remember,
   });
 
   final Uint8List bytes;
   final String title;
+  final String? filename;
   final PdfOutput output;
   final bool Function() current;
   final Future<void> invalidated;
@@ -91,9 +93,11 @@ class _PdfProofState extends State<PdfProof> {
     if (!mounted || stale) return;
     release();
     setState(() {
-      ready = false;
-      problem =
-          'Could not preview this PDF. Close the preview to read the saved text or share the original file.';
+      // Base résumés have no separate share action outside this preview.
+      ready = widget.filename != null;
+      problem = ready
+          ? 'Could not preview this PDF. You can still share the original file.'
+          : 'Could not preview this PDF. Close the preview to read the saved text or share the original file.';
     });
   }
 
@@ -157,7 +161,10 @@ class _PdfProofState extends State<PdfProof> {
       problem = null;
     });
     try {
-      await widget.output.share(widget.bytes, '${widget.title}.pdf');
+      await widget.output.share(
+        widget.bytes,
+        widget.filename ?? '${widget.title}.pdf',
+      );
     } catch (_) {
       if (mounted) setState(() => problem = 'Could not open the share sheet.');
     } finally {

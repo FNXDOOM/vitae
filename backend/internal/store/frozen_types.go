@@ -211,6 +211,8 @@ type snapshotSectionLayout struct {
 
 type snapshotProfileSettings struct {
 	BaseThemeID     string
+	ResumeLanguage  string
+	FitBaseResume   bool
 	ResumeSections  snapshotSectionLayout
 	ExperienceOrder string
 	ProjectOrder    string
@@ -269,6 +271,10 @@ func parseSnapshotProfileSettings(raw jsonColumn) snapshotProfileSettings {
 	}
 	if value, ok := text("baseThemeId"); ok {
 		settings.BaseThemeID = value
+	}
+	settings.ResumeLanguage, _ = text("resumeLanguage")
+	if value, ok := text("fitBaseResume"); ok {
+		settings.FitBaseResume = settingFlag(map[string]string{"fitBaseResume": value}, "fitBaseResume", false)
 	}
 	if value, ok := text("resumeSections"); ok {
 		if layout, err := parseSnapshotSectionLayout([]byte(value)); err == nil {

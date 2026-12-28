@@ -26,6 +26,7 @@ part 'custom_sections.dart';
 
 typedef Json = Map<String, dynamic>;
 typedef PortalResult = ({String status, int found, bool more});
+typedef BasePdf = ({Uint8List bytes, String filename});
 typedef ProfileSkill = ({String name, String group});
 typedef SkillList = ({String revision, List<ProfileSkill> items});
 typedef ProfileLanguage = ({String id, String name, String level});
@@ -2286,11 +2287,29 @@ class LiveApi {
         'revision': detail.revision,
       },
     );
+    return (await _pdfDownload(device, url)).bytes;
+  }
+
+  Future<BasePdf> baseResumePdf(Device device, String profile) {
+    if (device.origin != origin ||
+        !RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(profile)) {
+      throw const FormatException('Invalid export scope.');
+    }
+    return _pdfDownload(
+      device,
+      origin.replace(
+        path: '/api/mobile/v1/profile/resume.pdf',
+        queryParameters: {'profileId': profile},
+      ),
+    );
+  }
+
+  Future<BasePdf> _pdfDownload(Device device, Uri url) async {
     final request = http.Request('GET', url)..followRedirects = false;
     request.headers.addAll(device._credentials);
     final response = await _client
         .send(request)
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 30));
     final bytes = BytesBuilder(copy: false);
     final chunks = StreamIterator(response.stream);
     try {
@@ -2316,7 +2335,32 @@ class LiveApi {
         ).trimRight().endsWith('%%EOF')) {
       throw const FormatException('Incomplete PDF.');
     }
-    return data;
+    var filename = 'Resume.pdf';
+    final encoded = RegExp(
+      r"filename\*=UTF-8''([^;]+)",
+    ).firstMatch(response.headers['content-disposition'] ?? '')?.group(1);
+    if (encoded != null && encoded.length <= 1500) {
+      try {
+        final name = Uri.decodeComponent(encoded);
+        if (name.endsWith('.pdf') &&
+            !name.startsWith('.') &&
+            utf8.encode(name).length <= 255 &&
+            !RegExp(
+              r'[/\\:*?"<>|\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]',
+            ).hasMatch(name) &&
+            !RegExp(
+              r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])\.',
+              caseSensitive: false,
+            ).hasMatch(name)) {
+          filename = name;
+        }
+      } on FormatException {
+        // Retain the local filename if the server supplied invalid UTF-8.
+      } on ArgumentError {
+        // Invalid percent encoding.
+      }
+    }
+    return (bytes: data, filename: filename);
   }
 
   Future<ReplyDraft?> openReply(

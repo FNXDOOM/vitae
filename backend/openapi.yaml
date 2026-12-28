@@ -2663,6 +2663,24 @@ paths:
                   fonts: { type: array, items: { $ref: '#/components/schemas/PdfChoice' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/mobile/v1/profile/resume.pdf:
+    get:
+      summary: Export the selected profile's base resume using its saved style and fit preference
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      responses:
+        '200':
+          description: Complete PDF attachment up to 16 MiB.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { description: Choose exactly one profile. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: PDF exceeds the download limit. }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/mobile/v1/applications/{id}/documents/{kind}/pdf:
     get:
       summary: Export the selected document revision using the configured print renderer
@@ -3943,6 +3961,7 @@ components:
           description: True when a signed bridge or fully configured independent unit executor exists and a writable personal device may use it. Standalone browser-cookie callers are excluded; read-only status for their own work may remain available.
         documents.refine: { type: boolean, example: false, description: Only exposed when the corresponding generation/refinement executor is available to the writable paired device. Status checks do not grant new work. }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
+        pdf.base: { type: boolean, default: false, description: Independently enabled standalone base resume export. }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

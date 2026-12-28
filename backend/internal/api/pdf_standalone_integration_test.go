@@ -17,6 +17,71 @@ import (
 	pdfrenderer "github.com/FNXDOOM/vitae/backend/internal/pdf"
 )
 
+func TestStandaloneBasePDF(t *testing.T) {
+	e := standaloneAPI(t)
+	const path = "/api/mobile/v1/profile/resume.pdf?profileId=profile-1"
+	token := e.issueToken(t, true)
+	headers := bearer(token)
+	get := func(path string, want int) []byte {
+		t.Helper()
+		r := e.request(t, "GET", path, nil, headers)
+		if r.Code != want {
+			t.Fatalf("%s: %d, want %d", path, r.Code, want)
+		}
+		if want == 200 && (r.Header().Get("Content-Type") != "application/pdf" || !strings.Contains(r.Header().Get("Content-Disposition"), ".pdf")) {
+			t.Fatal("missing download headers")
+		}
+		if want != 200 && bytes.Contains(r.Body.Bytes(), []byte("%PDF-")) {
+			t.Fatal("partial download")
+		}
+		return r.Body.Bytes()
+	}
+	get(path, 404)
+	e.server.config.PDFRead = true
+	e.server.config.BasePDF = true
+	get(path, 404)
+	e.database.Exec(`UPDATE "Profile" SET headline='Profile one only',settings='{"fitBaseResume":"true","resumeLanguage":"Arabic"}' WHERE id='profile-1'`)
+	calls, fitAt := 0, 3
+	var change func()
+	render := func(ctx context.Context, html []byte) ([]byte, error) {
+		calls++
+		if !bytes.Contains(html, []byte("Profile one only")) || !bytes.Contains(html, []byte(`dir="rtl"`)) {
+			t.Fatal("missing profile or language")
+		}
+		if change != nil {
+			change()
+			change = nil
+		}
+		if calls < fitAt {
+			return []byte("%PDF-1.7\n/Type /Pages\n/Type /Page\n/Type/Page\n%%EOF"), nil
+		}
+		return []byte("%PDF-1.7\n/Type /Pages\n/Type /Page\n%%EOF"), nil
+	}
+	if err := WithPDFHTMLRenderer(render)(e.server); err != nil {
+		t.Fatal(err)
+	}
+	get(path+"&profileId=profile-2", 400)
+	get(path+"&fit=8", 400)
+	get(strings.Replace(path, "profile-1", "missing", 1), 404)
+	if calls != 0 {
+		t.Fatal("rendered invalid request")
+	}
+	get(path, 200)
+	if calls != 3 {
+		t.Fatal("did not stop on first fit", calls)
+	}
+	calls, fitAt = 0, 10
+	get(path, 200)
+	if calls != 5 {
+		t.Fatal("fit bound", calls)
+	}
+	calls, fitAt = 0, 1
+	change = func() { e.database.Exec(`UPDATE "Profile" SET summary='Changed during render' WHERE id='profile-1'`) }
+	get(path, 409)
+	change = func() { e.database.Exec(`DELETE FROM "PersonalToken"`) }
+	get(path, 401)
+}
+
 func TestStandalonePDFEndpoint(t *testing.T) {
 	executable := os.Getenv("DOSSIER_TEST_CHROMIUM")
 	if executable == "" {
@@ -55,6 +120,14 @@ func TestStandalonePDFEndpoint(t *testing.T) {
 	capabilities := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, bearer(raw))).Capabilities
 	if !capabilities["pdf.export"] {
 		t.Fatal("configured renderer did not advertise export")
+	}
+	if capabilities["pdf.base"] {
+		t.Fatal("base export enabled by default")
+	}
+	e.server.config.BasePDF = true
+	base := e.request(t, "GET", "/api/mobile/v1/profile/resume.pdf?profileId=profile-1", nil, bearer(raw))
+	if base.Code != 200 || !bytes.HasPrefix(base.Body.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("Chromium base export: %d", base.Code)
 	}
 	badProfile := path
 	badProfile = strings.Replace(badProfile, "profileId=profile-1", "profileId=profile-2", 1)

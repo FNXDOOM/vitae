@@ -81,6 +81,7 @@ type Store interface {
 	SavedMailHeaders(context.Context, string, string, string, time.Time) ([]domain.SavedMailHeader, error)
 	PDFStyles(context.Context, string, string, string, time.Time) (domain.PDFStyles, error)
 	RenderPDF(context.Context, store.PDFRequest, func() time.Time, func(context.Context, store.DocumentRenderContext) ([]byte, error)) (store.PDFDownload, error)
+	RenderBasePDF(context.Context, string, string, func() time.Time, func(context.Context, []byte) ([]byte, error)) (store.PDFDownload, error)
 	ReplyDraft(context.Context, string, string, string, *domain.ReplyEdit, time.Time) (*domain.ReplyDraft, error)
 	MailSent(context.Context, string, string, string, string, bool, time.Time) (bool, error)
 	ManageMessage(context.Context, string, string, string, domain.MailChange, time.Time) (bool, error)
@@ -120,7 +121,7 @@ type Server struct {
 	now               func() time.Time
 	limiter           *rateLimiter
 	internalClient    *http.Client
-	pdfRenderer       func(context.Context, store.DocumentRenderContext) ([]byte, error)
+	pdfRenderer       func(context.Context, []byte) ([]byte, error)
 	unitWorker        *jobs.UnitWorker
 	documentWorker    *jobs.UnitWorker
 	translationWorker *jobs.UnitWorker
@@ -137,11 +138,7 @@ type Option func(*Server) error
 func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error)) Option {
 	return func(server *Server) error {
 		if renderer != nil {
-			server.pdfRenderer = func(ctx context.Context, document store.DocumentRenderContext) ([]byte, error) {
-				html, err := document.PrintHTML()
-				if err != nil {
-					return nil, err
-				}
+			server.pdfRenderer = func(ctx context.Context, html []byte) ([]byte, error) {
 				body, err := renderer(ctx, html)
 				if errors.Is(err, pdf.ErrPDFTooLarge) {
 					return nil, store.ErrPDFTooLarge
@@ -300,6 +297,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/agent-drafts", s.requireDevice(s.handleAgentDrafts, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/skills", s.requireDevice(s.skills, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/basics", s.requireDevice(s.basics, false))
+	mux.HandleFunc("GET /api/mobile/v1/profile/resume.pdf", s.requireDevice(s.basePDF, false))
 	mux.HandleFunc("GET /api/mobile/v1/profile/languages", s.requireDevice(s.languages, false))
 	mux.HandleFunc("POST /api/mobile/v1/profile/languages", s.requireDevice(s.languages, true))
 	mux.HandleFunc("GET /api/mobile/v1/profile/experience", s.requireDevice(s.experience, false))

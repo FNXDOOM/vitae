@@ -259,7 +259,20 @@ func TestStandaloneWeb(t *testing.T) {
 	if saved := decodeBody[openedReply](t, e.request(t, "GET", localReplyPath, nil, second)); saved.Draft == nil || saved.Draft.Body != "Browser reply" {
 		t.Fatal("missing browser reply")
 	}
+	e.server.config.PDFRead, e.server.config.BasePDF = true, true
+	if err := WithPDFHTMLRenderer(func(context.Context, []byte) ([]byte, error) {
+		return []byte("%PDF-1.7\n/Type /Page\n%%EOF"), nil
+	})(e.server); err != nil {
+		t.Fatal(err)
+	}
+	const baseResume = "/api/mobile/v1/profile/resume.pdf?profileId=profile-1"
+	if e.request(t, "GET", baseResume, nil, first).Code != 200 {
+		t.Fatal("browser could not download base résumé")
+	}
 	logoutDuringPDF(t, e, first)
+	if e.request(t, "GET", baseResume, nil, first).Code != 401 {
+		t.Fatal("revoked browser downloaded base résumé")
+	}
 	if e.request(t, "GET", "/api/browser/v1/session", nil, first).Code != 401 || e.request(t, "POST", path, body, first).Code != 401 {
 		t.Fatal("revoked cookie accepted")
 	}

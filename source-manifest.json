@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "9c7773ef51d34458aa86590a9aa13b058d5d72bc1f572f8b0a0abdbd9ef54ab5"
+    "22d4f22ca984e1c4ab00eecb4ffd9276a4d20cfc8b10fa2cd1c7f97be4090ffe"
   ],
   "backend/.gitignore": [
     "100644",
@@ -333,7 +333,7 @@
   ],
   "backend/internal/api/application_read.go": [
     "100644",
-    "b7c94c01a221294456b352d35841474549c2224c24e36ab475767ccafa1578bd"
+    "f9016258695124a8cc86f007ea8c9db227fdd4aae7e7d9c8e5c0eb753e7cf737"
   ],
   "backend/internal/api/applications.go": [
     "100644",
@@ -497,7 +497,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "7223b26c1bd627358e7e4a19d19626f6a76dcfb1373ce16cb1e399059cdf6bd9"
+    "e2a635db49a1ef74deaeced35d1e3a3cf9215baadbae3bba6c4efccbd044d9b4"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -505,7 +505,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "19a29dbf937d90eed8b19ab296b9ddd4c339dbc3d6d4dad4c596d2f976f5c6c4"
+    "00a0d4d310a0f4e8f18088afbd4b00110cb1291434048e9139aacfba74f15723"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -529,7 +529,7 @@
   ],
   "backend/internal/api/pdf_standalone_integration_test.go": [
     "100644",
-    "7397a5bc2173b5a7a737ac1f8db6d65a4b1bae5eca182e2969ec454c11a3413a"
+    "e6f7ee19f0fc68018c1ef5434be41041bf4619ce97911bb479080f90417c828b"
   ],
   "backend/internal/api/pdf_styles_integration_test.go": [
     "100644",
@@ -709,7 +709,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "a4bc92cc2cfc682a25725fbceab2729fbb27ec706ced42e97502321c8b669051"
+    "6126fc4017686d6c79cb8596e0b41932edc08e02894aa287c9deec5e75bc1324"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -741,7 +741,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "1065dd44dbd74f334c2cf13854b6b62c164166e7529c751f1d342083957a2eb1"
+    "d0422eb00cd3e9126171c5c5f8d6da47c24d29960f00d550acb1590accb4d561"
   ],
   "backend/internal/api/web_applications.go": [
     "100644",
@@ -793,7 +793,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "78e7cfa2ddc0f7995eb5778862eabb67190d49e50a2e9821ebf5fe9dccd654e2"
+    "1125fca16df150ffdd628b6902ba0aa85dc41d0265f272ac2b3c1e8bbc9b7c63"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -809,7 +809,7 @@
   ],
   "backend/internal/config/pdf_config_test.go": [
     "100644",
-    "295bc814aa3558965134b9ad878bd6b201fd37039bc053fbe8e9a17ab3a7ae89"
+    "4dd4f85a975266a415feadaf5023e8063c46ec6b5f20868a646f89f385405931"
   ],
   "backend/internal/config/portal_flag_test.go": [
     "100644",
@@ -1559,6 +1559,10 @@
     "100644",
     "af6e3f759e112ae0007f3611143e937e773f3dafebfda21e8e90e4def5beba4f"
   ],
+  "backend/internal/store/base_pdf.go": [
+    "100644",
+    "5e07f95fcb888099526afc1767213061e45990cfd1368f4ec6ab0d13a9ae5955"
+  ],
   "backend/internal/store/basics.go": [
     "100644",
     "898cc4eadf3ff74f8ef93a3003699a58ce0075b81fd388a1681a649f00564c95"
@@ -1709,7 +1713,7 @@
   ],
   "backend/internal/store/document_render.go": [
     "100644",
-    "341c41431da74beb1f316a74cae5f87f5d923fcb1c9f5600949e591c76c7164d"
+    "961365247043ef992fd956c1d6abf391c07edb7dc9a18b5b72c93e06e8ac9ebe"
   ],
   "backend/internal/store/document_render_test.go": [
     "100644",
@@ -1773,7 +1777,7 @@
   ],
   "backend/internal/store/frozen_types.go": [
     "100644",
-    "10880e4a5802f99bd316fa251c881a4b6a47309e7c056dca133d8be7f2949f5e"
+    "77fab0b41f458417365d6f007a821223736fc32eceb16bf4494ff77cc4fcb74a"
   ],
   "backend/internal/store/frozen_types_test.go": [
     "100644",
@@ -1873,7 +1877,7 @@
   ],
   "backend/internal/store/pdf_export.go": [
     "100644",
-    "933f296ffc2b10a182cd79a038ebe52ae523c4c0e420f210e7317e5337f89368"
+    "4f7207a12d7c419f316c99ab4f179c8b4a19a92ae92c7eb985e63d45a5831872"
   ],
   "backend/internal/store/pdf_filename.go": [
     "100644",
@@ -2165,7 +2169,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "6f3ce9a08263f21ec03fb43b7b381c77b4f6427cc0ab13a268d7e98aee506d27"
+    "76c9c2999e5739d2be0adfff8ef1eb59db4ec8d0e9436dbab21354965d31fd02"
   ],
   "captain-definition": [
     "100644",
@@ -2329,7 +2333,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "ebdc7c5d45cdca342b22ecd5ad3be047ce3e3bf440e5ed1fd25665bd7215699c"
+    "9a74bb18352d79159d856d33b14a6eaf8f5fdb7d3aca3130e912e1b8ceb2930b"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2357,7 +2361,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "98922cab01ca7b0fa404e9cc9c868da3f347b62e9f472f7fa32d0d5ca56e19ae"
+    "d75990c49aa4cb6105b79426976e979064ddf3000e76d117f8919d87a545ede7"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3061,7 +3065,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "84fd86236d8bcf08e041eb005806b0df6142f1d66f799e9b731c110e640d0560"
+    "97cf576fbf1a6ec51da3a9a30614da1c71768efda73ec9ba8d2c8c8ce042c54c"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3197,7 +3201,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "e59035df24ba5a9b90a4b411fcadcaf491ffc3a4fea1eb4a26cb29a3cfd1d4d9"
+    "c52394a109c538f9660b0e9f70ace27a611a27db240e0435ab211bd76bb806d2"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3205,7 +3209,7 @@
   ],
   "mobile/lib/features/pdf_proof.dart": [
     "100644",
-    "1176dca4c31578b0905129b881ac279e17538e6207de1e4a07885874ff784ca6"
+    "80f562d6a98bc5c927ec1cc2bdf965b5b0c9592b33297123874f91d1e19e2f81"
   ],
   "mobile/lib/features/portal_search.dart": [
     "100644",
@@ -3401,7 +3405,7 @@
   ],
   "mobile/test/live_api_test.dart": [
     "100644",
-    "e0d2b2ba407e3a9da2e69cc361fb4cace5aa9cb74fb6e1fdd775734936a29084"
+    "e8a5a7ce9dad616a588b31f5fd65606dd1f739d14a7ca3d87f187e5276dbc77b"
   ],
   "mobile/test/live_documents_view_test.dart": [
     "100644",

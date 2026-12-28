@@ -65,6 +65,41 @@ Json regenerationRow([String status = 'QUEUED']) => {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'base résumé uses only the selected profile and safe attachment names',
+    () async {
+      var filename = 'Ana%20%E2%80%93%20Resume.pdf';
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/mobile/v1/profile/resume.pdf');
+          expect(request.url.queryParameters, {'profileId': 'p1'});
+          expect(request.headers['authorization'], 'Bearer device-token');
+          expect(request.followRedirects, isFalse);
+          return http.Response.bytes(
+            ascii.encode('%PDF-1.7\n%%EOF\n'),
+            200,
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': "attachment; filename*=UTF-8''$filename",
+            },
+          );
+        }),
+      );
+      addTearDown(api.close);
+      final result = await api.baseResumePdf(device, 'p1');
+      expect(result.filename, 'Ana – Resume.pdf');
+      expect(ascii.decode(result.bytes), '%PDF-1.7\n%%EOF\n');
+      for (final bad in ['..%2Fx.pdf', '%xx.pdf', 'x.exe', 'NUL.pdf']) {
+        filename = bad;
+        expect((await api.baseResumePdf(device, 'p1')).filename, 'Resume.pdf');
+      }
+      expect(
+        () => api.baseResumePdf(device, '../other'),
+        throwsFormatException,
+      );
+    },
+  );
   test('PDF is revision scoped and rejects incomplete downloads', () async {
     final document = DocumentDetail.fromJson({
       ...documentRow('doc-1'),

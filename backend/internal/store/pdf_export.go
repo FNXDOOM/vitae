@@ -114,13 +114,20 @@ func (s *Store) RenderPDF(ctx context.Context, req PDFRequest, now func() time.T
 	if err != nil {
 		return PDFDownload{}, err
 	}
-	if len(body) > 16<<20 {
-		return PDFDownload{}, ErrPDFTooLarge
-	}
-	if !bytes.HasPrefix(body, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(body), []byte("%%EOF")) {
-		return PDFDownload{}, ErrPDFRender
+	if err := validatePDF(body); err != nil {
+		return PDFDownload{}, err
 	}
 	return PDFDownload{Body: body, ContentDisposition: pdfDisposition(name.resolve(req.Kind, finish))}, nil
+}
+
+func validatePDF(body []byte) error {
+	if len(body) > 16<<20 {
+		return ErrPDFTooLarge
+	}
+	if !bytes.HasPrefix(body, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(body), []byte("%%EOF")) {
+		return ErrPDFRender
+	}
+	return nil
 }
 
 type pdfRevision struct {

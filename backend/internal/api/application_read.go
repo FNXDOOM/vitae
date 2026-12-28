@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -37,6 +38,40 @@ func (s *Server) pdfReady() bool {
 		return s.pdfRenderer != nil
 	}
 	return s.config.NextInternalURL != ""
+}
+
+func (s *Server) basePDFReady() bool {
+	return s.config.Standalone && s.config.BasePDF && s.pdfReady()
+}
+
+func (s *Server) basePDF(w http.ResponseWriter, r *http.Request) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 || !mobileResourceID.MatchString(query.Get("profileId")) {
+		s.writeValidationError(w, r, map[string]string{"profileId": "Choose one profile."})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	download, err := s.store.RenderBasePDF(ctx, identityFrom(r).ID, query.Get("profileId"), s.now, s.pdfRenderer)
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = store.ErrPDFRender
+	}
+	s.writePDF(w, r, download, err)
+}
+
+func (s *Server) writePDF(w http.ResponseWriter, r *http.Request, download store.PDFDownload, err error) {
+	switch {
+	case errors.Is(err, store.ErrPDFTooLarge):
+		s.writeAPIError(w, r, apiError{status: http.StatusRequestEntityTooLarge, code: "pdf_too_large", message: "The PDF exceeds the mobile download limit."})
+	case errors.Is(err, store.ErrPDFRender):
+		s.writeAPIError(w, r, apiError{status: http.StatusBadGateway, code: "pdf_unavailable", message: "The PDF could not be rendered. Try again."})
+	case err != nil:
+		s.storeError(w, r, err)
+	default:
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", download.ContentDisposition)
+		_, _ = w.Write(download.Body)
+	}
 }
 
 func (s *Server) pdfStylesReady() bool {
@@ -103,22 +138,14 @@ func (s *Server) applicationRead(operation string) http.HandlerFunc {
 					TokenID: identityFrom(r).ID, ProfileID: profile, ApplicationID: app,
 					Kind: domain.DocumentKind(documentRequestKind(r, map[string]string{})), Revision: pdfRevision,
 					Style: store.PDFStyle{ThemeID: query.Get("themeId"), HeadFont: query.Get("headFont"), BodyFont: query.Get("bodyFont")},
-				}, s.now, s.pdfRenderer)
-				if renderErr != nil {
-					if errors.Is(renderErr, store.ErrPDFTooLarge) {
-						s.writeAPIError(w, r, apiError{status: http.StatusRequestEntityTooLarge, code: "pdf_too_large", message: "The PDF exceeds the mobile download limit."})
-						return
+				}, s.now, func(ctx context.Context, doc store.DocumentRenderContext) ([]byte, error) {
+					html, err := doc.PrintHTML()
+					if err != nil {
+						return nil, err
 					}
-					if errors.Is(renderErr, store.ErrPDFRender) {
-						s.writeAPIError(w, r, apiError{status: http.StatusBadGateway, code: "pdf_unavailable", message: "The PDF could not be rendered. Try again."})
-						return
-					}
-					s.storeError(w, r, renderErr)
-					return
-				}
-				w.Header().Set("Content-Type", "application/pdf")
-				w.Header().Set("Content-Disposition", download.ContentDisposition)
-				_, _ = w.Write(download.Body)
+					return s.pdfRenderer(ctx, html)
+				})
+				s.writePDF(w, r, download, renderErr)
 				return
 			}
 			if operation == "styles" {
