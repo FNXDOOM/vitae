@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -22,7 +23,7 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, 200, result)
 		return
 	}
-	var fields map[string]*string
+	var fields domain.JSONObject
 	if e := s.decodeJSON(w, r, &fields, 2048); e != nil {
 		s.writeAPIError(w, r, *e)
 		return
@@ -31,26 +32,26 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 	invalid := func() {
 		s.writeValidationError(w, r, map[string]string{"action": "Choose a section change and send its revision and request key."})
 	}
-	if len(keys) != 1 || !validIdempotencyKey(keys[0]) || fields["revision"] == nil || !draftRevision.MatchString(*fields["revision"]) || fields["action"] == nil {
+	var edit domain.ResumeSectionEdit
+	if len(keys) != 1 || !validIdempotencyKey(keys[0]) ||
+		json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) ||
+		json.Unmarshal(fields["action"], &edit.Action) != nil {
 		invalid()
 		return
 	}
-	edit := domain.ResumeSectionEdit{Revision: *fields["revision"], Action: *fields["action"]}
 	switch edit.Action {
 	case "TITLE":
-		if fields["title"] == nil {
+		if string(fields["title"]) == "null" || json.Unmarshal(fields["title"], &edit.Title) != nil {
 			invalid()
 			return
 		}
-		edit.Title = *fields["title"]
 		delete(fields, "title")
 		fallthrough
 	case "UP", "DOWN", "HIDE", "SHOW":
-		if fields["section"] == nil || *fields["section"] == "" {
+		if json.Unmarshal(fields["section"], &edit.Section) != nil || edit.Section == "" {
 			invalid()
 			return
 		}
-		edit.Section = *fields["section"]
 		delete(fields, "section")
 	case "ADDRESS", "LABEL", "SHOW_SKILLS", "HIDE_SKILLS":
 	default:

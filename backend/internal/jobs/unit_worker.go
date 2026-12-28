@@ -118,6 +118,12 @@ type EnabledQueues struct {
 
 // Start limits both recovery and dispatch to the explicitly enabled queues.
 func (w *UnitWorker) Start(parent context.Context, enabled EnabledQueues) error {
+	return w.StartWhenReady(parent, enabled, nil)
+}
+
+// StartWhenReady acquires the lease and recovers interrupted work, but leaves
+// queued jobs untouched until every configured worker has started.
+func (w *UnitWorker) StartWhenReady(parent context.Context, enabled EnabledQueues, ready <-chan struct{}) error {
 	if parent == nil {
 		return fmt.Errorf("%w: worker context is required", store.ErrValidation)
 	}
@@ -160,6 +166,13 @@ func (w *UnitWorker) Start(parent context.Context, enabled EnabledQueues) error 
 	go func() {
 		defer close(w.done)
 		defer release()
+		if ready != nil {
+			select {
+			case <-ready:
+			case <-w.ctx.Done():
+				return
+			}
+		}
 		w.loop(enabled)
 	}()
 	return nil

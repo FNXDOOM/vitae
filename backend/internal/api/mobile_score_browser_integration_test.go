@@ -42,7 +42,7 @@ func TestStandaloneScoreDoesNotOfferBrowserNativeWorker(t *testing.T) {
 	if err := worker.EnableMobileScoring(factory.ScoreMobilePosition); err != nil {
 		t.Fatal(err)
 	}
-	if err := WithUnitWorker(worker)(e.server); err != nil {
+	if err := WithUnitWorker(t.Context(), worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

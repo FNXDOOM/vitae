@@ -16,12 +16,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/config"
+	"github.com/FNXDOOM/vitae/backend/internal/jobs"
+	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 	"github.com/FNXDOOM/vitae/backend/internal/pdf"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
 
@@ -56,6 +60,79 @@ func standaloneWithFiles(t *testing.T, dir, archive string) *testAPI {
 	}
 	s.now = func() time.Time { return db.Now }
 	return &testAPI{database: db, server: s, auth: a}
+}
+
+func TestStandaloneEmptyAssetPreventsWorkerStartup(t *testing.T) {
+	e := standaloneAPI(t)
+	cfg := e.server.config
+	cfg.FlutterDir = t.TempDir()
+	for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js"} {
+		if err := os.WriteFile(filepath.Join(cfg.FlutterDir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := false
+	_, err := New(e.database.Store, e.auth, cfg, nil, func(*Server) error { started = true; return nil })
+	if err == nil || started {
+		t.Fatalf("empty assets allowed startup: %v, started=%t", err, started)
+	}
+}
+
+func TestStandalonePartialWorkerStartup(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database.Store
+	command := storetest.SeedMobileScoreInto(t, e.database)
+	if _, err := db.StartMobilePositionScore(t.Context(), command, e.database.Now); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	worker, err := jobs.NewUnitWorker(db, func(context.Context, store.UnitExecution, jobs.BeforeProvider) (store.UnitAnswer, error) {
+		t.Error("disabled unit queue ran")
+		return store.UnitAnswer{}, store.ErrValidation
+	}, 1, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Stop(context.Background())
+	if err := worker.EnableMobileScoring(func(context.Context, store.MobileScoreExecution, jobs.BeforeProvider) (store.ScoreAnswer, error) {
+		calls.Add(1)
+		return store.ScoreAnswer{}, store.ErrValidation
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := jobsearch.NewFreehire("http://127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	portal, err := jobs.NewPortalWorker(db, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer portal.Stop(context.Background())
+	_, release, err := db.AcquireWorkerLease(t.Context(), "portal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	cfg := e.server.config
+	cfg.Positions, cfg.PositionScore, cfg.GoScoreWorker = true, true, true
+	cfg.PositionSearch, cfg.GoPortalWorker = true, true
+	_, err = New(db, e.auth, cfg, nil, WithUnitWorker(t.Context(), worker), WithPortalWorker(t.Context(), portal))
+	if err == nil || !strings.Contains(err.Error(), "portal worker lease") {
+		t.Fatalf("expected portal lease conflict: %v", err)
+	}
+	if worker.Running() || portal.Running() {
+		t.Fatal("worker still active after failed API startup")
+	}
+	_, unlock, err := db.AcquireWorkerLease(t.Context(), "ai")
+	if err != nil {
+		t.Fatal("AI lease not released", err)
+	}
+	unlock()
+	queued, err := db.QueuedMobileScoreIDs(t.Context(), 1)
+	if err != nil || len(queued) != 1 || calls.Load() != 0 {
+		t.Fatalf("queued=%v calls=%d err=%v", queued, calls.Load(), err)
+	}
 }
 
 func TestStandaloneWeb(t *testing.T) {

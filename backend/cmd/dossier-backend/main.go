@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -83,6 +84,10 @@ func run() (err error) {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	// Stop dispatch at the start of shutdown, including while HTTP requests
+	// drain. Workers still own their bounded outcome recording and lease release.
+	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	var options []api.Option
 	if configuration.PDFChromium != "" {
 		renderer, renderErr := pdf.NewChromium(configuration.PDFChromium, 25*time.Second)
@@ -141,7 +146,7 @@ func run() (err error) {
 				return fmt.Errorf("initialize mobile position scoring: %w", err)
 			}
 		}
-		options = append(options, api.WithUnitWorker(worker))
+		options = append(options, api.WithUnitWorker(signalContext, worker))
 		defer func() {
 			shutdown, cancel := context.WithTimeout(context.Background(), 16*time.Second)
 			defer cancel()
@@ -164,7 +169,7 @@ func run() (err error) {
 		if portalErr != nil {
 			return fmt.Errorf("initialize standalone portal worker: %w", portalErr)
 		}
-		options = append(options, api.WithPortalWorker(portal))
+		options = append(options, api.WithPortalWorker(signalContext, portal))
 		defer func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
 			defer cancel()
@@ -180,6 +185,9 @@ func run() (err error) {
 		cert, loadErr := tls.LoadX509KeyPair(configuration.TLSCert, configuration.TLSKey)
 		if loadErr != nil {
 			return fmt.Errorf("load TLS certificate: %w", loadErr)
+		}
+		if err := checkCertificateDates(cert, time.Now()); err != nil {
+			return err
 		}
 		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 	}
@@ -203,8 +211,6 @@ func run() (err error) {
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
-	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	if configuration.Retention {
 		stopRetention := startRetention(signalContext, database.SweepRetention, configuration.RetentionDataDir, logger, 15*time.Minute)
 		defer stopRetention()
@@ -245,6 +251,19 @@ func run() (err error) {
 			return fmt.Errorf("wait for http shutdown: %w", shutdownContext.Err())
 		}
 	}
+}
+
+func checkCertificateDates(cert tls.Certificate, now time.Time) error {
+	if len(cert.Certificate) == 0 {
+		return errors.New("empty TLS certificate chain")
+	}
+	for _, der := range cert.Certificate {
+		part, err := x509.ParseCertificate(der)
+		if err != nil || now.Before(part.NotBefore) || now.After(part.NotAfter) {
+			return errors.New("invalid, expired or not yet valid TLS certificate")
+		}
+	}
+	return nil
 }
 
 func safeErrorMessage(err error) string {

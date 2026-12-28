@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -13,24 +12,11 @@ import (
 // A map alone would silently accept competing action or confirmation values.
 // The outer HTTP decoder has already validated a single JSON value.
 func profileFields(raw json.RawMessage) resumeFields {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+	var fields domain.JSONObject
+	if json.Unmarshal(raw, &fields) != nil {
 		return nil
 	}
-	fields := make(resumeFields)
-	for d.More() {
-		token, err := d.Token()
-		name, ok := token.(string)
-		if err != nil || !ok || fields[name] != nil {
-			return nil
-		}
-		var value json.RawMessage
-		if err := d.Decode(&value); err != nil {
-			return nil
-		}
-		fields[name] = value
-	}
-	return fields
+	return resumeFields(fields)
 }
 
 func profileCommand(f resumeFields) (domain.ProfileCommand, bool) {

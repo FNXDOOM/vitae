@@ -48,6 +48,10 @@ func (w *PortalWorker) Wake() {
 	}
 }
 func (w *PortalWorker) Start(parent context.Context, pages bool) error {
+	return w.StartWhenReady(parent, pages, nil)
+}
+
+func (w *PortalWorker) StartWhenReady(parent context.Context, pages bool, ready <-chan struct{}) error {
 	if parent == nil {
 		return store.ErrValidation
 	}
@@ -70,6 +74,13 @@ func (w *PortalWorker) Start(parent context.Context, pages bool) error {
 	go func() {
 		defer close(w.done)
 		defer release()
+		if ready != nil {
+			select {
+			case <-ready:
+			case <-w.ctx.Done():
+				return
+			}
+		}
 		w.loop(pages)
 	}()
 	return nil

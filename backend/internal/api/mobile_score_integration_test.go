@@ -100,7 +100,7 @@ func TestStandaloneMobileScoreSurvivesClientDisconnect(t *testing.T) {
 	e.server.config.PositionStatus = true
 	e.server.config.GoRegenerationEnabled = true
 	e.server.config.GoScoreWorker = true
-	if err := WithUnitWorker(worker)(e.server); err != nil {
+	if err := WithUnitWorker(t.Context(), worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

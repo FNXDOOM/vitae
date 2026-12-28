@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 )
 
@@ -66,12 +67,12 @@ func (s *Store) portalPlanTx(ctx context.Context, tx *sql.Tx, query jobsearch.Qu
 // here would leave the same job at the head of the queue indefinitely.
 func freehireEnabled(values map[string]string, getenv func(string) string) bool {
 	if raw, present := values["portals"]; present {
-		var saved jobsearch.Object
+		var saved domain.JSONObject
 		if json.Unmarshal([]byte(raw), &saved) != nil {
 			return false
 		}
 		for id, value := range saved {
-			var entry jobsearch.Object
+			var entry domain.JSONObject
 			if !portalIDPattern.MatchString(id) || json.Unmarshal(value, &entry) != nil {
 				return false
 			}
@@ -97,11 +98,11 @@ func freehireEnabled(values map[string]string, getenv func(string) string) bool 
 }
 
 func freehireAllowed(raw []byte, keptRaw string) bool {
-	var entries []jobsearch.Object
+	var entries []domain.JSONObject
 	if json.Unmarshal(raw, &entries) != nil || entries == nil {
 		return false
 	}
-	var kept jobsearch.Object
+	var kept domain.JSONObject
 	if keptRaw != "" && json.Unmarshal([]byte(keptRaw), &kept) != nil {
 		return false
 	}

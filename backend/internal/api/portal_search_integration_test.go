@@ -70,7 +70,7 @@ func TestStandalonePortalCompletesAndReplaysAfterCancellation(t *testing.T) {
 	e.server.config.PositionStatus = true
 	e.server.config.GoPortalWorker = true
 	e.server.config.PortalPages = true
-	if err := WithPortalWorker(worker)(e.server); err != nil {
+	if err := WithPortalWorker(t.Context(), worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {

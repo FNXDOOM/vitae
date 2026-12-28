@@ -90,6 +90,11 @@ func TestStandalonePackagedRuntime(t *testing.T) {
 	if err := command("init-db").Run(); err == nil {
 		t.Fatal("reinitialized populated database")
 	}
+	badTLS := command()
+	badTLS.Env = append(append([]string{}, env...), "DOSSIER_GO_TLS_CERT=key.pem")
+	if out, err := badTLS.CombinedOutput(); err == nil || !strings.Contains(string(out), "load TLS certificate") {
+		t.Fatalf("invalid certificate: %v %s", err, out)
+	}
 	if out, err := command().CombinedOutput(); err == nil || !strings.Contains(string(out), "bind http") {
 		t.Fatalf("occupied listener: %v %s", err, out)
 	}

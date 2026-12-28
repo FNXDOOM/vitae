@@ -86,8 +86,8 @@ func (s *Server) checkWebFiles() error {
 	if dir := s.config.FlutterDir; dir != "" {
 		for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js"} {
 			info, err := os.Stat(filepath.Join(dir, name))
-			if err != nil || !info.Mode().IsRegular() {
-				return fmt.Errorf("missing Flutter build file %s", name)
+			if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+				return fmt.Errorf("missing or empty Flutter build file %s", name)
 			}
 		}
 	}

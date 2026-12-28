@@ -78,10 +78,22 @@ func TestStandaloneAgentDecision(t *testing.T) {
 	db.Exec(`INSERT INTO "Posting" (id,source,"externalId","applicationId",complete,description,"updatedAt","savedAt") VALUES ('shared','TEST','pending-dismiss','app-other',true,'Keep this',?,?)`, decisionStamp, decisionStamp)
 	db.Exec(`INSERT INTO "AgentSearch" (id,"profileId",name,query,"updatedAt") VALUES ('search','profile-1','Editorial','{}',?)`, decisionStamp)
 	db.Exec(`INSERT INTO "AgentCandidateSearch" (id,"candidateId","searchId","searchName") VALUES ('link','pending-dismiss','search','Editorial')`)
+	body["decision"] = "approve"
+	check(path, body, h, 409, false)
+	body["decision"] = "dismiss"
 	check(path, body, h, 409, false)
 	count(`"Posting" WHERE id='shared' AND "applicationId"='app-other' AND description='Keep this' AND "dismissedAt" IS NULL`, 1)
 	count(`"Document" WHERE "applicationId"='pending-dismiss'`, 1)
 	db.Exec(`UPDATE "Posting" SET "applicationId"=NULL WHERE id='shared'`)
+	db.Exec(`INSERT INTO "Posting" (id,source,"externalId","applicationId","updatedAt") VALUES ('other-posting','TEST','unrelated','pending-dismiss',?)`, decisionStamp)
+	body["decision"] = "approve"
+	check(path, body, h, 409, false)
+	body["decision"] = "dismiss"
+	check(path, body, h, 409, false)
+	count(`"Posting" WHERE id='other-posting' AND "applicationId"='pending-dismiss'`, 1)
+	count(`"Application" WHERE id='pending-dismiss' AND "awaitingReview"=true`, 1)
+	count(`"MobileRequest" WHERE operation LIKE 'agent-review:%'`, 1)
+	db.Exec(`UPDATE "Posting" SET "applicationId"=NULL WHERE id='other-posting'`)
 	check(path, body, h, 204, false)
 	check(path, body, h, 204, true)
 	count(`"Posting" WHERE id='shared' AND "dismissedAt" IS NOT NULL AND description='' AND complete=false AND "savedAt" IS NULL`, 1)

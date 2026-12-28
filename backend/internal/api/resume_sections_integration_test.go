@@ -30,7 +30,7 @@ func TestStandaloneResumeSections(t *testing.T) {
 		}
 		return decodeBody[domain.ResumeSections](t, r)
 	}
-	post := func(body map[string]any, want int, replay bool) {
+	post := func(body any, want int, replay bool) {
 		t.Helper()
 		r := e.request(t, "POST", path, body, writer)
 		if r.Code != want || (r.Header().Get("Idempotency-Replayed") == "true") != replay {
@@ -43,6 +43,7 @@ func TestStandaloneResumeSections(t *testing.T) {
 	}
 	body := map[string]any{"revision": initial.Revision, "action": "UP", "section": custom}
 	writer["Idempotency-Key"] = "section-operation-1"
+	post(`{"revision":"`+initial.Revision+`","action":"LABEL","act\u0069on":"ADDRESS"}`, 400, false)
 	if e.request(t, "POST", path, body, reader).Code != 403 {
 		t.Fatal("read-only write")
 	}

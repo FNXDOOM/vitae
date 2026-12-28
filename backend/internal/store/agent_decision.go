@@ -81,6 +81,19 @@ func (s *Store) DecideAgentDraft(ctx context.Context, token string, d domain.Age
 		if err != nil {
 			return err
 		}
+		// The posting and application form a one-to-one link. Check both
+		// directions before releasing a draft or cascading its deletion.
+		if linked.Valid && linked.String != app.String {
+			return ErrConflict
+		}
+		var other string
+		err = tx.QueryRowContext(ctx, s.rebind(`SELECT id FROM "Posting" WHERE "applicationId"=? AND id<>?`+lock), app.String, posting).Scan(&other)
+		if err == nil {
+			return ErrConflict
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		next := timestampArg(s.dialect, nextEntryRevision(now, candidateRev.Time))
 		one := func(query string, args ...any) error {
 			return checkProfileInsert(tx.ExecContext(ctx, s.rebind(query), args...))
@@ -95,9 +108,6 @@ func (s *Store) DecideAgentDraft(ctx context.Context, token string, d domain.Age
 				return err
 			}
 			return one(`UPDATE "Application" SET "awaitingReview"=false,"updatedAt"=? WHERE id=?`, timestampArg(s.dialect, nextEntryRevision(now, appRev.Time)), app.String)
-		}
-		if linked.Valid && linked.String != app.String {
-			return ErrConflict
 		}
 		if err := one(`UPDATE "Posting" SET "dismissedAt"=?,"dismissReason"='', "savedAt"=NULL,"seenAt"=?,"archivedAt"=NULL,
 			description='',complete=false WHERE id=?`, stamp, stamp, posting); err != nil {

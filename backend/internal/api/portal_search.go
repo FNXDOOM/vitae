@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
 )
 
@@ -34,7 +35,7 @@ func (s *Server) handleStandalonePortalSearch(w http.ResponseWriter, r *http.Req
 		s.writeValidationError(w, r, map[string]string{"idempotencyKey": "Supply one request key."})
 		return true
 	}
-	var body jobsearch.Object
+	var body domain.JSONObject
 	if err := s.decodeJSON(w, r, &body, 4096); err != nil {
 		s.writeAPIError(w, r, *err)
 		return true

@@ -112,6 +112,60 @@ func TestUnitWorkerConcurrentClaimProducesOneResult(t *testing.T) {
 	}
 }
 
+func TestUnitWorkerShutdownQuarantinesDispatchedAttempt(t *testing.T) {
+	dispatched := make(chan struct{}, 1)
+	release := make(chan struct{})
+	defer close(release)
+	e, started, worker, calls := workerJobFixture(t, "worker-shutdown", func(calls *int32) func(http.ResponseWriter, *http.Request) {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/version" {
+				_ = json.NewEncoder(w).Encode(map[string]string{"other": "unsupported"})
+				return
+			}
+			atomic.AddInt32(calls, 1)
+			select {
+			case dispatched <- struct{}{}:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+		}
+	})
+	lifetime, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := worker.Start(lifetime, jobs.EnabledQueues{Units: true}); err != nil {
+		t.Fatal(err)
+	}
+	worker.Wake()
+	select {
+	case <-dispatched:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no provider request")
+	}
+	stop()
+	if worker.Running() {
+		t.Fatal("worker accepted work during shutdown")
+	}
+	if err := worker.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var phase string
+	if err := e.DB.QueryRow(scoreSQLBinder(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "jobId"=?`), started.JobID).Scan(&phase); err != nil || phase != "QUARANTINED" {
+		t.Fatalf("interrupted attempt: %s %v", phase, err)
+	}
+	if err := worker.Start(t.Context(), jobs.EnabledQueues{Units: true}); err != nil {
+		t.Fatal("reacquire released lease", err)
+	}
+	if err := worker.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if atomic.LoadInt32(calls) != 1 {
+		t.Fatal("repeated provider request")
+	}
+}
+
 func TestUnitWorkerInterruptedCallCannotCompleteAsSuccess(t *testing.T) {
 	e, started, worker, calls := workerJobFixture(t, "worker-interrupted", func(calls *int32) func(http.ResponseWriter, *http.Request) {
 		return func(w http.ResponseWriter, r *http.Request) {

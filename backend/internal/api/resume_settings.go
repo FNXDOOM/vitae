@@ -23,7 +23,7 @@ func (s *Server) resumeSettings(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, r, 200, data)
 		return
 	}
-	var fields map[string]json.RawMessage
+	var fields domain.JSONObject
 	if e := s.decodeJSON(w, r, &fields, 2048); e != nil {
 		s.writeAPIError(w, r, *e)
 		return

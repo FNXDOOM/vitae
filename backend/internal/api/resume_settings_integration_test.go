@@ -46,6 +46,7 @@ func TestStandaloneResumeSettings(t *testing.T) {
 	}
 	body := map[string]any{"revision": state["revision"], "themeId": "classic", "fit": true, "language": "Arabic", "projects": 2, "items": 0}
 	post(path, body, reader, 403, false)
+	post(path, `{"revision":"`+state["revision"].(string)+`","fit":false,"fit":true}`, writer, 400, false)
 	for _, bad := range []map[string]any{{"items": 21}, {"projects": -1}, {"language": "Arabic "}, {"fit": nil}, {"unknown": true}, {"items": 1.5}, {}} {
 		bad["revision"] = state["revision"]
 		post(path, bad, writer, 400, false)

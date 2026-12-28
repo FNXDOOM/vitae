@@ -110,7 +110,7 @@ func TestStandaloneProfileTranslationSurvivesClientDisconnect(t *testing.T) {
 	e.server.config.ProfileManagement = true
 	e.server.config.GoRegenerationEnabled = true
 	e.server.config.IndependentProfileTranslation = true
-	if err := WithUnitWorker(worker)(e.server); err != nil {
+	if err := WithUnitWorker(t.Context(), worker)(e.server); err != nil {
 		t.Fatal(err)
 	}
 	token := e.issueWorkerToken(t)

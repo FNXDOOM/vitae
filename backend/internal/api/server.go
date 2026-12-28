@@ -133,6 +133,8 @@ type Server struct {
 	translationWorker *jobs.UnitWorker
 	scoreWorker       *jobs.UnitWorker
 	portalWorker      *jobs.PortalWorker
+	dispatchReady     chan struct{}
+	startupStops      []func(context.Context) error
 	handler           http.Handler
 }
 
@@ -158,7 +160,7 @@ func WithPDFHTMLRenderer(renderer func(context.Context, []byte) ([]byte, error))
 
 // WithUnitWorker enables independently executing Go unit jobs only when
 // standalone regeneration and the real provider dispatcher are configured.
-func WithUnitWorker(worker *jobs.UnitWorker) Option {
+func WithUnitWorker(lifetime context.Context, worker *jobs.UnitWorker) Option {
 	return func(server *Server) error {
 		unitEnabled := server.config.Standalone && server.config.DocumentRegeneration && server.config.GoRegenerationEnabled
 		documentEnabled := server.config.Standalone && server.config.IndependentDocumentAI
@@ -170,11 +172,12 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 		if worker == nil {
 			return fmt.Errorf("standalone generation requires the provider dispatcher")
 		}
-		if err := worker.Start(context.Background(), jobs.EnabledQueues{
+		if err := worker.StartWhenReady(lifetime, jobs.EnabledQueues{
 			Units: unitEnabled, Documents: documentEnabled, Translations: translationEnabled, Scores: scoreEnabled,
-		}); err != nil {
+		}, server.dispatchReady); err != nil {
 			return err
 		}
+		server.startupStops = append(server.startupStops, worker.Stop)
 		if unitEnabled {
 			server.unitWorker = worker
 		}
@@ -192,7 +195,7 @@ func WithUnitWorker(worker *jobs.UnitWorker) Option {
 }
 
 // WithPortalWorker enables only the configured native portal operations.
-func WithPortalWorker(worker *jobs.PortalWorker) Option {
+func WithPortalWorker(lifetime context.Context, worker *jobs.PortalWorker) Option {
 	return func(server *Server) error {
 		if !server.config.Standalone || !server.config.GoPortalWorker || !server.config.Positions || !server.config.PositionSearch {
 			return nil
@@ -200,9 +203,10 @@ func WithPortalWorker(worker *jobs.PortalWorker) Option {
 		if worker == nil || !worker.SupportsPortalSearch() {
 			return fmt.Errorf("standalone portal search requires its real provider adapter")
 		}
-		if err := worker.Start(context.Background(), server.config.PortalPages); err != nil {
+		if err := worker.StartWhenReady(lifetime, server.config.PortalPages, server.dispatchReady); err != nil {
 			return err
 		}
+		server.startupStops = append(server.startupStops, worker.Stop)
 		server.portalWorker = worker
 		return nil
 	}
@@ -239,6 +243,7 @@ func New(
 		limiter:        newRateLimiter(),
 		archiveSlot:    make(chan struct{}, 1),
 		internalClient: newRegenerationHTTPClient(),
+		dispatchReady:  make(chan struct{}),
 	}
 	if configuration.Standalone {
 		if nextInternalURL != "" {
@@ -257,11 +262,20 @@ func New(
 	for _, option := range options {
 		if option != nil {
 			if err := option(server); err != nil {
+				// Only unwind leases acquired by this constructor. Dispatch
+				// remains blocked, even if the second worker fails to start.
+				for _, stop := range server.startupStops {
+					ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+					err = errors.Join(err, stop(ctx))
+					cancel()
+				}
 				return nil, err
 			}
 		}
 	}
 	server.handler = server.middleware(server.routes())
+	server.startupStops = nil
+	close(server.dispatchReady)
 	return server, nil
 }
 
