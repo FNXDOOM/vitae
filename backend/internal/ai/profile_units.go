@@ -91,12 +91,12 @@ func profileUnitValues(profile *Profile, language string) []domain.DocumentUnit 
 		units = append(units, domain.DocumentUnit{ID: "education:" + entry.ID, Label: label, Text: entry.Notes})
 	}
 	for _, entry := range profile.Certifications {
-		if entry.OnResumes {
+		if entry.OnResumes && trim(entry.Name) != "" {
 			units = append(units, domain.DocumentUnit{ID: "certification:" + entry.ID, Label: trim(entry.Name), Text: trim(entry.Name)})
 		}
 	}
 	for _, entry := range profile.Publications {
-		if entry.OnResumes {
+		if entry.OnResumes && trim(entry.Citation) != "" {
 			units = append(units, domain.DocumentUnit{ID: "publication:" + entry.ID, Label: publicationLabel(entry.Citation), Text: trim(entry.Citation)})
 		}
 	}
@@ -133,6 +133,10 @@ func orderedSkillLines(skills []Skill) []string {
 	return result
 }
 
+func visibleCustomItem(format string, item CustomItem) bool {
+	return item.OnResumes && (trim(item.Title) != "" || format == "ENTRIES" && trim(item.Details) != "")
+}
+
 func customSectionUnits(section CustomSection) []domain.DocumentUnit {
 	units := []domain.DocumentUnit{}
 	if section.Format == "INLINE" {
@@ -145,10 +149,13 @@ func customSectionUnits(section CustomSection) []domain.DocumentUnit {
 				lines = append(lines, trim(item.Title))
 			}
 		}
+		if len(lines) == 0 {
+			return units
+		}
 		return append(units, domain.DocumentUnit{ID: "custom-inline:" + section.ID, Label: trim(section.Title), Text: strings.Join(lines, "\n")})
 	}
 	for _, item := range section.Items {
-		if !item.OnResumes {
+		if !visibleCustomItem(section.Format, item) {
 			continue
 		}
 		label, text, prefix := store.CitationExcerpt(item.Title), trim(item.Title), "custom-line:"

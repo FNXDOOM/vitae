@@ -41,11 +41,17 @@ func preferenceNumber(values map[string]json.RawMessage, key string, fallback in
 	if !ok {
 		return fallback
 	}
-	into := 0
-	if json.Unmarshal(value, &into) != nil || into < 0 || into > 20 {
+	// Profile.settings stores caps as decimal strings. Also accept earlier
+	// numeric values, but never interpret a missing/null cap as "keep all".
+	var number json.Number
+	if json.Unmarshal(value, &number) != nil {
 		return fallback
 	}
-	return into
+	into, err := number.Int64()
+	if err != nil || into < 0 || into > 20 {
+		return fallback
+	}
+	return int(into)
 }
 
 func (s *Store) loadDocumentRawProfile(ctx context.Context, tx *sql.Tx, execution DocumentExecution) (json.RawMessage, error) {

@@ -241,7 +241,7 @@
   ],
   "backend/internal/ai/profile_units.go": [
     "100644",
-    "d303b3b6e23901e2428f82b2d2139c4fa68441a5c50b2658befd3fa04760b237"
+    "79d4ed8cf947fd533ea49e769e3069c8f925cddce88247e119965f23f095f149"
   ],
   "backend/internal/ai/provider.go": [
     "100644",
@@ -257,7 +257,11 @@
   ],
   "backend/internal/ai/resume_choice.go": [
     "100644",
-    "51d8031a59c1e1938adff4a2a78eb4be2bbfbadc3efa1e719f5a40ea02ff12d2"
+    "188fe672fc1109483b65fdb7e3d474acfab23b353498ace7867848a6735964ef"
+  ],
+  "backend/internal/ai/resume_choice_test.go": [
+    "100644",
+    "3539441a4d09cc6f27b49930f9ddbd70fb41c756dd6a1a06d4f6f4751d52c3b0"
   ],
   "backend/internal/ai/score_execution.go": [
     "100644",
@@ -1701,7 +1705,11 @@
   ],
   "backend/internal/store/document_profile.go": [
     "100644",
-    "45038dde3a1586e0eeaef515723cdc3186555d1179a1549a768712bc07ac645f"
+    "40ead342520997250a8018d0d2d206ca67772c91d7cdd15223d31a28ced88314"
+  ],
+  "backend/internal/store/document_profile_test.go": [
+    "100644",
+    "52c537639cf5032e94527922b98698d2c075f4c106be7a86bf83bee89a3616ec"
   ],
   "backend/internal/store/document_refine.go": [
     "100644",
