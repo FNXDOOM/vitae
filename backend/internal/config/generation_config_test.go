@@ -80,6 +80,22 @@ func TestParseIndependentGenerationGates(t *testing.T) {
 	}
 }
 
+func TestMessageDraftGate(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:messages.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.MessageDrafts {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_MESSAGE_DRAFTS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.MessageDrafts || cfg.GmailRead || cfg.IndependentDocumentAI {
+		t.Fatal("local message editing", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("message editing outside standalone mode")
+	}
+}
+
 func TestDocumentQuestionGates(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:composer.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_CHAT": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

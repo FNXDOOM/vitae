@@ -419,6 +419,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DocumentRestore = true
 	e.server.config.DocumentChat = true
 	e.server.config.PostingReply = true
+	e.server.config.MessageDrafts = true
+	e.database.Exec(`UPDATE "Application" SET "messageDraft"=? WHERE id='app-sent'`, savedMessageJSON)
 	seedCustomSections(t, e)
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
@@ -457,6 +459,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatalf("live Flutter browser: %v\n%s", err, output)
 	}
 	var dismissed bool
+	var edited bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND CAST("messageDraft" AS TEXT) LIKE '%Checking in on the role%' AND "contactedAt" IS NULL)
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'applicationMessage:%')=1`).Scan(&edited); err != nil || !edited {
+		t.Fatal("browser message was not saved once", err)
+	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
 		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=7

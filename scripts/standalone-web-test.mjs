@@ -262,6 +262,17 @@ try {
   await click("Close agent drafts");
   await page.getByRole("tab", { name: "Inbox", exact: true }).click({ timeout: 10000 });
   await page.getByRole("button", { name: /Forma Studio correspondence/ }).click({ timeout: 10000 });
+  await click("Saved message");
+  await page.getByRole("textbox", { name: /Message body/ }).fill("Checking in on the role", { timeout: 10000 });
+  const [message] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/message-draft?") && res.request().method() === "POST"),
+    synced(),
+    click("Save message"),
+  ]);
+  if (message.status() !== 204 || !message.request().headers()["idempotency-key"] ||
+      !message.request().headers()["x-vitae-web-session"] || message.request().headers().authorization) {
+    throw Error(`Browser draft change failed: ${message.status()}`);
+  }
   await click("Draft latest reply");
   const editor = page.getByRole("textbox", { name: /Your reply/ });
   await editor.fill("Wednesday works.", { timeout: 10000 });

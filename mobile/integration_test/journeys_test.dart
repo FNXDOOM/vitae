@@ -225,6 +225,19 @@ void main() {
       expect(await deliveries.read(), isEmpty);
       expect(await replies.read(), {'native-mail': 'a' * 64});
     });
+    testWidgets('Standalone: record a follow-up sent elsewhere', (t) async {
+      await launch(t);
+      await tap(t, find.text('Inbox'));
+      await wait(t, find.text('Portfolio review'));
+      await tap(t, find.text('Forma Studio'));
+      await tap(t, find.text('Saved message'));
+      await wait(t, find.text('Hello'));
+      await tap(t, find.text('I sent it'));
+      await tap(t, find.text('Record as sent'));
+      await wait(t, find.text('Contact recorded.'));
+      await tap(t, find.text('Saved message'));
+      await wait(t, find.text('No saved follow-up or offer reply.'));
+    });
     testWidgets('Standalone: edit an unsent reply and reopen it', (t) async {
       await launch(t);
       await tap(t, find.text('Inbox'));

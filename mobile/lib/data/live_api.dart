@@ -1033,6 +1033,14 @@ String draftKey() {
 
 typedef PdfStyles = ({Map<String, String> themes, Map<String, String> fonts});
 
+typedef SavedMessage = ({
+  String kind,
+  String to,
+  String subject,
+  String body,
+  String revision,
+});
+
 class LiveApi {
   LiveApi(String server, {http.Client? client})
     : origin = serverOrigin(server),
@@ -2937,6 +2945,67 @@ class LiveApi {
             : {'text': text, 'expectedApplicationRevision': revision},
         expectedStatuses: text == null ? const {200} : const {200, 202},
       ),
+    );
+  }
+
+  Future<SavedMessage?> applicationMessage(
+    Device device,
+    String profile,
+    String app,
+  ) async {
+    final data = await _request(
+      'GET',
+      'applications/${Uri.encodeComponent(app)}/message-draft',
+      device: device,
+      query: {'profileId': profile},
+      expectedStatuses: const {200},
+    );
+    if (data['applicationId'] != app || data['profileId'] != profile) {
+      throw const FormatException('Wrong application.');
+    }
+    if (!data.containsKey('draft') && !data.containsKey('revision')) {
+      return null;
+    }
+    final draft = data['draft'];
+    final revision = data['revision'];
+    if (draft is! Json ||
+        !const {
+          'accept',
+          'more',
+          'decline',
+          'follow-up',
+        }.contains(draft['kind']) ||
+        revision is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(revision) ||
+        draft['subject'] is! String ||
+        draft['body'] is! String ||
+        draft['to'] is! String) {
+      throw const FormatException('Invalid message.');
+    }
+    return (
+      kind: draft['kind'] as String,
+      to: draft['to'] as String,
+      subject: draft['subject'] as String,
+      body: draft['body'] as String,
+      revision: revision,
+    );
+  }
+
+  Future<void> changeApplicationMessage(
+    Device device,
+    String profile,
+    String app,
+    String key,
+    Json change,
+  ) async {
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(app)}/message-draft',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      body: change,
+      expectedStatuses: const {204},
     );
   }
 

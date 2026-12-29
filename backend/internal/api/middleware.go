@@ -251,6 +251,8 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 			return !s.pdfStylesReady()
 		case "draft-appearance":
 			return !s.config.Standalone || !s.config.DraftAppearance
+		case "message-draft":
+			return !s.config.Standalone || !s.config.MessageDrafts
 		case "draft-sections":
 			return !s.config.Standalone || !s.config.DraftSections
 		case "document-restore":

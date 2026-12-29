@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 109 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 111 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -49,7 +49,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addMatchSkill | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivitySkill |
 | addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
-| discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
 | editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
@@ -59,14 +59,14 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | listVersions | Trace manually | Migrate | documents/{kind}/versions | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
 | loadVersion | Trace manually | Migrate | documents/{kind}/versions/{versionId} | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
 | markKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
-| markMessageSent | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| markMessageSent | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
 | moveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | putBackTrimmed | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | restoreNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | restoreUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneUnitGenerationSurvivesCancelledClient + TestGoUnitConcurrentCommitsAllowIndependentUndo (DOSSIER_GO_UNDO_REWRITE; original writable native pairing, version-linked rewrites only) |
 | restoreVersion | Trace manually | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
 | rewriteLetter | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
-| saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
+| saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
 | saveOffer | `app/(app)/applications/[id]/offer-panel.tsx` | Migrate | activity | live_offer | TestActivityOffer |
 | saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
 | sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Partial: native resume/letter Change, targeted Change, native Ask (document-chat/questions) and immediate guidance (document-chat/posting). DOSSIER_GO_TARGETED_REFINEMENT, DOSSIER_GO_DOCUMENT_QUESTIONS, DOSSIER_GO_POSTING_REPLY. TestStandaloneTargetedRefinement + TestStandaloneDocumentQuestions + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS. Email, browser AI and cross-document changes remain. |

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'reply_editor.dart';
 import 'application_delivery.dart';
+import 'message_draft.dart';
 import 'connected_apps.dart';
 
 import '../data/demo_data.dart';
@@ -555,6 +556,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       chat: _capabilities['documents.chat'] == true,
       ask: !kIsWeb && _capabilities['documents.ask'] == true,
       postingReply: _capabilities['documents.postingReply'] == true,
+      messageDraft: _capabilities['applications.messageDraft.read'] == true,
+      changeMessageDraft:
+          _capabilities['applications.messageDraft.change'] == true,
       undoMessage: _capabilities['documents.undoMessage'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
@@ -624,11 +628,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.chat == next.chat &&
         open.ask == next.ask &&
         open.postingReply == next.postingReply &&
+        open.messageDraft == next.messageDraft &&
+        open.changeMessageDraft == next.changeMessageDraft &&
         open.undoMessage == next.undoMessage &&
         (!(next.appearance ||
                 next.sections ||
                 next.ask ||
                 next.postingReply ||
+                next.messageDraft ||
                 next.generate ||
                 next.refine) ||
             open.application.revision == next.application.revision) &&
@@ -940,6 +947,41 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                           ),
                   ),
                 ),
+              ),
+            if (scope.messageDraft)
+              TextButton.icon(
+                icon: const Icon(Icons.drafts_outlined),
+                label: const Text('Saved message'),
+                onPressed: () async {
+                  bool current() =>
+                      mounted &&
+                      generation == _detailsGeneration &&
+                      identical(_detailsScope.value, scope);
+                  if (!current()) return;
+                  final result = await showDialog<String>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (ctx) =>
+                        ValueListenableBuilder<_LiveDetailsScope?>(
+                          valueListenable: _detailsScope,
+                          builder: (ctx, _, _) => !current()
+                              ? _detailsChangedDialog(ctx)
+                              : MessageDraftDialog(
+                                  api: api,
+                                  device: device,
+                                  profile: profile,
+                                  app: item.id,
+                                  writable: scope.changeMessageDraft,
+                                  current: current,
+                                ),
+                        ),
+                  );
+                  if (result == null || !context.mounted || !current()) return;
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(result)));
+                  await _run(_sync);
+                },
               ),
             if ((scope.delivery || scope.mailStatus) && scope.gmail)
               ApplicationDelivery(
@@ -2263,6 +2305,8 @@ class _LiveDetailsScope {
     required this.chat,
     required this.ask,
     required this.postingReply,
+    required this.messageDraft,
+    required this.changeMessageDraft,
     required this.undoMessage,
     required this.generate,
     required this.pdf,
@@ -2301,6 +2345,7 @@ class _LiveDetailsScope {
   final bool restoreGroup;
   final bool chat, undoMessage;
   final bool ask, postingReply;
+  final bool messageDraft, changeMessageDraft;
   final bool generate;
   final bool pdf;
   final bool styles;

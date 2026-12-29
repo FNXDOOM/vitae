@@ -3234,6 +3234,78 @@ paths:
         '409': { description: 'Stale or invalid layout, protected draft, competing writer or reused request key.' }
         '413': { description: Request exceeds 2 KiB. }
         '415': { description: Use application/json. }
+  /api/mobile/v1/applications/{id}/message-draft:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getApplicationMessageDraft
+      summary: Read a saved follow-up or offer reply
+      description: Requires applications.messageDraft.read. Draft and revision are both absent when no message is saved.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current local message, if present.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  draft:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, to, subject, body]
+                    properties:
+                      kind: { type: string, enum: [accept, more, decline, follow-up] }
+                      to: { type: string }
+                      subject: { type: string }
+                      body: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: changeApplicationMessageDraft
+      summary: Edit, discard or record a message sent elsewhere
+      description: Requires applications.messageDraft.change. No delivery occurs. Only markSent records contact. Retry uncertain writes with the same key, scope and body.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, subject, body]
+                  properties:
+                    action: { type: string, enum: [save] }
+                    revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+                    subject: { type: string, maxLength: 500, description: Limit in UTF-16 code units. }
+                    body: { type: string, maxLength: 20000, description: Limit in UTF-16 code units. }
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision]
+                  properties:
+                    action: { type: string, enum: [discard, markSent] }
+                    revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '204':
+          description: Recorded or already committed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/mobile/v1/applications/{id}/draft-appearance:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }
@@ -4702,6 +4774,8 @@ components:
         documents.chat: { type: boolean, default: false, description: Read saved conversations for visible applications. }
         documents.ask: { type: boolean, default: false, description: Ask about a job on a writable native pairing. }
         documents.postingReply: { type: boolean, default: false, description: Save a message and immediate guidance without AI. }
+        applications.messageDraft.read: { type: boolean, default: false }
+        applications.messageDraft.change: { type: boolean, default: false }
         documents.undoMessage: { type: boolean, default: false, description: Confirm an atomic undo of a saved AI reply. }
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
