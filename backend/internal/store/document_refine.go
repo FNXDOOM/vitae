@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, execution DocumentExecution, source checkedDocument, answer DocumentAnswer, now time.Time, result *DocumentOutcome) error {
-	if execution.Original == nil || !source.units.Valid || answer.Reply == "" || answer.Tone != "" && (execution.Scope.Kind != domain.DocumentKindCoverLetter || execution.TargetUnitID != "") {
+	if execution.Original == nil || !source.units.Valid || documentTrim(answer.Reply) == "" || containsNUL(answer.Reply) || answer.Tone != "" && (execution.Scope.Kind != domain.DocumentKindCoverLetter || execution.TargetUnitID != "") {
 		return ErrValidation
 	}
 	var previousTone string
@@ -22,6 +22,9 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	}
 	if answer.Tone != "" && !validDocumentTone(answer.Tone) {
 		return ErrValidation
+	}
+	if answer.Tone == previousTone {
+		answer.Tone = ""
 	}
 	var docRevision timestamp
 	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT "updatedAt" FROM "Document" WHERE id=? AND "applicationId"=? AND kind=?`), execution.Original.ID, execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&docRevision); err != nil {
@@ -56,6 +59,15 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		}
 		if found < 0 {
 			continue
+		}
+		// An unchanged suggestion must not clear verification or line metadata,
+		// create a version, or make this reply eligible for undo.
+		edit.Text = documentTrim(edit.Text)
+		if edit.Text == "" || edit.Text == edit.PreviousText {
+			continue
+		}
+		if !validBasicText(edit.Text, 50000) {
+			return ErrValidation
 		}
 		if units[found].Text != edit.PreviousText {
 			leftAlone = append(leftAlone, unitName(units[found]))
@@ -127,6 +139,9 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	}
 	var editPayload any
 	if len(appliedEdits) > 0 {
+		if parseChatEdits(editsJSON) == nil {
+			return ErrValidation
+		}
 		editPayload = string(editsJSON)
 	}
 	messageID, err := randomid.New("chat_")

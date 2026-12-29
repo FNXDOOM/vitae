@@ -73,9 +73,12 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		tone := strings.ToUpper(strings.TrimSpace(*answer.Tone))
 		switch tone {
 		case "WARM", "DIRECT", "FORMAL":
-			output.Tone = tone
+			if tone != execution.Tone {
+				output.Tone = tone
+			}
 		}
 	}
+	englishClosing := output.Tone != "" && strings.EqualFold(languageForDocument(execution, options, job.Details.Language), "English")
 	last := map[string]int{}
 	for _, raw := range answer.Edits {
 		kind := domain.DocumentKind(raw.Document)
@@ -83,10 +86,11 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 			continue
 		}
 		if unit, found := currentRefineUnit(kind, raw.UnitID, input.Resume, input.Letter); found {
-			edit := store.DocumentEdit{Document: kind, UnitID: raw.UnitID, Text: trim(raw.Text), PreviousText: unit.Text, PreviousUnverified: unit.Unverified}
-			if kind == "COVER_LETTER" && raw.UnitID == "sign-off" && output.Tone != "" {
-				edit.Text = toneSignOff(output.Tone)
+			text := trim(raw.Text)
+			if text == "" || text == unit.Text || englishClosing && raw.UnitID == "sign-off" {
+				continue
 			}
+			edit := store.DocumentEdit{Document: kind, UnitID: raw.UnitID, Text: text, PreviousText: unit.Text, PreviousUnverified: unit.Unverified}
 			if raw.Serves != nil {
 				mapped := servedIndexes(*raw.Serves, job.requirements())
 				edit.Serves = &mapped
@@ -100,9 +104,23 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 			}
 		}
 	}
-	if options.Strict {
+	// Only an existing English sign-off follows the selected tone. Never
+	// synthesize a missing unit or replace a localized closing with English.
+	if englishClosing {
+		text := toneSignOff(output.Tone)
+		if unit, ok := currentRefineUnit(input.Viewing, "sign-off", input.Resume, input.Letter); ok && unit.Text != text {
+			output.Edits = append(output.Edits, store.DocumentEdit{Document: input.Viewing, UnitID: unit.ID, Text: text, PreviousText: unit.Text, PreviousUnverified: unit.Unverified})
+		}
+	}
+	if options.Strict && len(output.Edits) > 0 {
+		// Only the units already in the approved prompt can back a claim.
+		evidence := strings.Join([]string{job.Posting, ownText(input.Resume), ownText(input.Letter)}, "\n")
+		sources := guardSources(profile, job.extracted(), evidence, execution.Facts, time.Now().UTC())
 		for index := range output.Edits {
-			unverified := unverifiedFacts(output.Edits[index].Text, guardSources(profile, job.extracted(), job.Posting, execution.Facts, time.Now().UTC()))
+			if id := output.Edits[index].UnitID; id == "sign-off" || isFrameUnit(id) {
+				continue
+			}
+			unverified := unverifiedFacts(output.Edits[index].Text, sources)
 			if len(unverified) != 0 {
 				output.Edits[index].Unverified = &unverified
 			}

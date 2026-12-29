@@ -257,7 +257,11 @@
   ],
   "backend/internal/ai/refine_task.go": [
     "100644",
-    "fcbd05fd1fdef8a1a0e1fd8aa1805b61299761330369312f2de8900807946299"
+    "47330281e2cf83f05f7c166a39b2c415e44dcec056a8bc31bd2ec71c15982b9b"
+  ],
+  "backend/internal/ai/refine_task_test.go": [
+    "100644",
+    "8ef192082e2a7daf7e5e64f3f8a54e8104b6dd7bc7947ce5cdad8d013bfadd3d"
   ],
   "backend/internal/ai/resume_choice.go": [
     "100644",
@@ -1745,7 +1749,7 @@
   ],
   "backend/internal/store/document_complete_integration_test.go": [
     "100644",
-    "54cbf9efe20a6ceff5b397c717069e40b1662256e5f4c3302125e996904ff62a"
+    "851212bd2ae74332cdf65b26563580a7b93a18da068162f0ca8a87150b07093c"
   ],
   "backend/internal/store/document_execution.go": [
     "100644",
@@ -1833,7 +1837,7 @@
   ],
   "backend/internal/store/document_refine.go": [
     "100644",
-    "3e2f4b6fb5a11d5d58eddebaa327bcd016f0309a11de214242bbc1ae3d9d0af9"
+    "cf7bcc9078185ce0d96c9181c4ba1eeea61b4e3ffd7046eac8f17314feb278c0"
   ],
   "backend/internal/store/document_refine_stale_integration_test.go": [
     "100644",

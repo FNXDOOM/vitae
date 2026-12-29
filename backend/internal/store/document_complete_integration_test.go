@@ -82,6 +82,46 @@ func TestDocumentCommitCreatesHistoryResultAndTerminalAttempt(t *testing.T) {
 	}
 }
 
+func TestDocumentRefineNoOpPreservesVerification(t *testing.T) {
+	e, request, doc := documentFixture(t, "app-sent")
+	request.Operation = "refine"
+	request.Request = "Review the summary"
+	request.Original = &store.DocumentOriginal{ID: doc.ID, Revision: doc.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+	start, err := e.Store.StartDocumentJob(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution, claimed, err := e.Store.ClaimDocument(t.Context(), start.JobID, e.Now)
+	if err != nil || !claimed {
+		t.Fatal("claim", err)
+	}
+	profile, err := e.Store.DocumentProfileSnapshot(t.Context(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.SourceFingerprint = profile.Fingerprint
+	if err := e.Store.ReserveDocumentProvider(t.Context(), execution, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	execution.ProviderStarted = true
+	answer := store.DocumentAnswer{Reply: "Reviewed.", PromptVersion: "refine-chat@11", Edits: []store.DocumentEdit{
+		{Document: domain.DocumentKindResume, UnitID: doc.Units[0].ID, PreviousText: doc.Units[0].Text, Text: doc.Units[0].Text},
+		{Document: domain.DocumentKindResume, UnitID: doc.Units[1].ID, PreviousText: doc.Units[1].Text, Text: " \t "},
+	}}
+	outcome, err := e.Store.CompleteDocument(t.Context(), execution, answer, e.Now)
+	if err != nil || outcome.Edited != 0 || outcome.MessageID == "" {
+		t.Fatal("unexpected changes", outcome, err)
+	}
+	after, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil || !reflect.DeepEqual(doc, after) {
+		t.Fatal("no-op changed saved document", err)
+	}
+	messages, err := e.Store.DocumentMessages(t.Context(), "document-token", "profile-1", "app-sent", "", e.Now, true)
+	if err != nil || len(messages.Items) != 2 || messages.Items[0].UndoRevision != "" {
+		t.Fatal("unexpected undo for unchanged units", err)
+	}
+}
+
 func TestDocumentRefinePreservesUndoAndStaleInputFence(t *testing.T) {
 	t.Run("sent", func(t *testing.T) { checkRefine(t, false) })
 	t.Run("draft", func(t *testing.T) { checkRefine(t, true) })
