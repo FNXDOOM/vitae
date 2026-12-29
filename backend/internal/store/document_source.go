@@ -1,10 +1,13 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -86,6 +89,11 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	if execution.Original == nil || execution.Original.ID != id || rewriteUnits(units.Raw) == nil {
 		return true, current, nil
 	}
+	if execution.TargetUnitID != "" {
+		if _, ok := refinementTarget(units.Raw, execution.TargetUnitID); !ok {
+			return true, current, nil
+		}
+	}
 	originalRevision, parseErr := domain.ParseDocumentRevision(execution.Original.Revision)
 	if parseErr != nil || !revision.Valid || revision.Time.UTC().Truncate(time.Millisecond).UnixMilli() != originalRevision.UnixMilli() {
 		return true, current, nil
@@ -105,7 +113,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	}
 	binding, err := domain.CanonicalMobileJSONHash(documentCommandInput{
 		Operation: string(execution.Operation), ProfileID: scope.ProfileID, ApplicationID: scope.ApplicationID,
-		Kind: string(scope.Kind), ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request,
+		Kind: string(scope.Kind), ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
 	})
 	if err != nil {
 		return err
@@ -125,6 +133,36 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		return notFoundOrWrap("document execution", err)
 	}
 	if !matchesDocumentJob(input.Raw, scope) {
+		return ErrConflict
+	}
+	var saved documentJobInput
+	if json.Unmarshal(input.Raw, &saved) != nil || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID ||
+		saved.MobileScope.ExpectedRevision != execution.ExpectedRevision || !reflect.DeepEqual(saved.MobileScope.Original, execution.Original) ||
+		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
+		return ErrConflict
+	}
+	if execution.Operation == DocumentRefine {
+		var target *refinedReference
+		var label string
+		if execution.TargetUnitID != "" {
+			unit, ok := refinementTarget(execution.OriginalUnits, execution.TargetUnitID)
+			if !ok {
+				return ErrConflict
+			}
+			label = unit.Label
+			target = &refinedReference{Document: scope.Kind, UnitID: unit.ID}
+		}
+		if saved.Viewing != scope.Kind || saved.Mode != "change" || !reflect.DeepEqual(saved.Target, target) {
+			return ErrConflict
+		}
+		var matches bool
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "ChatMessage" WHERE id=? AND "applicationId"=? AND role='USER' AND text=? AND COALESCE("targetUnit",'')=?)`), execution.MessageID, scope.ApplicationID, execution.Request, label).Scan(&matches); err != nil {
+			return err
+		}
+		if !matches {
+			return ErrConflict
+		}
+	} else if saved.Kind != scope.Kind || saved.Target != nil || execution.TargetUnitID != "" {
 		return ErrConflict
 	}
 	if err := s.checkOtherWriters(ctx, tx, scope.ApplicationID, scope.JobID, false); err != nil {
@@ -157,11 +195,12 @@ func (s *Store) ReserveDocumentProvider(ctx context.Context, execution DocumentE
 	var changed bool
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		var err error
-		changed, _, err = checkDocumentSource(ctx, tx, s, execution)
+		var source checkedDocument
+		changed, source, err = checkDocumentSource(ctx, tx, s, execution)
 		if err != nil {
 			return err
 		}
-		if changed {
+		if changed || execution.Operation == DocumentRefine && !bytes.Equal(source.units.Raw, execution.OriginalUnits) {
 			return fmt.Errorf("document revision changed: %w", ErrConflict)
 		}
 		if err := s.verifyDocumentInputs(ctx, tx, execution); err != nil {

@@ -100,6 +100,7 @@ Widget viewerApp(
   bool restoreGroup = false,
   bool chat = false,
   bool undoMessage = false,
+  bool refineUnit = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -138,6 +139,7 @@ Widget viewerApp(
           restoreGroup: restoreGroup,
           chat: chat,
           undoMessage: undoMessage,
+          refineUnit: refineUnit,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -520,6 +522,80 @@ void main() {
       expect(find.text('Check status'), findsNothing);
     },
   );
+
+  testWidgets('targeted refinement confirms one stored part and guards scope', (
+    tester,
+  ) async {
+    const rev = '2026-12-19T13:34:56.123Z';
+    final posts = <http.Request>[];
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.method == 'POST') {
+          posts.add(r);
+          return reply({'jobId': 'job-1', 'status': 'QUEUED'}, 202);
+        }
+        if (r.url.path.endsWith('/documents')) {
+          return reply({
+            'items': [documentSummary()],
+          });
+        }
+        if (r.url.path.endsWith('/versions')) return reply({'items': []});
+        return reply({
+          ...documentSummary(),
+          'units': [
+            unit('Old summary'),
+            unit('Private text', 'custom-entry:award'),
+            unit('Handwritten', 'publication:p'),
+          ],
+          'trimmed': null,
+        });
+      }),
+    );
+    addTearDown(api.close);
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(String profile, bool enabled) async {
+      await tester.pumpWidget(
+        viewerApp(api, aiRevision: rev, profile: profile, refineUnit: enabled),
+      );
+      await tester.pumpAndSettle();
+      if (find.text('Old summary').evaluate().isEmpty) await tap('Resume');
+    }
+
+    await open('p1', false);
+    expect(find.text('Refine this part'), findsNothing);
+    await open('p1', true);
+    expect(find.text('Refine this part'), findsOneWidget);
+    await tap('Refine this part');
+    expect(find.text('Refine Summary?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Discard me');
+    await tester.pumpWidget(
+      viewerApp(api, aiRevision: rev, profile: 'p2', refineUnit: true),
+    );
+    await tester.pumpAndSettle();
+    await tap('Start');
+    expect(posts, isEmpty);
+    await open('p2', true);
+    await tap('Refine this part');
+    await tester.enterText(find.byType(TextField), '  Shorten this summary  ');
+    await tap('Start');
+    expect(posts, hasLength(1));
+    expect(posts.single.url.queryParameters, {'profileId': 'p2'});
+    expect(posts.single.headers['Idempotency-Key'], isNotEmpty);
+    expect(jsonDecode(posts.single.body), {
+      'operation': 'refineUnit',
+      'targetUnitId': 'summary',
+      'expectedApplicationRevision': rev,
+      'original': {'id': 'doc-1', 'revision': documentSummary()['revision']},
+      'request': 'Shorten this summary',
+    });
+    expect(find.text('Check status'), findsOneWidget);
+  });
 
   for (final action in [
     'Put back',

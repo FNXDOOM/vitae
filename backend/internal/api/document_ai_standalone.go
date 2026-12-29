@@ -35,7 +35,9 @@ func (s *Server) handleStandaloneDocumentAI(w http.ResponseWriter, r *http.Reque
 	if input.Request != nil {
 		start.Request = *input.Request
 	}
-	if input.Operation == "refine" {
+	if input.Operation == "refine" || input.Operation == "refineUnit" {
+		start.Operation = "refine"
+		start.TargetUnitID = input.TargetUnitID
 		var original struct{ ID, Revision string }
 		if json.Unmarshal(input.Original, &original) != nil {
 			s.writeValidationError(w, r, map[string]string{"original": "Choose a saved document."})

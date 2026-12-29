@@ -145,7 +145,8 @@ map(detail, "addLetterParagraph leaveOutUnit moveUnit putBackTrimmed", next, "do
 map(detail, "followBaseSections setApplicationSections", next, "applications/{id}/draft-sections", "resume_sections", "TestStandaloneDraftSections (unsent drafts only)");
 map(detail, "setApplicationTheme setFollowThemeLayout setShowPhoto", next, "applications/{id}/draft-appearance", "draft_appearance", "TestStandaloneDraftAppearance (unsent drafts only)");
 map(detail, "undoMessage", next, "document-chat", "document_chat", "TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions)");
-map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage setInterviewDate", next);
+map(detail, "sendMessage", next, "documents/{kind}/ai", "live_documents_view", "Partial: native resume/letter Change and targeted Change (DOSSIER_GO_TARGETED_REFINEMENT), TestStandaloneTargetedRefinement + TestStandaloneFlutterDocumentsHTTPS. Ask, posting reply, email, browser and cross-document composer remain.");
+map(detail, "discardMessageDraft markMessageSent saveMessageDraft setInterviewDate", next);
 map(`${app}applications/[id]/part-actions`, "addEntryFromProfile addPartToProfile addResumeEntry addResumeSection", next);
 map(`${app}jobs/actions`, "acceptArbeitsagenturNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}jobs/actions`, "addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go, "workspace", "workspace_postings", "TestWorkspaceRecords (stored results; explicit filtered IDs)");

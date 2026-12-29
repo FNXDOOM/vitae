@@ -462,6 +462,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly && !identity.Web
 	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && !identity.Web
 	allowed["documents.refine"] = allowed["documents.generate"]
+	if s.config.Standalone && s.config.DocumentChat && s.config.TargetedRefinement && allowed["documents.refine"] {
+		allowed["documents.refineUnit"] = true
+	}
 	if s.savedMailReady() {
 		allowed["gmail.read"] = true
 		if s.config.Standalone && s.config.GmailStatus && !identity.ReadOnly && !identity.Web {

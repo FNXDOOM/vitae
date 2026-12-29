@@ -69,7 +69,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
 | saveOffer | `app/(app)/applications/[id]/offer-panel.tsx` | Migrate | activity | live_offer | TestActivityOffer |
 | saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
-| sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Partial: native resume/letter Change and targeted Change (DOSSIER_GO_TARGETED_REFINEMENT), TestStandaloneTargetedRefinement + TestStandaloneFlutterDocumentsHTTPS. Ask, posting reply, email, browser and cross-document composer remain. |
 | setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |

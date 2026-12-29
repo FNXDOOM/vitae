@@ -79,3 +79,22 @@ func TestParseIndependentGenerationGates(t *testing.T) {
 		})
 	}
 }
+
+func TestTargetedRefinementRequiresChatAndWorker(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:synthetic.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_CHAT": "true", "DOSSIER_GO_DOCUMENT_AI": "true", "DOSSIER_GO_REGENERATION_ENABLED": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.TargetedRefinement {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_TARGETED_REFINEMENT"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.TargetedRefinement {
+		t.Fatal("enabled", err)
+	}
+	for _, flag := range []string{"DOSSIER_GO_DOCUMENT_CHAT", "DOSSIER_GO_DOCUMENT_AI", "DOSSIER_GO_REGENERATION_ENABLED", "DOSSIER_GO_STANDALONE"} {
+		delete(env, flag)
+		if _, err := parse(); err == nil {
+			t.Fatal("enabled without", flag)
+		}
+		env[flag] = "true"
+	}
+}

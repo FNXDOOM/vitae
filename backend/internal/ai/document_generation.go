@@ -17,6 +17,17 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	if execution.Scope.JobID == "" || execution.AttemptRevision < 1 || execution.Changed || before == nil {
 		return store.DocumentAnswer{}, fmt.Errorf("%s: prepared document execution and provider reservation required", ErrConfig)
 	}
+	if execution.TargetUnitID != "" && (!factory.TargetedRefinement || execution.Operation != store.DocumentRefine) {
+		return store.DocumentAnswer{}, store.ErrConflict
+	}
+	var refinement RefinementInput
+	if execution.Operation == store.DocumentRefine {
+		resume, letter, err := factory.Store.RefinementUnits(ctx, execution)
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		refinement = RefinementInput{Viewing: execution.Scope.Kind, Resume: resume, Letter: letter}
+	}
 	values, err := factory.Store.UnitSettings(ctx)
 	if err != nil {
 		return store.DocumentAnswer{}, err
@@ -59,11 +70,7 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	case store.DocumentGenerate:
 		return factory.generateDocument(ctx, provider, parsed, execution, profile, job, options)
 	case store.DocumentRefine:
-		resume, letter, err := factory.Store.RefinementUnits(ctx, execution)
-		if err != nil {
-			return store.DocumentAnswer{}, err
-		}
-		return refineComplete(ctx, provider, RefinementInput{Viewing: execution.Scope.Kind, Resume: resume, Letter: letter}, parsed, execution, job, options)
+		return refineComplete(ctx, provider, refinement, parsed, execution, job, options)
 	default:
 		return store.DocumentAnswer{}, fmt.Errorf("%s: unsupported document task", ErrModel)
 	}

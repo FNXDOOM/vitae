@@ -45,7 +45,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		`[{"document":"EMAIL","unitId":"subject","text":"Hello","previousText":"Earlier subject"}]`, e.database.Now)
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
-	token := e.issueToken(t, false)
+	token := e.issueWorkerToken(t)
 	// Save a real job and its version without dispatching to an external provider.
 	db := e.database
 	scope := domain.UnitRegenerationScope{ApplicationID: "app-sent", ProfileID: "profile-1", TokenID: regenerationIntegrationTokenID(t, e, token), Kind: domain.DocumentKindResume, UnitID: "experience:1"}
@@ -71,6 +71,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	seedRegenerationIntegrationJob(t, e, seed)
 	seedDocumentAIStatus(t, e.database, "app-sent", "profile-1", seed.scope.TokenID)
 	e.database.Exec(`UPDATE "Job" SET status='DONE',result='{"outcome":"changed"}' WHERE id=?`, seed.scope.JobID)
+	calls := enableTargetedFixture(t, e)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
@@ -79,11 +80,11 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		"documentJob": savedDocumentJob,
 	})
 	var jobs int
-	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 3 {
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 4 || calls.Load() != 1 {
 		t.Fatal("unexpected job count", jobs, err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(doc.Units) != 2 || doc.Units[0].Text != "Edited through standalone Go." || doc.VersionCount != 7 {
+	if err != nil || len(doc.Units) != 2 || doc.Units[0].Text != "Short summary" || doc.Units[1].Text != "Led Go projects" || doc.VersionCount != 8 {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)
 	}
 	var receipts int

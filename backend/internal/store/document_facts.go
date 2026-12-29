@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Store) currentDocumentFacts(ctx context.Context, tx *sql.Tx, applicationID string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, s.rebind(`SELECT text FROM "Fact" WHERE "applicationId"=? ORDER BY sort,"createdAt"`), applicationID)
+	rows, err := tx.QueryContext(ctx, s.rebind(`SELECT text FROM "Fact" WHERE "applicationId"=? ORDER BY sort,"createdAt",id`), applicationID)
 	if err != nil {
 		return nil, err
 	}

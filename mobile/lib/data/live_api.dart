@@ -351,6 +351,14 @@ enum RegenerationKind {
   }
 }
 
+bool canRefineUnit(DocumentKind kind, String id) =>
+    RegenerationKind.fromDocumentKind(kind)?.allowsUnit(id) == true &&
+    !id.startsWith('custom-') &&
+    !id.startsWith('publication:') &&
+    !id.startsWith('certification:') &&
+    !const {'date', 'sender', 'signature'}.contains(id) &&
+    !id.contains('\u0000');
+
 enum VersionCause {
   written('WRITTEN'),
   trimmed('TRIMMED'),
@@ -2794,8 +2802,12 @@ class LiveApi {
     String key, {
     DocumentDetail? original,
     String? instruction,
+    String? targetUnitId,
   }) async {
     if (kind == DocumentKind.email ||
+        targetUnitId != null &&
+            (original?.units?.any((u) => u.id == targetUnitId) != true ||
+                !canRefineUnit(kind, targetUnitId)) ||
         (original == null) != (instruction == null) ||
         (original != null && original.kind != kind)) {
       throw const FormatException('Invalid document request.');
@@ -2809,7 +2821,12 @@ class LiveApi {
         headers: {'Idempotency-Key': key},
         expectedStatuses: const {200, 202},
         body: {
-          'operation': original == null ? 'generate' : 'refine',
+          'operation': original == null
+              ? 'generate'
+              : targetUnitId == null
+              ? 'refine'
+              : 'refineUnit',
+          'targetUnitId': ?targetUnitId,
           'expectedApplicationRevision': revision,
           'original': original == null
               ? null

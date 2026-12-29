@@ -24,6 +24,7 @@ type DocumentStartRequest struct {
 	ExpectedRevision string
 	Original         *DocumentOriginal
 	Request          string
+	TargetUnitID     string
 	Operation        string
 	IdempotencyKey   string
 	Now              time.Time
@@ -57,6 +58,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 	}
 	if !isGenerate {
 		input.Request = request.Request
+		input.TargetUnitID = request.TargetUnitID
 	}
 	operation, err := domain.CanonicalMobileJSONHash(input)
 	if err != nil {
@@ -119,6 +121,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		var existingDoc string
 		var existingRevision nullTimestamp
 		var existingUnits jsonColumn
+		var targetLabel any
 		docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits)
 		if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
 			return docErr
@@ -134,6 +137,13 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
 			if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
 				return ErrConflict
+			}
+			if request.TargetUnitID != "" {
+				unit, ok := refinementTarget(existingUnits.Raw, request.TargetUnitID)
+				if !ok {
+					return ErrConflict
+				}
+				targetLabel = unit.Label
 			}
 		}
 		var hasPending bool
@@ -167,7 +177,9 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		if isGenerate {
 			input.Kind = request.Scope.Kind
 		} else {
-			input.Target = nil
+			if request.TargetUnitID != "" {
+				input.Target = &refinedReference{Document: request.Scope.Kind, UnitID: request.TargetUnitID}
+			}
 			input.Request = request.Request
 			input.Viewing = request.Scope.Kind
 			input.Mode = "change"
@@ -175,7 +187,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"createdAt") VALUES (?,?,'USER',?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, timestampArg(s.dialect, request.Now)); err != nil {
+			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"targetUnit","createdAt") VALUES (?,?,'USER',?,?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, targetLabel, timestampArg(s.dialect, request.Now)); err != nil {
 				return err
 			}
 		}
@@ -219,6 +231,7 @@ type documentCommandInput struct {
 	ExpectedRevision string            `json:"expectedApplicationRevision"`
 	Original         *DocumentOriginal `json:"original"`
 	Request          string            `json:"request,omitempty"`
+	TargetUnitID     string            `json:"targetUnitId,omitempty"`
 }
 
 type documentSource struct {
@@ -242,7 +255,7 @@ type documentJobInput struct {
 	MobileScope   documentMobileScope `json:"mobileScope"`
 	Request       string              `json:"request,omitempty"`
 	Viewing       domain.DocumentKind `json:"viewing,omitempty"`
-	Target        any                 `json:"target,omitempty"`
+	Target        *refinedReference   `json:"target,omitempty"`
 	Mode          string              `json:"mode,omitempty"`
 	MessageID     string              `json:"messageId,omitempty"`
 }
@@ -273,13 +286,16 @@ func validateDocumentStart(r DocumentStartRequest) error {
 		}
 	}
 	if r.Operation == "refine" {
+		if r.TargetUnitID != "" && !EditableRefinementUnit(r.TargetUnitID) {
+			return ErrValidation
+		}
 		if r.Original == nil || !validStoredID(r.Original.ID, 100) || utf16Units(r.Request) == 0 || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
 			return ErrValidation
 		}
 		if _, err := domain.ParseDocumentRevision(r.Original.Revision); err != nil {
 			return ErrValidation
 		}
-	} else if r.Original != nil || r.Request != "" {
+	} else if r.Original != nil || r.Request != "" || r.TargetUnitID != "" {
 		return ErrValidation
 	}
 	return nil

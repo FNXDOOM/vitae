@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, execution DocumentExecution, source checkedDocument, answer DocumentAnswer, now time.Time, result *DocumentOutcome) error {
-	if execution.Original == nil || !source.units.Valid || answer.Reply == "" || answer.Tone != "" && execution.Scope.Kind != domain.DocumentKindCoverLetter {
+	if execution.Original == nil || !source.units.Valid || answer.Reply == "" || answer.Tone != "" && (execution.Scope.Kind != domain.DocumentKindCoverLetter || execution.TargetUnitID != "") {
 		return ErrValidation
 	}
 	var previousTone string
@@ -43,7 +43,7 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	appliedEdits := make([]savedChatEdit, 0, len(answer.Edits))
 	seen := map[string]bool{}
 	for _, edit := range answer.Edits {
-		if edit.Document != execution.Scope.Kind || seen[edit.UnitID] {
+		if edit.Document != execution.Scope.Kind || seen[edit.UnitID] || !EditableRefinementUnit(edit.UnitID) || execution.TargetUnitID != "" && edit.UnitID != execution.TargetUnitID {
 			return ErrConflict
 		}
 		seen[edit.UnitID] = true

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,6 +25,31 @@ type documentAIInput struct {
 	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
 	Original                    json.RawMessage `json:"original"`
 	Request                     *string         `json:"request"`
+	TargetUnitID                string          `json:"targetUnitId,omitempty"`
+}
+
+// Reject ambiguous fields before deciding whether the request may change a
+// whole document. An empty or mistyped target must never broaden the edit.
+func (input *documentAIInput) UnmarshalJSON(raw []byte) error {
+	var fields domain.JSONObject
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	for key := range fields {
+		switch key {
+		case "operation", "expectedApplicationRevision", "original", "request", "targetUnitId":
+		default:
+			return errors.New("unknown document command field")
+		}
+	}
+	type plain documentAIInput
+	if err := json.Unmarshal(raw, (*plain)(input)); err != nil {
+		return err
+	}
+	if (fields["targetUnitId"] != nil) != (input.Operation == "refineUnit") {
+		return errors.New("document command and target disagree")
+	}
+	return nil
 }
 
 type documentAIStatus struct {
@@ -70,12 +96,22 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 			if string(input.Original) != "null" || input.Request != nil {
 				fields["original"] = "Generation requires a missing document."
 			}
-		case "refine":
-			var original map[string]string
-			if json.Unmarshal(input.Original, &original) != nil || len(original) != 2 || !validID(original["id"]) {
+		case "refine", "refineUnit":
+			if input.Operation == "refineUnit" {
+				if !s.config.Standalone || !s.config.TargetedRefinement || !s.config.DocumentChat {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				if !validRegenerationUnitID(input.TargetUnitID) || !regenerationUnitEligible(kind, input.TargetUnitID) {
+					fields["targetUnitId"] = "Choose one editable part."
+				}
+			}
+			var original domain.JSONObject
+			var id, docRevision string
+			if json.Unmarshal(input.Original, &original) != nil || len(original) != 2 || json.Unmarshal(original["id"], &id) != nil || !validID(id) || json.Unmarshal(original["revision"], &docRevision) != nil {
 				fields["original"] = "Choose a saved document."
 			}
-			docRev, err := domain.ParseDocumentRevision(original["revision"])
+			docRev, err := domain.ParseDocumentRevision(docRevision)
 			if err != nil || docRev.Nanosecond()%1000000 != 0 {
 				fields["original"] = "Choose a valid document revision."
 			}

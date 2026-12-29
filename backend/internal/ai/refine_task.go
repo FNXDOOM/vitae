@@ -44,6 +44,10 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		servesRule, guidanceForTask("refine-chat", options), "Current letter tone: "+toneLabel(execution.Tone)+".", truthfulness(options.Strict),
 		candidateFacts(profile, execution.Facts), creativityRule(options), languageRule(options.Language), untrustedPostingRule, guidanceFor("house-style", options),
 	)
+	if execution.TargetUnitID != "" {
+		instructions = joinPrompt(instructions, "Only edit the selected unit. Leave tone null. If the request needs another unit, decline and explain why.")
+		looking += " unit " + execution.TargetUnitID
+	}
 	parts := []string{
 		"The candidate's profile:\n" + profileForPrompt(profile),
 		"The job:\n" + job.forResume(),
@@ -65,7 +69,7 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	if answer.Declined {
 		return output, nil
 	}
-	if answer.Tone != nil {
+	if answer.Tone != nil && execution.TargetUnitID == "" && input.Viewing == domain.DocumentKindCoverLetter {
 		tone := strings.ToUpper(strings.TrimSpace(*answer.Tone))
 		switch tone {
 		case "WARM", "DIRECT", "FORMAL":
@@ -75,7 +79,7 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	last := map[string]int{}
 	for _, raw := range answer.Edits {
 		kind := domain.DocumentKind(raw.Document)
-		if kind != input.Viewing || !editableUnit(raw.UnitID) {
+		if kind != input.Viewing || !store.EditableRefinementUnit(raw.UnitID) || execution.TargetUnitID != "" && raw.UnitID != execution.TargetUnitID {
 			continue
 		}
 		if unit, found := currentRefineUnit(kind, raw.UnitID, input.Resume, input.Letter); found {
@@ -121,15 +125,6 @@ func currentRefineUnit(kind domain.DocumentKind, id string, resume, letter []dom
 		}
 	}
 	return domain.DocumentUnit{}, false
-}
-
-func editableUnit(id string) bool {
-	for _, prefix := range []string{"certification:", "publication:", "custom-"} {
-		if strings.HasPrefix(id, prefix) {
-			return false
-		}
-	}
-	return id != "" && id != "sender" && id != "signature"
 }
 
 func toneLabel(tone string) string {

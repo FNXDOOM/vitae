@@ -16,10 +16,11 @@ import (
 // UnitFactory resolves provider settings afresh for each unit, retaining
 // independence from both Next.js and long-lived provider credential caches.
 type UnitFactory struct {
-	Store   *store.Store
-	Secret  string
-	Version string
-	Getenv  func(string) string
+	TargetedRefinement bool
+	Store              *store.Store
+	Secret             string
+	Version            string
+	Getenv             func(string) string
 }
 
 func NewUnitFactory(db *store.Store, secret, version string) (*UnitFactory, error) {

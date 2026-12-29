@@ -402,6 +402,31 @@ void main() {
         await tap(t, find.text('Document conversation'));
         await wait(t, find.text('Changes undone'));
         expect(find.text('Undo reply'), findsNothing);
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.text('Resume'));
+        await wait(t, find.text(replacement));
+        final summaryCard = find
+            .ancestor(
+              of: find.text(replacement),
+              matching: find.byType(PaperCard),
+            )
+            .first;
+        await tap(
+          t,
+          find.descendant(
+            of: summaryCard,
+            matching: find.text('Refine this part'),
+          ),
+        );
+        await t.enterText(find.byType(TextField).last, 'Shorten this summary');
+        await tap(t, find.text('Start'));
+        await tap(t, find.text('Check status'));
+        await wait(t, find.text('Short summary'));
+        expect(find.text('Led Go projects'), findsOneWidget);
+        await tap(t, find.text('Document conversation'));
+        await wait(t, find.text('About: Summary'));
+        await wait(t, find.text('Shortened the summary.'));
       },
     );
     return;

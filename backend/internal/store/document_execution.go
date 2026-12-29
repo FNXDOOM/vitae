@@ -25,6 +25,7 @@ type DocumentExecution struct {
 	ExpectedRevision    string
 	Original            *DocumentOriginal
 	Request             string
+	TargetUnitID        string
 	MessageID           string
 	ProfileID           string
 	Frozen              json.RawMessage
@@ -125,15 +126,21 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		execution.Original = input.MobileScope.Original
 		if jobType == "write-document" {
 			execution.Operation = DocumentGenerate
-			if input.Kind != input.MobileScope.Kind || execution.Original != nil {
+			if input.Kind != input.MobileScope.Kind || execution.Original != nil || input.Target != nil {
 				return fmt.Errorf("%w: generate shape", ErrLegacyExecution)
 			}
 		} else {
 			execution.Operation = DocumentRefine
 			execution.Request = input.Request
 			execution.MessageID = input.MessageID
-			if input.Viewing != input.MobileScope.Kind || execution.Original == nil || input.Mode != "change" || input.Target != nil || documentTrim(input.Request) == "" || !validStoredID(input.MessageID, 100) {
+			if input.Viewing != input.MobileScope.Kind || execution.Original == nil || input.Mode != "change" || documentTrim(input.Request) == "" || !validStoredID(input.MessageID, 100) {
 				return fmt.Errorf("%w: refine shape", ErrLegacyExecution)
+			}
+			if input.Target != nil {
+				if input.Target.Document != input.Viewing || !EditableRefinementUnit(input.Target.UnitID) {
+					return fmt.Errorf("%w: refinement target", ErrLegacyExecution)
+				}
+				execution.TargetUnitID = input.Target.UnitID
 			}
 		}
 		if err := tx.QueryRowContext(ctx, s.rebind(`UPDATE "MobileRegenerationAttempt" SET phase='PREPARING'
@@ -161,21 +168,8 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		execution.Frozen = append([]byte(nil), frozen.Raw...)
 		execution.Extracted = append([]byte(nil), extracted.Raw...)
 		execution.Match = append([]byte(nil), match.Raw...)
-		facts, err := tx.QueryContext(ctx, s.rebind(`SELECT text FROM "Fact" WHERE "applicationId"=? ORDER BY sort,"createdAt"`), storedApp)
+		execution.Facts, err = s.currentDocumentFacts(ctx, tx, storedApp)
 		if err != nil {
-			return err
-		}
-		defer facts.Close()
-		for facts.Next() {
-			var fact string
-			if err := facts.Scan(&fact); err != nil {
-				return err
-			}
-			if fact = documentTrim(fact); fact != "" {
-				execution.Facts = append(execution.Facts, fact)
-			}
-		}
-		if err := facts.Err(); err != nil {
 			return err
 		}
 		var written string
@@ -185,12 +179,14 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			}
 			execution.OriginalWrittenWith = written
 		}
-		var changed bool
-		changed, _, err = checkDocumentSource(ctx, tx, s, execution)
+		changed, source, err := checkDocumentSource(ctx, tx, s, execution)
 		if err != nil {
 			return err
 		}
 		execution.Changed = changed
+		if !changed && execution.Operation == DocumentRefine {
+			execution.OriginalUnits = append([]byte(nil), source.units.Raw...)
+		}
 		return nil
 	})
 	return execution, err == nil && execution.Scope.JobID != "", err

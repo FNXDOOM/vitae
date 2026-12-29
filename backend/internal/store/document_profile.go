@@ -1,12 +1,14 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // DocumentProfile is the internal frozen/live prompt source. Its photo remains
@@ -81,8 +83,18 @@ func (s *Store) documentProfileTx(ctx context.Context, tx *sql.Tx, execution Doc
 		return DocumentProfile{}, err
 	}
 	var appSections jsonColumn
-	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT sections FROM "Application" WHERE id=? AND "profileId"=?`), execution.Scope.ApplicationID, execution.ProfileID).Scan(&appSections); err != nil {
+	var frozen, extracted, match jsonColumn
+	var language, tone, posting, company, location string
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT sections,language,tone,"postingText",frozen,extracted,match,company,location FROM "Application"
+		WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`), execution.Scope.ApplicationID, execution.ProfileID).
+		Scan(&appSections, &language, &tone, &posting, &frozen, &extracted, &match, &company, &location); err != nil {
 		return DocumentProfile{}, err
+	}
+	// The prompt uses values captured at claim. Never certify those values
+	// with a fingerprint taken from a newer application snapshot.
+	if language != execution.Language || tone != execution.Tone || posting != execution.PostingText || company != execution.Company || location != execution.Location ||
+		!bytes.Equal(frozen.Raw, execution.Frozen) || !bytes.Equal(extracted.Raw, execution.Extracted) || !bytes.Equal(match.Raw, execution.Match) {
+		return DocumentProfile{}, ErrConflict
 	}
 	sections, ownSections := validSnapshotSectionLayoutJSON(appSections.Raw)
 	if !ownSections {
@@ -118,6 +130,9 @@ func (s *Store) documentProfileTx(ctx context.Context, tx *sql.Tx, execution Doc
 	preparingFacts, err := s.currentDocumentFacts(ctx, tx, execution.Scope.ApplicationID)
 	if err != nil {
 		return DocumentProfile{}, err
+	}
+	if !slices.Equal(preparingFacts, execution.Facts) {
+		return DocumentProfile{}, ErrConflict
 	}
 	result.SectionsJSON, err = json.Marshal(sections)
 	if err != nil {

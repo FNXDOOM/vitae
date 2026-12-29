@@ -29,6 +29,7 @@ class LiveDocumentsView extends StatefulWidget {
     this.restoreGroup = false,
     this.chat = false,
     this.undoMessage = false,
+    this.refineUnit = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -59,6 +60,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool undoRewrite;
   final bool restoreGroup;
   final bool chat, undoMessage;
+  final bool refineUnit;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -165,6 +167,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.restoreGroup != widget.restoreGroup ||
         oldWidget.chat != widget.chat ||
         oldWidget.undoMessage != widget.undoMessage ||
+        oldWidget.refineUnit != widget.refineUnit ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -947,8 +950,15 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   Future<void> _documentAI(
     DocumentKind kind, {
     DocumentDetail? detail,
+    DocumentUnit? target,
     RegenerationAttemptRecord? saved,
   }) async {
+    if (target != null &&
+        (!widget.refineUnit ||
+            detail == null ||
+            !canRefineUnit(kind, target.id))) {
+      return;
+    }
     final revision = detail == null
         ? widget.generateRevision
         : widget.refineRevision;
@@ -979,20 +989,32 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(
-            '${detail == null ? "Generate" : "Refine"} ${_kindLabel(kind)}?',
+            target == null
+                ? '${detail == null ? "Generate" : "Refine"} ${_kindLabel(kind)}?'
+                : 'Refine ${target.label}?',
           ),
           content: detail == null
               ? const Text(
                   'Use your configured AI provider to write this document from your profile and the job posting.',
                 )
-              : TextField(
-                  autofocus: true,
-                  maxLength: 2000,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'What should change?',
-                  ),
-                  onChanged: (value) => text = value.trim(),
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (target != null)
+                      const Text(
+                        "Your AI provider will receive this part, your profile and job details. Only this part can change.",
+                      ),
+                    TextField(
+                      autofocus: true,
+                      maxLength: 2000,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'What should change?',
+                      ),
+                      onChanged: (value) => text = value.trim(),
+                    ),
+                  ],
                 ),
           actions: [
             TextButton(
@@ -1059,6 +1081,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               record.idempotencyKey,
               original: detail,
               instruction: instruction,
+              targetUnitId: target?.id,
             )
           : await widget.api.documentAIStatus(
               device,
@@ -2007,6 +2030,19 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                               part: action,
                             ),
                       ],
+                    ),
+                  if (widget.refineUnit &&
+                      widget.refineRevision != null &&
+                      canRefineUnit(detail.kind, unit.id))
+                    TextButton(
+                      onPressed: _canStartAI
+                          ? () => _documentAI(
+                              detail.kind,
+                              detail: detail,
+                              target: unit,
+                            )
+                          : null,
+                      child: const Text('Refine this part'),
                     ),
                   _regenerationControl(detail, unit),
                 ],

@@ -37,6 +37,7 @@ type Config struct {
 	UndoRewrite                   bool
 	DocumentRestore               bool
 	DocumentChat                  bool
+	TargetedRefinement            bool
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
@@ -197,6 +198,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_UNDO_REWRITE":            &configuration.UndoRewrite,
 		"DOSSIER_GO_DOCUMENT_RESTORE":        &configuration.DocumentRestore,
 		"DOSSIER_GO_DOCUMENT_CHAT":           &configuration.DocumentChat,
+		"DOSSIER_GO_TARGETED_REFINEMENT":     &configuration.TargetedRefinement,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -326,6 +328,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentChat && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_CHAT requires standalone mode")
+	}
+	if configuration.TargetedRefinement && (!configuration.DocumentChat || !configuration.IndependentDocumentAI) {
+		problems = append(problems, "DOSSIER_GO_TARGETED_REFINEMENT requires standalone document AI and DOSSIER_GO_DOCUMENT_CHAT")
 	}
 	if configuration.DraftAppearance && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_APPEARANCE requires standalone mode")

@@ -132,6 +132,7 @@ func run() (err error) {
 			return fmt.Errorf("initialize shared generation worker: %w", err)
 		}
 		if configuration.IndependentDocumentAI {
+			factory.TargetedRefinement = configuration.TargetedRefinement
 			if err := worker.EnableDocumentGeneration(factory.GenerateDocument); err != nil {
 				return fmt.Errorf("initialize document generation: %w", err)
 			}

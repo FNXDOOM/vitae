@@ -563,6 +563,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       schedule: _capabilities['calendar.create'] == true,
       changeInterview: _capabilities['calendar.change'] == true,
       refine: _capabilities['documents.refine'] == true,
+      refineUnit: !kIsWeb && _capabilities['documents.refineUnit'] == true,
       writeRevision: _capabilities['documents.change'] == true
           ? item.revision
           : null,
@@ -634,6 +635,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         ((!next.schedule && !next.changeInterview) ||
             open.application.revision == next.application.revision) &&
         open.refine == next.refine &&
+        open.refineUnit == next.refineUnit &&
         open.regenerationStatusEnabled == next.regenerationStatusEnabled &&
         open.regenerationEnabled == next.regenerationEnabled) {
       return;
@@ -755,6 +757,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       gmail: !proof && scope.gmail,
       calendar: !proof && scope.calendar,
       refineRevision: scope.refine ? item.revision : null,
+      refineUnit: scope.refineUnit,
       onRestore: () => unawaited(_run(_sync)),
       regenerationEnabled: scope.regenerationEnabled,
       regenerationStatusEnabled: scope.regenerationStatusEnabled,
@@ -2261,6 +2264,7 @@ class _LiveDetailsScope {
     required this.schedule,
     required this.changeInterview,
     required this.refine,
+    required this.refineUnit,
   });
 
   final LiveApi api;
@@ -2293,6 +2297,7 @@ class _LiveDetailsScope {
   final bool schedule;
   final bool changeInterview;
   final bool refine;
+  final bool refineUnit;
 }
 
 class _DraftDialog extends StatefulWidget {
