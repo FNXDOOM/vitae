@@ -57,15 +57,39 @@ func (s *Store) sectionState(ctx context.Context, tx *sql.Tx, profile string) (s
 		return state, err
 	}
 	doc.prepareBaseResume()
+	doc.Layout.Sections = own.ResumeSections
+	doc.Layout.Theme = theme
+	doc.Layout.EntrySkills = settingFlag(settings, "entrySkills", true)
+	if err := state.project(profile, &doc, false); err != nil {
+		return state, err
+	}
+	revision, err := resumeRevision(profile, prefs)
+	if err != nil {
+		return state, err
+	}
+	data, err := json.Marshal([]any{revision, state.ResumeSections})
+	if err != nil {
+		return state, err
+	}
+	state.Revision = auth.HashToken("resume-sections:" + string(data))
+	return state, nil
+}
+
+// The base editor includes empty custom sections. A tailored résumé can only
+// rearrange sections it already contains, including hidden ones.
+func (state *sectionState) project(profile string, doc *DocumentRenderContext, tailored bool) error {
 	filled := doc.resumeEntries()
-	names := labelsForPrintLanguage(own.ResumeLanguage).titles
+	names := labelsForPrintLanguage(doc.Language).titles
 	side := map[string]bool{"skills": true, "languages": true}
 	custom := []string{}
 	customNames := map[string]string{}
 	for _, section := range doc.Profile.CustomSections {
 		k := "custom:" + section.ID
+		if tailored && len(filled[k]) == 0 {
+			continue
+		}
 		if snapshotSchemaLength(k) > 100 {
-			return state, ErrConflict
+			return ErrConflict
 		}
 		custom = append(custom, k)
 		side[k] = section.Format == "INLINE"
@@ -74,18 +98,19 @@ func (s *Store) sectionState(ctx context.Context, tx *sql.Tx, profile string) (s
 			customNames[k] = "Untitled section"
 		}
 	}
-	layout := own.ResumeSections
+	layout := doc.Layout.Sections
 	// Expand missing defaults before moving, preserving slots for Profile-only
 	// rows, empty sections and custom sections which might be restored later.
 	layout.Order = resumeOrder(layout.Order, custom)
 	state.layout = layout
 	state.ProfileID = profile
 	state.Addresses = layout.Links == "ADDRESS"
-	state.EntrySkills = settingFlag(settings, "entrySkills", true)
+	state.EntrySkills = doc.Layout.EntrySkills
 	if layout.EntrySkills != nil {
 		state.EntrySkills = *layout.EntrySkills
 	}
-	state.Split = theme.Layout == "SPLIT" || theme.Layout == "SPLIT_END" || theme.Layout == "COLUMNS"
+	style := doc.Layout.Theme.Layout
+	state.Split = (!tailored || *doc.FollowThemeLayout) && (style == "SPLIT" || style == "SPLIT_END" || style == "COLUMNS")
 	state.Rows = []domain.ResumeSectionRow{}
 	for _, key := range layout.Order {
 		name, isCustom := customNames[key]
@@ -101,16 +126,7 @@ func (s *Store) sectionState(ctx context.Context, tx *sql.Tx, profile string) (s
 		}
 		state.Rows = append(state.Rows, row)
 	}
-	revision, err := resumeRevision(profile, prefs)
-	if err != nil {
-		return state, err
-	}
-	data, err := json.Marshal([]any{revision, state.ResumeSections})
-	if err != nil {
-		return state, err
-	}
-	state.Revision = auth.HashToken("resume-sections:" + string(data))
-	return state, nil
+	return nil
 }
 
 func (s *Store) ResumeSections(ctx context.Context, token, profile string, now time.Time) (domain.ResumeSections, error) {

@@ -540,6 +540,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.sentAt == null &&
           _capabilities['documents.appearance.read'] == true,
       changeAppearance: _capabilities['documents.appearance.change'] == true,
+      sections:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.sections.read'] == true,
+      changeSections: _capabilities['documents.sections.change'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
@@ -598,7 +603,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.styles == next.styles &&
         open.appearance == next.appearance &&
         open.changeAppearance == next.changeAppearance &&
-        (!next.appearance ||
+        open.sections == next.sections &&
+        open.changeSections == next.changeSections &&
+        (!(next.appearance || next.sections) ||
             open.application.revision == next.application.revision) &&
         open.gmail == next.gmail &&
         open.webApplication == next.webApplication &&
@@ -641,10 +648,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             final selected = current.application;
             return Scaffold(
               appBar: AppBar(
-                leading: IconButton(
-                  tooltip: 'Close documents',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.maybePop(ctx),
+                leading: Tooltip(
+                  message: 'Close documents',
+                  excludeFromSemantics: true,
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.close,
+                      semanticLabel: 'Close documents',
+                    ),
+                    onPressed: () => Navigator.maybePop(ctx),
+                  ),
                 ),
                 title: const Text('Proof Room'),
               ),
@@ -718,6 +731,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       styles: proof && scope.styles,
       appearance: scope.appearance,
       changeAppearance: scope.changeAppearance,
+      sections: scope.sections,
+      changeSections: scope.changeSections,
+      draftName: item.company,
       gmail: !proof && scope.gmail,
       calendar: !proof && scope.calendar,
       refineRevision: scope.refine ? item.revision : null,
@@ -1637,6 +1653,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final device = _device!;
     final name = _profiles[profile]!;
     final changeThemes = _capabilities['profile.themes.change'] == true;
+    final changeSections =
+        _capabilities['profile.resumeSections.change'] == true;
     final screens = <String, Widget>{
       'Appearance': const SettingsScreen(appearanceOnly: true),
       for (final area in workspaceLabels.entries)
@@ -1700,7 +1718,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           device: device,
           profile: profile,
           name: name,
-          writable: _capabilities['profile.resumeSections.change'] == true,
+          writable: changeSections,
+          current: () =>
+              mounted &&
+              identical(device, _device) &&
+              profile == _profile &&
+              _capabilities['profile.resumeSections.read'] == true &&
+              (!changeSections ||
+                  _capabilities['profile.resumeSections.change'] == true),
         ),
       if (_capabilities['profile.target.read'] == true)
         'Job preferences': ProfileTargetScreen(
@@ -2188,6 +2213,8 @@ class _LiveDetailsScope {
     required this.styles,
     required this.appearance,
     required this.changeAppearance,
+    required this.sections,
+    required this.changeSections,
     required this.gmail,
     required this.webApplication,
     required this.drafts,
@@ -2215,6 +2242,7 @@ class _LiveDetailsScope {
   final bool pdf;
   final bool styles;
   final bool appearance, changeAppearance;
+  final bool sections, changeSections;
   final bool gmail;
   final bool webApplication;
   final bool drafts;

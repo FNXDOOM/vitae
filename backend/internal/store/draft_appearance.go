@@ -133,19 +133,8 @@ func (s *Store) ChangeDraftAppearance(ctx context.Context, token, profile, app, 
 		if state.Revision != edit.Revision || !state.Resume && (edit.Photo != nil || edit.Layout != nil) {
 			return ErrConflict
 		}
-		// Legacy batch writers may predate the mobile attempt registry.
-		var blocked bool
-		err = tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt"
-			WHERE "applicationId"=? AND "supersededAt" IS NULL AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))
-			OR EXISTS(SELECT 1 FROM "Job" WHERE "applicationId"=? AND status IN ('QUEUED','RUNNING')
-				AND type IN ('write-documents','write-document','refine','regenerate-unit'))
-			OR EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "incomingHash" IN (?,?))`),
-			app, app, "application:"+auth.HashToken(app), "follow-up:"+auth.HashToken(app)).Scan(&blocked)
-		if err != nil {
+		if err := s.checkDraftWriters(ctx, tx, app); err != nil {
 			return err
-		}
-		if blocked {
-			return ErrConflict
 		}
 		if edit.ThemeID != nil {
 			var theme any
@@ -187,4 +176,22 @@ func (s *Store) ChangeDraftAppearance(ctx context.Context, token, profile, app, 
 			nullable(state.Photo, "SHOW"), nullable(state.Layout, "THEME"), timestampArg(s.dialect, nextEntryRevision(now, updated)), app, profile))
 	})
 	return replay && err == nil, err
+}
+
+func (s *Store) checkDraftWriters(ctx context.Context, tx *sql.Tx, app string) error {
+	// Legacy batch writers may predate the mobile attempt registry.
+	var blocked bool
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt"
+		WHERE "applicationId"=? AND "supersededAt" IS NULL AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))
+		OR EXISTS(SELECT 1 FROM "Job" WHERE "applicationId"=? AND status IN ('QUEUED','RUNNING')
+			AND type IN ('write-documents','write-document','refine','regenerate-unit'))
+		OR EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "incomingHash" IN (?,?))`),
+		app, app, "application:"+auth.HashToken(app), "follow-up:"+auth.HashToken(app)).Scan(&blocked)
+	if err != nil {
+		return err
+	}
+	if blocked {
+		return ErrConflict
+	}
+	return nil
 }

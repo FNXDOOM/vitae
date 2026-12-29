@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'pdf_proof.dart';
 import 'draft_appearance.dart';
+import 'resume_sections.dart';
 
 import '../data/demo_data.dart';
 import '../data/live_api.dart';
@@ -26,6 +27,9 @@ class LiveDocumentsView extends StatefulWidget {
     this.styles = false,
     this.appearance = false,
     this.changeAppearance = false,
+    this.sections = false,
+    this.changeSections = false,
+    this.draftName = 'Draft résumé',
     this.pdfOutput = const PdfOutput(),
     this.gmail = false,
     this.calendar = false,
@@ -48,6 +52,8 @@ class LiveDocumentsView extends StatefulWidget {
   final bool pdf;
   final bool styles;
   final bool appearance, changeAppearance;
+  final bool sections, changeSections;
+  final String draftName;
   final PdfOutput pdfOutput;
   final bool gmail;
   final bool calendar;
@@ -1078,6 +1084,39 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
   }
 
+  Future<void> _draftSections() async {
+    final generation = _scopeGeneration;
+    final owner = widget.isScopeCurrent;
+    final writable = widget.changeSections;
+    bool current() =>
+        mounted &&
+        generation == _scopeGeneration &&
+        (owner?.call() ?? true) &&
+        widget.sections &&
+        widget.changeSections == writable &&
+        (!writable || _canStartAI);
+    if (!current() || _reading) return;
+    var attempted = false;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ResumeSectionsScreen(
+          api: widget.api,
+          device: widget.device,
+          profile: widget.profile,
+          application: widget.applicationId,
+          name: widget.draftName,
+          writable: writable,
+          current: current,
+          onWrite: () {
+            attempted = true;
+          },
+        ),
+      ),
+    );
+    if (attempted && current()) _refreshAppearance();
+  }
+
   Future<void> _appearance() async {
     final generation = _scopeGeneration;
     final owner = widget.isScopeCurrent;
@@ -1103,6 +1142,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ),
     );
     if (saved != true || !current()) return;
+    _refreshAppearance();
+  }
+
+  void _refreshAppearance() {
     _invalidatePreview();
     setState(() {
       _documentsFuture = _loadDocuments();
@@ -1440,6 +1483,15 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                         : _appearance,
                     icon: const Icon(Icons.palette_outlined),
                     label: const Text('Draft appearance'),
+                  ),
+                if (widget.sections &&
+                    documents.any((doc) => doc.kind == DocumentKind.resume))
+                  TextButton.icon(
+                    onPressed: _reading || widget.changeSections && !_canStartAI
+                        ? null
+                        : _draftSections,
+                    icon: const Icon(Icons.view_list_outlined),
+                    label: const Text('Draft sections'),
                   ),
                 for (final document in documents) _documentTile(document),
                 if (widget.generateRevision != null)

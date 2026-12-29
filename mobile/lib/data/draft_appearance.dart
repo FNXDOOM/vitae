@@ -63,9 +63,17 @@ extension LiveDraftAppearance on LiveApi {
     String profile,
     String app,
     Json body,
+  ) => _saveDraftPreference(device, profile, app, 'draft-appearance', body);
+
+  Future<void> _saveDraftPreference(
+    Device device,
+    String profile,
+    String app,
+    String operation,
+    Json body,
   ) async {
     final scope = jsonEncode([
-      'draft-appearance-v1',
+      '$operation-v1',
       device.origin.origin,
       device.deviceId,
       profile,
@@ -74,7 +82,7 @@ extension LiveDraftAppearance on LiveApi {
     ]);
     await _request(
       'POST',
-      'applications/${Uri.encodeComponent(app)}/draft-appearance',
+      'applications/${Uri.encodeComponent(app)}/$operation',
       device: device,
       query: {'profileId': profile},
       body: body,

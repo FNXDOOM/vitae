@@ -156,6 +156,20 @@ try {
   await click("Draft appearance");
   await button("Document theme Classic").waitFor({ timeout: 10000 });
   await click("Close");
+  await click("Draft sections");
+  const editDraft = async (action, trigger) => {
+    const [result] = await Promise.all([
+      page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "POST"),
+      trigger(),
+    ]);
+    if (result.status() !== 204 || JSON.parse(result.request().postData()).action !== action ||
+        !result.request().headers()["idempotency-key"]) throw Error(`Draft section ${action} failed`);
+  };
+  await editDraft("LABEL", () => page.getByRole("switch", { name: /Print link addresses/, checked: true }).click({ timeout: 10000 }));
+  await click("Use base résumé layout");
+  await editDraft("FOLLOW", () => click("Follow base"));
+  await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
+  await click("Back");
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

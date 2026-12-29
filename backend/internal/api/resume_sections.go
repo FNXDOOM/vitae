@@ -9,13 +9,20 @@ import (
 
 func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 	q, ok := positionQuery(r, false)
-	if !ok {
+	app := r.PathValue("id")
+	if !ok || app != "" && (!mobileResourceID.MatchString(app) || !mobileResourceID.MatchString(q.Get("profileId"))) {
 		s.writeValidationError(w, r, map[string]string{"profileId": "Choose one profile."})
 		return
 	}
 	token, profile, now := identityFrom(r).ID, q.Get("profileId"), s.now().UTC()
 	if r.Method == http.MethodGet {
-		result, err := s.store.ResumeSections(r.Context(), token, profile, now)
+		var result any
+		var err error
+		if app == "" {
+			result, err = s.store.ResumeSections(r.Context(), token, profile, now)
+		} else {
+			result, err = s.store.DraftSections(r.Context(), token, profile, app, now)
+		}
 		if err != nil {
 			s.storeError(w, r, err)
 			return
@@ -54,6 +61,11 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(fields, "section")
 	case "ADDRESS", "LABEL", "SHOW_SKILLS", "HIDE_SKILLS":
+	case "FOLLOW":
+		if app == "" {
+			invalid()
+			return
+		}
 	default:
 		invalid()
 		return
@@ -62,7 +74,13 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 		invalid()
 		return
 	}
-	replayed, err := s.store.ChangeResumeSections(r.Context(), token, profile, keys[0], edit, now)
+	var replayed bool
+	var err error
+	if app == "" {
+		replayed, err = s.store.ChangeResumeSections(r.Context(), token, profile, keys[0], edit, now)
+	} else {
+		replayed, err = s.store.ChangeDraftSections(r.Context(), token, profile, app, keys[0], edit, now)
+	}
 	if err != nil {
 		s.storeError(w, r, err)
 		return

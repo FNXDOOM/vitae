@@ -52,6 +52,14 @@ Creating, duplicating, importing or updating a theme selects it for the open pro
 
 **Export theme** saves a version 4 `.dossier-theme.json` file without local IDs. Import accepts UTF-8 files in versions 1–4 up to 16 KiB. Older files receive default style values. Unsupported versions, duplicate keys, unexpected fields, invalid colors and unavailable fonts are refused. Theme writes check the library and profile revision together. After an uncertain response, retry the same request from the editor. After a conflict, reload and save retained edits as a new theme. To roll back, disable the flag and restart. Keep the existing theme rows, document links and request receipts.
 
+## Draft résumé sections
+
+Set `DOSSIER_GO_DRAFT_SECTIONS=true` to enable `documents.sections.read` and, for writers, `documents.sections.change`. Open **Draft sections** in a draft with a résumé. This works independently of the profile section editor, draft appearance and PDF export. The list reflects the sections actually present, the application language and the effective column layout. Archived, pending-review and sent copies are excluded.
+
+The first change gives the draft its own layout. Reordering, hiding, renaming built-in headings and changing link or skill display preserve manual references, per-entry skill selections and document text. **Use base résumé layout** asks for confirmation before clearing every local layout override, including manual reference and skill choices. Subsequent profile layout edits then apply to the draft. Both the draft and the base layout must still match the revision the editor saw.
+
+After a lost response use **Retry same change** before closing, or reopen and check the layout. For rollback disable the flag and restart with the previous assets. Preserve `Application.sections`, the application revision and request receipts.
+
 ## Saved draft appearance
 
 Enable `DOSSIER_GO_DRAFT_APPEARANCE=true` in standalone mode to expose **Draft appearance** in the documents view. This setting works independently of PDF rendering and temporary styles. `documents.appearance.read` includes read-only pairings. `documents.appearance.change` requires a writable pairing or a scoped browser session. The catalog includes installation-wide custom theme names.

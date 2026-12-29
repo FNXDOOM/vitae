@@ -714,18 +714,7 @@ paths:
                   split: { type: boolean }
                   addresses: { type: boolean }
                   entrySkills: { type: boolean }
-                  rows:
-                    type: array
-                    items:
-                      type: object
-                      required: [key, name, title, hidden, sidebar]
-                      additionalProperties: false
-                      properties:
-                        key: { type: string, minLength: 1, maxLength: 100 }
-                        name: { type: string }
-                        title: { type: string, maxLength: 100 }
-                        hidden: { type: boolean }
-                        sidebar: { type: boolean }
+                  rows: { type: array, items: { $ref: '#/components/schemas/ResumeSectionRow' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -742,28 +731,7 @@ paths:
         content:
           application/json:
             schema:
-              oneOf:
-                - type: object
-                  additionalProperties: false
-                  required: [revision, action, section]
-                  properties:
-                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
-                    action: { type: string, enum: [UP, DOWN, HIDE, SHOW] }
-                    section: { type: string, minLength: 1, maxLength: 100 }
-                - type: object
-                  additionalProperties: false
-                  required: [revision, action, section, title]
-                  properties:
-                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
-                    action: { type: string, enum: [TITLE] }
-                    section: { type: string, minLength: 1, maxLength: 100 }
-                    title: { type: string, maxLength: 100 }
-                - type: object
-                  additionalProperties: false
-                  required: [revision, action]
-                  properties:
-                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
-                    action: { type: string, enum: [ADDRESS, LABEL, SHOW_SKILLS, HIDE_SKILLS] }
+              $ref: '#/components/schemas/ResumeSectionEdit'
       responses:
         '204': { description: Saved or exact replay. Read the layout again before another edit. }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -2859,6 +2827,66 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/draft-sections:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: getDraftSections
+      summary: Read the effective section layout of an unsent draft résumé
+      description: Requires documents.sections.read. Only sections with content on this résumé are listed, including hidden sections.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Order and visibility without document text or profile entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, followsBase, rows, split, addresses, entrySkills]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  followsBase: { type: boolean }
+                  split: { type: boolean }
+                  addresses: { type: boolean }
+                  entrySkills: { type: boolean }
+                  rows: { type: array, items: { $ref: '#/components/schemas/ResumeSectionRow' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invalid layout or frozen sent copy. }
+    post:
+      operationId: changeDraftSections
+      summary: Edit a draft résumé layout or follow the profile layout again
+      description: Requires documents.sections.change. FOLLOW clears all local layout overrides after user confirmation. Retry uncertain changes with the original request key and body.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: '#/components/schemas/ResumeSectionEdit' }
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action]
+                  properties:
+                    revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    action: { type: string, enum: [FOLLOW] }
+      responses:
+        '204': { description: Saved or exact replay. Read the layout again before another edit. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale or invalid layout, protected draft, competing writer or reused request key.' }
+        '413': { description: Request exceeds 2 KiB. }
+        '415': { description: Use application/json. }
   /api/mobile/v1/applications/{id}/draft-appearance:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }
@@ -4098,6 +4126,39 @@ components:
         heardBack: { type: integer, minimum: 0 }
         interviews: { type: integer, minimum: 0 }
         offers: { type: integer, minimum: 0 }
+    ResumeSectionRow:
+      type: object
+      required: [key, name, title, hidden, sidebar]
+      additionalProperties: false
+      properties:
+        key: { type: string, minLength: 1, maxLength: 100 }
+        name: { type: string }
+        title: { type: string, maxLength: 100 }
+        hidden: { type: boolean }
+        sidebar: { type: boolean }
+    ResumeSectionEdit:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [revision, action, section]
+          properties:
+            revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+            action: { type: string, enum: [UP, DOWN, HIDE, SHOW] }
+            section: { type: string, minLength: 1, maxLength: 100 }
+        - type: object
+          additionalProperties: false
+          required: [revision, action, section, title]
+          properties:
+            revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+            action: { type: string, enum: [TITLE] }
+            section: { type: string, minLength: 1, maxLength: 100 }
+            title: { type: string, maxLength: 100 }
+        - type: object
+          additionalProperties: false
+          required: [revision, action]
+          properties:
+            revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+            action: { type: string, enum: [ADDRESS, LABEL, SHOW_SKILLS, HIDE_SKILLS] }
     ResumeThemeFields:
       type: object
       required: [name, headFont, bodyFont, accent, layout, align, headingStyle, density, headerStyle, sidebarStyle, dateStyle, photoShape, photoPosition, photoSize, highlight, pageStyle, nameStyle, languageStyle, edgeBar, verticalWord, word, glow, quoteMark, scriptHeadline, keepsLayout]
@@ -4299,6 +4360,8 @@ components:
         profile.themes.change: { type: boolean, default: false }
         documents.appearance.read: { type: boolean, default: false }
         documents.appearance.change: { type: boolean, default: false }
+        documents.sections.read: { type: boolean, default: false }
+        documents.sections.change: { type: boolean, default: false }
         pdf.styles: { type: boolean, example: true, description: Theme and font catalog. Preview and sharing also require pdf.export. }
         gmail.read: { type: boolean, example: false }
         applications.web: { type: boolean, description: 'False when legacy application and correspondence pages are unavailable. Earlier servers omit this field.' }

@@ -407,6 +407,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.ResumeSections = true
 	e.server.config.ThemeLibrary = true
 	e.server.config.DraftAppearance = true
+	e.server.config.DraftSections = true
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
 	e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
@@ -447,6 +448,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser appearance was not saved exactly once", err)
 	}
 	var savedSettings string
+	var followsBase bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND sections IS NULL)
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSections:%')=2`).Scan(&followsBase); err != nil || !followsBase {
+		t.Fatal("browser draft layout and reset did not each commit once", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)
 	}

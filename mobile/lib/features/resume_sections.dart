@@ -10,11 +10,17 @@ class ResumeSectionsScreen extends StatefulWidget {
     required this.profile,
     required this.name,
     required this.writable,
+    this.application,
+    this.current,
+    this.onWrite,
   });
   final LiveApi api;
   final Device device;
   final String profile, name;
   final bool writable;
+  final String? application;
+  final bool Function()? current;
+  final VoidCallback? onWrite;
 
   @override
   State<ResumeSectionsScreen> createState() => _ResumeSectionsState();
@@ -26,8 +32,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   final drafts = <String, String>{};
   bool busy = false;
   String? problem;
+  bool get active => widget.current?.call() ?? true;
   bool get editable =>
-      widget.writable && !busy && problem == null && data != null;
+      widget.writable && active && !busy && problem == null && data != null;
 
   @override
   void initState() {
@@ -36,7 +43,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   }
 
   Future<void> load() async {
-    if (busy || pending != null) return;
+    if (busy || pending != null || !active) return;
     setState(() {
       busy = true;
       problem = null;
@@ -45,8 +52,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       final result = await widget.api.resumeSections(
         widget.device,
         widget.profile,
+        application: widget.application,
       );
-      if (mounted) {
+      if (mounted && active) {
         setState(() {
           data = result;
         });
@@ -79,14 +87,20 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   }
 
   Future<void> send(Json body) async {
-    if (busy || !widget.writable) return;
+    if (busy || !widget.writable || !active) return;
     setState(() {
       busy = true;
       problem = null;
       pending = body;
     });
     try {
-      await widget.api.saveResumeSection(widget.device, widget.profile, body);
+      widget.onWrite?.call();
+      await widget.api.saveResumeSection(
+        widget.device,
+        widget.profile,
+        body,
+        application: widget.application,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -112,6 +126,31 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       data = null;
     });
     await load();
+  }
+
+  Future<void> followBase() async {
+    if (!editable || data?.followsBase != false) return;
+    final reset = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Follow the base résumé?'),
+        scrollable: true,
+        content: const Text(
+          'This replaces the draft’s section order, headings, visibility, link labels and skill choices with the profile layout. Manually added references may disappear. The document text stays intact.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Follow base'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && reset == true && editable) await change('FOLLOW');
   }
 
   Future<void> rename(ResumeSectionRow row) async {
@@ -266,12 +305,18 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         if (!didPop && !busy) leave();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Résumé sections')),
+        appBar: AppBar(
+          title: Text(
+            widget.application == null ? 'Résumé sections' : 'Draft sections',
+          ),
+        ),
         body: SafeArea(
           child: Column(
             children: [
               if (busy) const LinearProgressIndicator(),
-              if (problem != null)
+              if (!active)
+                const Text('Connection changed. Reopen the section editor.'),
+              if (problem != null && active)
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -290,7 +335,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                     ],
                   ),
                 ),
-              if (state != null)
+              if (state != null && active)
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.all(20),
@@ -299,6 +344,20 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                         widget.name,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
+                      if (state.followsBase != null) ...[
+                        Text(
+                          state.followsBase!
+                              ? 'This draft follows the base résumé. Changes here apply only to this draft.'
+                              : 'This draft has its own section layout.',
+                        ),
+                        if (widget.writable && !state.followsBase!)
+                          OutlinedButton(
+                            onPressed: editable && drafts.isEmpty
+                                ? followBase
+                                : null,
+                            child: const Text('Use base résumé layout'),
+                          ),
+                      ],
                       if (widget.writable)
                         const Text(
                           'Changes save immediately. Hiding a section keeps its content. Sent copies stay unchanged.',
@@ -306,7 +365,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                       else
                         const Text('This connection is read-only.'),
                       if (state.rows.isEmpty)
-                        const Text('Fill in your profile to add sections.'),
+                        Text(
+                          widget.application == null
+                              ? 'Fill in your profile to add sections.'
+                              : 'This draft has no sections to arrange.',
+                        ),
                       ...group(
                         state.split ? 'Main column' : 'On your résumé',
                         state.rows

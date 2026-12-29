@@ -46,6 +46,7 @@ type Config struct {
 	ResumeSections                bool
 	ThemeLibrary                  bool
 	DraftAppearance               bool
+	DraftSections                 bool
 	PDFChromium                   string
 	PDFStyles                     bool
 	Positions                     bool
@@ -186,6 +187,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_RESUME_SECTIONS":         &configuration.ResumeSections,
 		"DOSSIER_GO_THEME_LIBRARY":           &configuration.ThemeLibrary,
 		"DOSSIER_GO_DRAFT_APPEARANCE":        &configuration.DraftAppearance,
+		"DOSSIER_GO_DRAFT_SECTIONS":          &configuration.DraftSections,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -296,6 +298,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.ThemeLibrary && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_THEME_LIBRARY requires standalone mode")
+	}
+	if configuration.DraftSections && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_DRAFT_SECTIONS requires standalone mode")
 	}
 	if configuration.DraftAppearance && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_APPEARANCE requires standalone mode")

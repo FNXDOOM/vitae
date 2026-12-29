@@ -157,20 +157,30 @@ func TestStandaloneDraftAppearancePreservesSentCopy(t *testing.T) {
 }
 
 func TestStandaloneDraftAppearanceConcurrent(t *testing.T) {
+	checkDraftRevisionConcurrency(t, "draft-appearance", "layout", "THEME", "SINGLE")
+}
+
+func TestStandaloneDraftSectionsConcurrent(t *testing.T) {
+	checkDraftRevisionConcurrency(t, "draft-sections", "action", "ADDRESS", "LABEL")
+}
+
+func checkDraftRevisionConcurrency(t *testing.T, route, field, initial, next string) {
+	t.Helper()
 	e := standaloneAPI(t)
-	e.server.config.DraftAppearance = true
+	e.server.config.DraftAppearance = route == "draft-appearance"
+	e.server.config.DraftSections = route == "draft-sections"
 	e.database.SeedDocuments()
-	const url = "/api/mobile/v1/applications/app-other/draft-appearance?profileId=profile-2"
+	url := "/api/mobile/v1/applications/app-other/" + route + "?profileId=profile-2"
 	first, second := bearer(e.issueToken(t, false)), bearer(e.issueToken(t, false))
 	first["Idempotency-Key"] = "shared-draft-style-key"
 	second["Idempotency-Key"] = first["Idempotency-Key"]
 	for _, same := range []bool{true, false} {
-		before := decodeBody[domain.DraftAppearance](t, e.request(t, "GET", url, nil, first))
-		change := map[string]string{"revision": before.Revision, "layout": "THEME"}
+		before := decodeBody[map[string]any](t, e.request(t, "GET", url, nil, first))
+		change := map[string]string{"revision": before["revision"].(string), field: initial}
 		if !same {
 			first["Idempotency-Key"] = "other-draft-style-key"
 			second["Idempotency-Key"] = first["Idempotency-Key"]
-			change["layout"] = "SINGLE"
+			change[field] = next
 		}
 		start := make(chan struct{})
 		results := make(chan *httptest.ResponseRecorder, 2)

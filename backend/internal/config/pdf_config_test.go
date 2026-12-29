@@ -36,7 +36,15 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("theme library opt-in", err)
 	}
 	delete(env, "DOSSIER_GO_THEME_LIBRARY")
+	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DraftSections || cfg.DraftAppearance || cfg.ResumeSections {
+		t.Fatal("independent draft sections flag", err)
+	}
 	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("draft sections outside standalone mode")
+	}
+	delete(env, "DOSSIER_GO_DRAFT_SECTIONS")
 	env["DOSSIER_GO_DRAFT_APPEARANCE"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("draft styles outside standalone mode")

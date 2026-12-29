@@ -30,6 +30,102 @@ Json layout() => {
 
 void main() {
   test(
+    'draft section projection must match both application and profile',
+    () async {
+      final data = layout()
+        ..addAll({'applicationId': 'draft', 'followsBase': true});
+      final api = LiveApi(
+        origin,
+        client: MockClient((_) async => http.Response(jsonEncode(data), 200)),
+      );
+      await expectLater(
+        api.resumeSections(device, 'p', application: 'other'),
+        throwsFormatException,
+      );
+      await expectLater(
+        api.resumeSections(device, 'other', application: 'draft'),
+        throwsFormatException,
+      );
+      await expectLater(api.resumeSections(device, 'p'), throwsFormatException);
+      data.remove('followsBase');
+      await expectLater(
+        api.resumeSections(device, 'p', application: 'draft'),
+        throwsFormatException,
+      );
+    },
+  );
+  for (final scenario in ['retry', 'lost scope', 'read only']) {
+    testWidgets('draft layout reset: $scenario', (tester) async {
+      var active = true;
+      final state = layout()
+        ..addAll({'applicationId': 'draft', 'followsBase': false});
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        origin,
+        client: MockClient((r) async {
+          expect(
+            r.url.path,
+            '/api/mobile/v1/applications/draft/draft-sections',
+          );
+          expect(r.url.queryParameters, {'profileId': 'p'});
+          if (r.method == 'GET') return http.Response(jsonEncode(state), 200);
+          writes.add(r);
+          if (writes.length == 1) return http.Response('', 503);
+          state['followsBase'] = true;
+          return http.Response('', 204);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResumeSectionsScreen(
+            api: api,
+            device: device,
+            profile: 'p',
+            name: 'Example',
+            application: 'draft',
+            writable: scenario != 'read only',
+            current: () => active,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      const button = 'Use base résumé layout';
+      if (scenario == 'read only') {
+        expect(find.text('This connection is read-only.'), findsOneWidget);
+        expect(find.text(button), findsNothing);
+        return;
+      }
+      await tap(button);
+      await tap('Cancel');
+      expect(writes, isEmpty);
+      await tap(button);
+      if (scenario == 'lost scope') active = false;
+      await tap('Follow base');
+      if (!active) {
+        expect(writes, isEmpty);
+        return;
+      }
+      expect(jsonDecode(writes.single.body), {
+        'action': 'FOLLOW',
+        'revision': 'a' * 64,
+      });
+      await tap('Retry same change');
+      expect(writes, hasLength(2));
+      expect(writes.first.body, writes.last.body);
+      expect(writes.first.headers['idempotency-key'], hasLength(64));
+      expect(
+        writes.first.headers['idempotency-key'],
+        writes.last.headers['idempotency-key'],
+      );
+      expect(find.text(button), findsNothing);
+    });
+  }
+  test(
     'section projection rejects mismatched profiles and duplicate rows',
     () async {
       final data = layout();

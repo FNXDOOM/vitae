@@ -17,6 +17,12 @@ type ResumeSectionRow struct {
 	Sidebar bool   `json:"sidebar"`
 }
 
+type DraftSections struct {
+	ResumeSections
+	ApplicationID string `json:"applicationId"`
+	FollowsBase   bool   `json:"followsBase"`
+}
+
 type ResumeSectionEdit struct {
 	Revision string `json:"revision"`
 	Action   string `json:"action"`

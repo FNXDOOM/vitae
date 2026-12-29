@@ -245,6 +245,8 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 			return !s.pdfStylesReady()
 		case "draft-appearance":
 			return !s.config.Standalone || !s.config.DraftAppearance
+		case "draft-sections":
+			return !s.config.Standalone || !s.config.DraftSections
 		case "gmail":
 			return !s.savedMailReady()
 		case "calendar":
