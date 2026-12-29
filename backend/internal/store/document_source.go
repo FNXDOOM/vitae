@@ -63,6 +63,9 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
+	if execution.Operation == DocumentAsk {
+		return execution.Scope.Kind != QuestionScope || execution.Original != nil || execution.TargetUnitID != "", current, nil
+	}
 	var id string
 	var units, trimmed jsonColumn
 	var revision nullTimestamp
@@ -125,7 +128,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		statement += ` FOR SHARE`
 	}
 	kind := "write-document"
-	if execution.Operation == DocumentRefine {
+	if execution.Operation == DocumentRefine || execution.Operation == DocumentAsk {
 		kind = "refine"
 	}
 	var input jsonColumn
@@ -141,7 +144,18 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict
 	}
-	if execution.Operation == DocumentRefine {
+	if execution.Operation == DocumentAsk {
+		if saved.Mode != "ask" || saved.Viewing != "" || saved.Kind != "" || saved.Target != nil {
+			return ErrConflict
+		}
+		history, hash, err := s.questionHistory(ctx, tx, saved)
+		if err != nil {
+			return err
+		}
+		if hash != saved.HistoryHash || !reflect.DeepEqual(history, execution.Conversation) {
+			return ErrConflict
+		}
+	} else if execution.Operation == DocumentRefine {
 		var target *refinedReference
 		var label string
 		if execution.TargetUnitID != "" {

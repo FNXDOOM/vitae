@@ -450,6 +450,16 @@ void main() {
         await tap(t, find.text('Document conversation'));
         await wait(t, find.text('About: Summary'));
         await wait(t, find.text('Shortened the summary.'));
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.text('Ask about this job'));
+        await t.enterText(find.byType(TextField).last, 'How big is this team?');
+        await tap(t, find.text('Ask'));
+        await tap(t, find.text('Check status'));
+        await wait(t, find.text('Answer saved in Document conversation.'));
+        expect(await whole.readAll(), isEmpty);
+        await tap(t, find.text('Document conversation'));
+        await wait(t, find.text('Ask about team size.'));
       },
     );
     return;

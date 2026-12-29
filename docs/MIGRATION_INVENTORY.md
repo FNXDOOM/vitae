@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 106 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 109 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -69,7 +69,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
 | saveOffer | `app/(app)/applications/[id]/offer-panel.tsx` | Migrate | activity | live_offer | TestActivityOffer |
 | saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
-| sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Partial: native resume/letter Change and targeted Change (DOSSIER_GO_TARGETED_REFINEMENT), TestStandaloneTargetedRefinement + TestStandaloneFlutterDocumentsHTTPS. Ask, posting reply, email, browser and cross-document composer remain. |
+| sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Partial: native resume/letter Change, targeted Change, native Ask (document-chat/questions) and immediate guidance (document-chat/posting). DOSSIER_GO_TARGETED_REFINEMENT, DOSSIER_GO_DOCUMENT_QUESTIONS, DOSSIER_GO_POSTING_REPLY. TestStandaloneTargetedRefinement + TestStandaloneDocumentQuestions + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS. Email, browser AI and cross-document changes remain. |
 | setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |

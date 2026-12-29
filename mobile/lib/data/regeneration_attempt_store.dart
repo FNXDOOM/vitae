@@ -151,7 +151,9 @@ class RegenerationAttemptRecord {
     if (scope.profileId.isEmpty || scope.applicationId.isEmpty) {
       throw StateError('Invalid regeneration scope.');
     }
-    if (!scope.kind.allowsUnit(scope.unitId)) {
+    if (scope.kind == RegenerationKind.question
+        ? scope.unitId != 'ask'
+        : !scope.kind.allowsUnit(scope.unitId)) {
       throw StateError('Invalid regeneration unit identifier.');
     }
     if (!_isTimestamp(expectedDocumentRevision)) {
@@ -240,6 +242,41 @@ class RegenerationAttemptStore {
   Future<List<RegenerationAttemptRecord>> readAll() =>
       _serialized(() async => List.unmodifiable(await _readAllUnlocked()));
 
+  // Only for a definitive refusal of the initial question POST. A failed
+  // lookup or a lost response cannot establish that the job never started.
+  Future<void> rejectQuestionStart(
+    RegenerationAttemptRecord saved,
+    LiveError refusal,
+  ) => _serialized(() async {
+    saved.validate();
+    if (!wholeDocument ||
+        saved.scope.kind != RegenerationKind.question ||
+        saved.phase != RegenerationAttemptPhase.starting ||
+        !const {
+          400,
+          401,
+          403,
+          404,
+          409,
+          413,
+          415,
+          422,
+        }.contains(refusal.status)) {
+      throw StateError('Question outcome is not a confirmed refusal.');
+    }
+    final records = await _readAllUnlocked();
+    final index = _scopeIndex(records, saved.scope);
+    if (index < 0 ||
+        !records[index].sameAttempt(saved) ||
+        records[index].phase != saved.phase ||
+        records[index].expectedDocumentRevision !=
+            saved.expectedDocumentRevision) {
+      throw StateError('Question request changed.');
+    }
+    records.removeAt(index);
+    await _writeAllUnlocked(records);
+  });
+
   Future<void> checkDocumentStart(
     RegenerationAttemptRecord saved, {
     required bool Function() isCurrent,
@@ -309,6 +346,9 @@ class RegenerationAttemptStore {
   Future<RegenerationAttemptRecord> create(RegenerationAttemptRecord record) =>
       _serialized(() async {
         record.validate();
+        if (!wholeDocument && record.scope.kind == RegenerationKind.question) {
+          throw StateError('Wrong attempt type.');
+        }
         final records = await _readAllUnlocked();
         for (final existing in records) {
           if (wholeDocument &&
@@ -423,6 +463,9 @@ class RegenerationAttemptStore {
         throw const FormatException('Malformed regeneration attempt record.');
       }
       final record = RegenerationAttemptRecord.fromJson(value);
+      if (!wholeDocument && record.scope.kind == RegenerationKind.question) {
+        throw const FormatException('Wrong attempt type.');
+      }
       if (records.any((existing) => existing.scope.sameScope(record.scope))) {
         throw const FormatException('Duplicate regeneration attempt scope.');
       }

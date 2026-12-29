@@ -16,7 +16,7 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 	if scope.TokenID == "" || strings.HasPrefix(scope.TokenID, "web_") {
 		return "", ErrUnauthorized
 	}
-	if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter {
+	if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter && scope.Kind != QuestionScope {
 		return "", ErrNotFound
 	}
 	var phase sql.NullString
@@ -82,7 +82,12 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 		}
 		request := DocumentStartRequest{Scope: scope, Operation: "generate", IdempotencyKey: key,
 			ExpectedRevision: saved.MobileScope.ExpectedRevision, Original: saved.MobileScope.Original, Request: saved.Request}
-		if jobType == "refine" {
+		if jobType == "refine" && scope.Kind == QuestionScope {
+			if saved.Mode != "ask" || saved.Target != nil || saved.Viewing != "" {
+				return ErrNotFound
+			}
+			request.Operation = "ask"
+		} else if jobType == "refine" {
 			if saved.Viewing != scope.Kind || saved.Mode != "change" {
 				return ErrNotFound
 			}

@@ -39,6 +39,8 @@ type Config struct {
 	DocumentRestore               bool
 	DocumentChat                  bool
 	TargetedRefinement            bool
+	DocumentQuestions             bool
+	PostingReply                  bool
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
@@ -200,6 +202,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DOCUMENT_RESTORE":        &configuration.DocumentRestore,
 		"DOSSIER_GO_DOCUMENT_CHAT":           &configuration.DocumentChat,
 		"DOSSIER_GO_TARGETED_REFINEMENT":     &configuration.TargetedRefinement,
+		"DOSSIER_GO_DOCUMENT_QUESTIONS":      &configuration.DocumentQuestions,
+		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -333,6 +337,12 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentChat && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_CHAT requires standalone mode")
+	}
+	if configuration.DocumentQuestions && (!configuration.DocumentChat || !configuration.IndependentDocumentAI || !configuration.DocumentAILookup) {
+		problems = append(problems, "DOSSIER_GO_DOCUMENT_QUESTIONS requires standalone document AI, chat and receipt lookup")
+	}
+	if configuration.PostingReply && !configuration.DocumentChat {
+		problems = append(problems, "DOSSIER_GO_POSTING_REPLY requires standalone document chat")
 	}
 	if configuration.TargetedRefinement && (!configuration.DocumentChat || !configuration.IndependentDocumentAI) {
 		problems = append(problems, "DOSSIER_GO_TARGETED_REFINEMENT requires standalone document AI and DOSSIER_GO_DOCUMENT_CHAT")

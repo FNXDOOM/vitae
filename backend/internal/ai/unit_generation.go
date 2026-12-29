@@ -17,6 +17,7 @@ import (
 // independence from both Next.js and long-lived provider credential caches.
 type UnitFactory struct {
 	TargetedRefinement bool
+	DocumentQuestions  bool
 	Store              *store.Store
 	Secret             string
 	Version            string

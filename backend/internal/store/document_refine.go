@@ -137,8 +137,12 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	if answer.Tone != "" {
 		undoTone = previousTone
 	}
+	stamp, err := s.nextChatTime(ctx, tx, execution.Scope.ApplicationID, now)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"previousTone","writtenWith","createdAt")
-		VALUES (?,?,'AI',?,`+s.jsonPlaceholder()+`,?,?,?)`), messageID, execution.Scope.ApplicationID, answer.Reply+note, editPayload, undoTone, answer.PromptVersion, timestampArg(s.dialect, now)); err != nil {
+		VALUES (?,?,'AI',?,`+s.jsonPlaceholder()+`,?,?,?)`), messageID, execution.Scope.ApplicationID, answer.Reply+note, editPayload, undoTone, answer.PromptVersion, timestampArg(s.dialect, stamp)); err != nil {
 		return err
 	}
 	response, err := json.Marshal(struct {

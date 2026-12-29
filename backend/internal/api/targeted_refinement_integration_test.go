@@ -21,6 +21,10 @@ import (
 // The provider deliberately suggests an unrelated edit and a global tone
 // change. A targeted request must reject both, even on a valid response.
 func enableTargetedFixture(t *testing.T, e *testAPI) *atomic.Int32 {
+	return enableComposerFixture(t, e, false)
+}
+
+func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int32 {
 	t.Helper()
 	var calls atomic.Int32
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +40,30 @@ func enableTargetedFixture(t *testing.T, e *testAPI) *atomic.Int32 {
 		}
 		calls.Add(1)
 		raw, err := io.ReadAll(r.Body)
+		if questions && strings.Contains(string(raw), "You answer a candidate's question") {
+			var input struct {
+				Messages []struct{ Role, Content string }
+				Format   any `json:"response_format"`
+			}
+			if err != nil || json.Unmarshal(raw, &input) != nil || input.Format != nil || len(input.Messages) == 0 || strings.Contains(string(raw), "Current summary") || strings.Contains(string(raw), "Led Go projects") || strings.Contains(string(raw), "PRIVATE-NOTE") || strings.Contains(string(raw), "SKIP-OLD") {
+				t.Error("question prompt exceeded its scope or lost history")
+			} else {
+				switch input.Messages[len(input.Messages)-1].Content {
+				case "What should I clarify?":
+					if !strings.Contains(string(raw), "About Summary: Prior request") || !strings.Contains(string(raw), "fixture fact") {
+						t.Error("missing prior message or fact")
+					}
+				case "How big is this team?":
+					if !strings.Contains(string(raw), "About Summary: Shorten this summary") {
+						t.Error("missing targeted history")
+					}
+				default:
+					t.Error("unexpected question")
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "  Ask about team size.  "}, "finish_reason": "stop"}}})
+			return
+		}
 		if err != nil || strings.Contains(string(raw), "Led Go projects") || !strings.Contains(string(raw), "Only edit the selected unit") || !strings.Contains(string(raw), "Shorten this summary") {
 			t.Error("incorrect provider scope")
 		}
@@ -50,6 +78,7 @@ func enableTargetedFixture(t *testing.T, e *testAPI) *atomic.Int32 {
 	}
 	factory.Getenv = func(string) string { return "" }
 	factory.TargetedRefinement = true
+	factory.DocumentQuestions = questions
 	worker, err := jobs.NewUnitWorker(e.database.Store, factory.Generate, 1, 20*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +97,8 @@ func enableTargetedFixture(t *testing.T, e *testAPI) *atomic.Int32 {
 	e.server.config.GoRegenerationEnabled = true
 	e.server.config.IndependentDocumentAI = true
 	e.server.config.TargetedRefinement = true
+	e.server.config.DocumentQuestions = questions
+	e.server.config.DocumentAILookup = questions
 	if err := WithUnitWorker(t.Context(), worker)(e.server); err != nil {
 		t.Fatal(err)
 	}

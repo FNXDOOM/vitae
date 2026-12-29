@@ -54,6 +54,10 @@ func (s *Server) handleStandaloneDocumentAI(w http.ResponseWriter, r *http.Reque
 		}
 		start.Original = &store.DocumentOriginal{ID: original.ID, Revision: original.Revision}
 	}
+	s.startDocumentJob(w, r, start)
+}
+
+func (s *Server) startDocumentJob(w http.ResponseWriter, r *http.Request, start store.DocumentStartRequest) {
 	result, err := s.store.StartDocumentJob(r.Context(), start)
 	if errors.Is(err, store.ErrDocumentReplayExpired) {
 		w.WriteHeader(http.StatusGone)

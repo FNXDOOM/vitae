@@ -553,6 +553,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       undoRewrite: !kIsWeb && _capabilities['documents.undoRewrite'] == true,
       restoreGroup: _capabilities['documents.restoreGroup'] == true,
       chat: _capabilities['documents.chat'] == true,
+      ask: !kIsWeb && _capabilities['documents.ask'] == true,
+      postingReply: _capabilities['documents.postingReply'] == true,
       undoMessage: _capabilities['documents.undoMessage'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
@@ -620,8 +622,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.undoRewrite == next.undoRewrite &&
         open.restoreGroup == next.restoreGroup &&
         open.chat == next.chat &&
+        open.ask == next.ask &&
+        open.postingReply == next.postingReply &&
         open.undoMessage == next.undoMessage &&
-        (!(next.appearance || next.sections) ||
+        (!(next.appearance ||
+                next.sections ||
+                next.ask ||
+                next.postingReply ||
+                next.generate ||
+                next.refine) ||
             open.application.revision == next.application.revision) &&
         open.gmail == next.gmail &&
         open.webApplication == next.webApplication &&
@@ -747,6 +756,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       undoRewrite: scope.undoRewrite,
       restoreGroup: scope.restoreGroup,
       chat: scope.chat,
+      askRevision: scope.ask ? item.revision : null,
+      postingRevision: scope.postingReply ? item.revision : null,
       undoMessage: scope.undoMessage,
       generateRevision: scope.generate ? item.revision : null,
       pdf: scope.pdf,
@@ -2250,6 +2261,8 @@ class _LiveDetailsScope {
     required this.undoRewrite,
     required this.restoreGroup,
     required this.chat,
+    required this.ask,
+    required this.postingReply,
     required this.undoMessage,
     required this.generate,
     required this.pdf,
@@ -2287,6 +2300,7 @@ class _LiveDetailsScope {
   final bool undoRewrite;
   final bool restoreGroup;
   final bool chat, undoMessage;
+  final bool ask, postingReply;
   final bool generate;
   final bool pdf;
   final bool styles;

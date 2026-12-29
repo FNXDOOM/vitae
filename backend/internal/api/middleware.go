@@ -220,6 +220,9 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 		return false
 	}
 	parts := strings.Split(strings.TrimSuffix(path[len(prefix):], "/"), "/")
+	if len(parts) == 3 && parts[1] == "document-chat" {
+		return !s.composerAllowed(method, parts[2])
+	}
 	if len(parts) == 3 && parts[1] == "calendar" && parts[2] == "change" {
 		return !s.config.CalendarRead || !s.config.CalendarChange || s.config.NextInternalURL == ""
 	}

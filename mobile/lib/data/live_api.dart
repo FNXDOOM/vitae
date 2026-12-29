@@ -312,7 +312,8 @@ typedef DocumentChatPage = ({List<DocumentMessage> items, String? before});
 
 enum RegenerationKind {
   resume('RESUME'),
-  coverLetter('COVER_LETTER');
+  coverLetter('COVER_LETTER'),
+  question('QUESTION');
 
   const RegenerationKind(this.wireName);
 
@@ -335,6 +336,7 @@ enum RegenerationKind {
   bool allowsUnit(String unitId) {
     if (unitId.isEmpty || unitId.length > 200) return false;
     return switch (this) {
+      RegenerationKind.question => false,
       RegenerationKind.resume => !const [
         'publication:',
         'certification:',
@@ -2908,6 +2910,53 @@ class LiveApi {
       throw const FormatException('Invalid chat page.');
     }
     return (items: items, before: next);
+  }
+
+  Future<DocumentAIResult> applicationQuestion(
+    Device device,
+    String profile,
+    String applicationId,
+    String key, {
+    String? revision,
+    String? text,
+  }) async {
+    if (device.browser ||
+        (text == null) != (revision == null) ||
+        !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
+      throw const FormatException('Invalid question request.');
+    }
+    return DocumentAIResult(
+      await _request(
+        text == null ? 'GET' : 'POST',
+        'applications/${Uri.encodeComponent(applicationId)}/document-chat/questions',
+        device: device,
+        query: {'profileId': profile},
+        headers: {'Idempotency-Key': key},
+        body: text == null
+            ? null
+            : {'text': text, 'expectedApplicationRevision': revision},
+        expectedStatuses: text == null ? const {200} : const {200, 202},
+      ),
+    );
+  }
+
+  Future<void> postingReply(
+    Device device,
+    String profile,
+    String applicationId,
+    String key,
+    String revision,
+    String text,
+  ) async {
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(applicationId)}/document-chat/posting',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      body: {'text': text, 'expectedApplicationRevision': revision},
+      expectedStatuses: const {204},
+    );
   }
 
   Future<void> undoMessage(

@@ -47,6 +47,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.regenerationStatusEnabled = true,
     this.documentAIStatusEnabled = true,
     this.documentAILookup = false,
+    this.askRevision,
+    this.postingRevision,
     this.isScopeCurrent,
     this.regenerationStore,
   });
@@ -81,6 +83,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool regenerationStatusEnabled;
   final bool documentAIStatusEnabled;
   final bool documentAILookup;
+  final String? askRevision, postingRevision;
 
   /// Revalidates the owning route's scope before starts and async completions.
   final bool Function()? isScopeCurrent;
@@ -175,6 +178,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.enabled != widget.enabled ||
         oldWidget.documentAIStatusEnabled != widget.documentAIStatusEnabled ||
         oldWidget.documentAILookup != widget.documentAILookup ||
+        oldWidget.askRevision != widget.askRevision ||
+        oldWidget.postingRevision != widget.postingRevision ||
         oldWidget.regenerationStatusEnabled !=
             widget.regenerationStatusEnabled ||
         oldWidget.regenerationEnabled != widget.regenerationEnabled;
@@ -311,6 +316,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       (widget.isScopeCurrent?.call() ?? true);
 
   DocumentKind _documentKind(RegenerationKind kind) => switch (kind) {
+    RegenerationKind.question => throw StateError(
+      'Questions have no document.',
+    ),
     RegenerationKind.resume => DocumentKind.resume,
     RegenerationKind.coverLetter => DocumentKind.coverLetter,
   };
@@ -952,24 +960,42 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       widget.documentAIStatusEnabled &&
+      (saved.scope.kind != RegenerationKind.question ||
+          widget.documentAILookup && !widget.device.browser) &&
       (saved.phase == RegenerationAttemptPhase.pending ||
           (saved.phase == RegenerationAttemptPhase.starting &&
               widget.documentAILookup &&
               !widget.device.browser));
 
   Future<void> _documentAI(
-    DocumentKind kind, {
+    DocumentKind? kind, {
     DocumentDetail? detail,
     DocumentUnit? target,
     RegenerationAttemptRecord? saved,
   }) async {
+    final ask = kind == null;
+    if (ask &&
+        (detail != null ||
+            target != null ||
+            widget.device.browser ||
+            !widget.documentAILookup ||
+            saved == null && !widget.chat)) {
+      return;
+    }
+    if (saved != null &&
+        (saved.scope.kind == RegenerationKind.question) != ask) {
+      return;
+    }
     if (target != null &&
         (!widget.refineUnit ||
+            kind == null ||
             detail == null ||
             !canRefineUnit(kind, target.id))) {
       return;
     }
-    final revision = detail == null
+    final revision = ask
+        ? widget.askRevision
+        : detail == null
         ? widget.generateRevision
         : widget.refineRevision;
     if (_wholeBusy ||
@@ -997,11 +1023,13 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(
-            target == null
+            kind == null
+                ? 'Ask about this job'
+                : target == null
                 ? '${detail == null ? "Generate" : "Refine"} ${_kindLabel(kind)}?'
                 : 'Refine ${target.label}?',
           ),
-          content: detail == null
+          content: detail == null && !ask
               ? const Text(
                   'Use your configured AI provider to write this document from your profile and the job posting.',
                 )
@@ -1009,6 +1037,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (ask)
+                      const Text(
+                        'Your provider will receive your question, profile, job posting, application facts and up to 10 earlier messages. Private notes stay out. No document will change.',
+                      ),
                     if (target != null)
                       const Text(
                         "Your AI provider will receive this part, your profile and job details. Only this part can change.",
@@ -1017,8 +1049,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                       autofocus: true,
                       maxLength: 2000,
                       maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'What should change?',
+                      decoration: InputDecoration(
+                        labelText: ask
+                            ? 'Your question'
+                            : 'What should change?',
                       ),
                       onChanged: (value) => text = value.trim(),
                     ),
@@ -1031,16 +1065,18 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Start'),
+              child: Text(ask ? 'Ask' : 'Start'),
             ),
           ],
         ),
       );
       if (confirmed != true || !current() || !_canStartAI) return;
-      if (detail != null) {
+      if (detail != null || ask) {
         if (text.isEmpty) {
           setState(
-            () => _wholeMessage = 'Describe the changes before starting.',
+            () => _wholeMessage = ask
+                ? 'Enter a question first.'
+                : 'Describe the changes before starting.',
           );
           return;
         }
@@ -1054,8 +1090,14 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             device,
             profile,
             application,
-            RegenerationKind.fromDocumentKind(kind)!,
-            detail == null ? 'generate' : 'refine',
+            kind == null
+                ? RegenerationKind.question
+                : RegenerationKind.fromDocumentKind(kind)!,
+            ask
+                ? 'ask'
+                : detail == null
+                ? 'generate'
+                : 'refine',
           ),
           expectedDocumentRevision: detail?.revision ?? revision!,
           idempotencyKey: draftKey(),
@@ -1071,7 +1113,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         final actual = await store.create(record);
         if (!current()) return;
         setState(() => _whole = actual);
-        if (actual.idempotencyKey != record.idempotencyKey ||
+        if (!identical(actual, record) ||
             actual.phase != RegenerationAttemptPhase.starting) {
           return;
         }
@@ -1083,33 +1125,60 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         }
         if (!current()) return;
       }
-      final result = saved == null
-          ? await widget.api.startDocumentAI(
-              device,
-              profile,
-              application,
-              kind,
-              revision!,
-              record.idempotencyKey,
-              original: detail,
-              instruction: instruction,
-              targetUnitId: target?.id,
-            )
-          : saved.phase == RegenerationAttemptPhase.starting
-          ? await widget.api.documentAIReceipt(
-              device,
-              profile,
-              application,
-              kind,
-              saved.idempotencyKey,
-            )
-          : await widget.api.documentAIStatus(
-              device,
-              profile,
-              application,
-              kind,
-              saved.jobId!,
-            );
+      final DocumentAIResult result;
+      if (kind == null) {
+        try {
+          result = await widget.api.applicationQuestion(
+            device,
+            profile,
+            application,
+            record.idempotencyKey,
+            revision: saved == null ? revision : null,
+            text: saved == null ? instruction : null,
+          );
+        } on LiveError catch (error) {
+          if (saved != null) rethrow;
+          await store.rejectQuestionStart(record, error);
+          if (current()) {
+            setState(() {
+              _whole = null;
+              _wholeMessage = error.message;
+            });
+          }
+          return;
+        }
+        if (saved?.jobId != null && saved!.jobId != result.jobId) {
+          throw const FormatException('Question job changed.');
+        }
+      } else if (saved == null) {
+        result = await widget.api.startDocumentAI(
+          device,
+          profile,
+          application,
+          kind,
+          revision!,
+          record.idempotencyKey,
+          original: detail,
+          instruction: instruction,
+          targetUnitId: target?.id,
+        );
+      } else if (saved.phase == RegenerationAttemptPhase.starting) {
+        result = await widget.api.documentAIReceipt(
+          device,
+          profile,
+          application,
+          kind,
+          saved.idempotencyKey,
+        );
+      } else {
+        result = await widget.api.documentAIStatus(
+          device,
+          profile,
+          application,
+          kind,
+          saved.jobId!,
+        );
+      }
       final next = RegenerationAttemptRecord(
         scope: record.scope,
         expectedDocumentRevision: record.expectedDocumentRevision,
@@ -1129,20 +1198,140 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       if (!current()) return;
       setState(() => _whole = result.isConfirmedSuccess ? null : next);
       if (result.isConfirmedSuccess) {
-        _refreshDocument(kind);
-        widget.onRestore?.call();
+        if (kind == null) {
+          setState(
+            () => _wholeMessage = 'Answer saved in Document conversation.',
+          );
+        } else {
+          _refreshDocument(kind);
+          widget.onRestore?.call();
+        }
       }
     } catch (_) {
       if (!current()) return;
       setState(() {
         _whole ??= record;
-        _wholeMessage = saved == null
-            ? 'Could not confirm the AI request. Review the saved document before making another change.'
-            : 'Status unavailable. The request is still saved on this device.';
+        _wholeMessage = saved != null
+            ? 'Status unavailable. The request is still saved on this device.'
+            : ask
+            ? 'Could not confirm your question. Check the conversation or use Find request.'
+            : 'Could not confirm the AI request. Review the saved document before making another change.';
       });
     } finally {
       if (current()) setState(() => _wholeBusy = false);
     }
+  }
+
+  Future<void> _posting() async {
+    final revision = widget.postingRevision;
+    if (revision == null || !_canStartAI || !widget.chat) return;
+    final scope = widget;
+    final generation = _scopeGeneration;
+    bool current() =>
+        _isRestoreCurrent(
+          generation,
+          scope.device,
+          scope.profile,
+          scope.applicationId,
+        ) &&
+        _canStartAI;
+    final key = draftKey();
+    var text = '';
+    var busy = false;
+    var retry = false;
+    String? error;
+    final sent = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          Future<void> submit() async {
+            if (!current() || busy) return;
+            if (text.isEmpty) {
+              update(() => error = 'Write a message first.');
+              return;
+            }
+            update(() => busy = true);
+            try {
+              await scope.api.postingReply(
+                scope.device,
+                scope.profile,
+                scope.applicationId,
+                key,
+                revision,
+                text,
+              );
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) {
+              if (!ctx.mounted) return;
+              final refused =
+                  e is LiveError &&
+                  const {
+                    400,
+                    401,
+                    403,
+                    404,
+                    409,
+                    413,
+                    415,
+                    422,
+                  }.contains(e.status);
+              update(() {
+                busy = false;
+                retry = !refused;
+                error = refused
+                    ? 'Reopen this application to check its latest messages.'
+                    : 'Could not confirm your message. Retry the same message or check the conversation.';
+              });
+            }
+          }
+
+          return PopScope(
+            canPop: !busy,
+            child: AlertDialog(
+              scrollable: true,
+              title: const Text('Message about posting'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'No document is selected. Save a message and get instructions for choosing what to change. No provider will be contacted.',
+                  ),
+                  TextField(
+                    autofocus: true,
+                    readOnly: busy || error != null && text.isNotEmpty,
+                    maxLength: 2000,
+                    maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'Message'),
+                    onChanged: (v) {
+                      text = v.trim();
+                      error = null;
+                    },
+                  ),
+                  if (error != null) Text(error!),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: busy ? null : () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                TextButton(
+                  onPressed:
+                      busy ||
+                          !current() ||
+                          error != null && !retry && text.isNotEmpty
+                      ? null
+                      : submit,
+                  child: Text(retry ? 'Retry message' : 'Save message'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (sent == true && current()) await _chat();
   }
 
   Future<void> _chat() async {
@@ -1567,6 +1756,26 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         const SizedBox(height: 12),
         if (_wholeMessage != null) Text(_wholeMessage!),
         if (_reading) const LinearProgressIndicator(),
+        if (widget.chat &&
+            (widget.askRevision != null || widget.postingRevision != null))
+          Wrap(
+            children: [
+              if (widget.askRevision != null &&
+                  widget.documentAILookup &&
+                  !widget.device.browser)
+                TextButton(
+                  onPressed: _canStartAI && !_reading
+                      ? () => _documentAI(null)
+                      : null,
+                  child: const Text('Ask about this job'),
+                ),
+              if (widget.postingRevision != null)
+                TextButton(
+                  onPressed: _canStartAI && !_reading ? _posting : null,
+                  child: const Text('Message about posting'),
+                ),
+            ],
+          ),
         if (widget.chat)
           TextButton.icon(
             icon: const Icon(Icons.forum_outlined),
@@ -1594,6 +1803,13 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           const Text('Checking AI request…')
         else if (_whole case final record?) ...[
           Text(switch (record.phase) {
+            _
+                when record.scope.kind == RegenerationKind.question &&
+                    !_canCheckDocument(record) =>
+              'Question unresolved. Check the conversation before asking again.',
+            RegenerationAttemptPhase.pending
+                when record.scope.kind == RegenerationKind.question =>
+              'Check whether your answer is ready.',
             RegenerationAttemptPhase.starting when _canCheckDocument(record) =>
               'Check whether Vitae received your request. This will not send it again.',
             RegenerationAttemptPhase.pending
@@ -1608,8 +1824,12 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           }),
           if (_canCheckDocument(record))
             TextButton(
-              onPressed: () =>
-                  _documentAI(_documentKind(record.scope.kind), saved: record),
+              onPressed: () => _documentAI(
+                record.scope.kind == RegenerationKind.question
+                    ? null
+                    : _documentKind(record.scope.kind),
+                saved: record,
+              ),
               child: Text(
                 record.phase == RegenerationAttemptPhase.starting
                     ? 'Find request'

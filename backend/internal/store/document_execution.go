@@ -16,6 +16,9 @@ type DocumentOperation string
 const (
 	DocumentGenerate DocumentOperation = "generate"
 	DocumentRefine   DocumentOperation = "refine"
+	DocumentAsk      DocumentOperation = "ask"
+	// QuestionScope is only a job/receipt discriminator, never a saved document kind.
+	QuestionScope domain.DocumentKind = "QUESTION"
 )
 
 type DocumentExecution struct {
@@ -41,7 +44,7 @@ type DocumentExecution struct {
 	Changed             bool
 	OriginalUnits       json.RawMessage
 	OriginalTrimmed     json.RawMessage
-	Conversation        json.RawMessage
+	Conversation        []QuestionTurn
 	Reference           time.Time
 	OriginalWrittenWith string
 	SourceFingerprint   string
@@ -124,7 +127,21 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		execution.Scope = domain.DocumentJobScope{JobID: jobID, ProfileID: input.MobileScope.ProfileID, ApplicationID: storedApp, TokenID: input.MobileScope.TokenID, Kind: input.MobileScope.Kind}
 		execution.ExpectedRevision = input.MobileScope.ExpectedRevision
 		execution.Original = input.MobileScope.Original
-		if jobType == "write-document" {
+		if execution.Scope.Kind == QuestionScope {
+			if jobType != "refine" || input.Mode != "ask" || input.Target != nil || input.Viewing != "" || input.Kind != "" || execution.Original != nil ||
+				!validStoredID(input.MessageID, 100) || documentTrim(input.Request) == "" || utf16Units(input.Request) > 2000 || containsNUL(input.Request) {
+				return fmt.Errorf("%w: question shape", ErrLegacyExecution)
+			}
+			execution.Operation, execution.MessageID, execution.Request = DocumentAsk, input.MessageID, input.Request
+			var hash string
+			execution.Conversation, hash, err = s.questionHistory(ctx, tx, input)
+			if err != nil {
+				return err
+			}
+			if hash != input.HistoryHash {
+				return ErrConflict
+			}
+		} else if jobType == "write-document" {
 			execution.Operation = DocumentGenerate
 			if input.Kind != input.MobileScope.Kind || execution.Original != nil || input.Target != nil {
 				return fmt.Errorf("%w: generate shape", ErrLegacyExecution)
@@ -154,6 +171,8 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		step := "Writing"
 		if execution.Operation == DocumentRefine {
 			step = "Refining"
+		} else if execution.Operation == DocumentAsk {
+			step = "Answering"
 		}
 		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='RUNNING',step=?,"startedAt"=?,"updatedAt"=? WHERE id=? AND status='QUEUED'`),
 			step, timestampArg(s.dialect, now), timestampArg(s.dialect, now), jobID)); err != nil {

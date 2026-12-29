@@ -148,28 +148,30 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		var existingRevision nullTimestamp
 		var existingUnits jsonColumn
 		var targetLabel any
-		docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits)
-		if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
-			return docErr
-		}
-		if isGenerate {
-			if request.Original != nil || docErr == nil {
-				return ErrConflict
+		if request.Operation != "ask" {
+			docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits)
+			if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
+				return docErr
 			}
-		} else {
-			if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || rewriteUnits(existingUnits.Raw) == nil {
-				return ErrConflict
-			}
-			originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
-			if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
-				return ErrConflict
-			}
-			if request.TargetUnitID != "" {
-				unit, ok := refinementTarget(existingUnits.Raw, request.TargetUnitID)
-				if !ok {
+			if isGenerate {
+				if request.Original != nil || docErr == nil {
 					return ErrConflict
 				}
-				targetLabel = unit.Label
+			} else {
+				if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || rewriteUnits(existingUnits.Raw) == nil {
+					return ErrConflict
+				}
+				originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
+				if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
+					return ErrConflict
+				}
+				if request.TargetUnitID != "" {
+					unit, ok := refinementTarget(existingUnits.Raw, request.TargetUnitID)
+					if !ok {
+						return ErrConflict
+					}
+					targetLabel = unit.Label
+				}
 			}
 		}
 		var hasPending bool
@@ -209,12 +211,26 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			input.Request = request.Request
 			input.Viewing = request.Scope.Kind
 			input.Mode = "change"
+			if request.Operation == "ask" {
+				input.Viewing = ""
+				input.Mode = "ask"
+			}
 			input.MessageID, err = randomid.New("chat_")
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"targetUnit","createdAt") VALUES (?,?,'USER',?,?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, targetLabel, timestampArg(s.dialect, request.Now)); err != nil {
+			stamp, err := s.nextChatTime(ctx, tx, request.Scope.ApplicationID, request.Now)
+			if err != nil {
 				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"targetUnit","createdAt") VALUES (?,?,'USER',?,?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, targetLabel, timestampArg(s.dialect, stamp)); err != nil {
+				return err
+			}
+			if input.Mode == "ask" {
+				_, input.HistoryHash, err = s.questionHistory(ctx, tx, input)
+				if err != nil {
+					return err
+				}
 			}
 		}
 		raw, err := json.Marshal(input)
@@ -284,6 +300,7 @@ type documentJobInput struct {
 	Target        *refinedReference   `json:"target,omitempty"`
 	Mode          string              `json:"mode,omitempty"`
 	MessageID     string              `json:"messageId,omitempty"`
+	HistoryHash   string              `json:"historyHash,omitempty"`
 }
 
 func documentRevisionUTC(value time.Time) string {
@@ -291,13 +308,17 @@ func documentRevisionUTC(value time.Time) string {
 }
 
 func validateDocumentStart(r DocumentStartRequest) error {
-	if r.Operation != "generate" && r.Operation != "refine" {
+	if r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" {
 		return ErrValidation
 	}
 	if !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
 		return ErrValidation
 	}
-	if r.Scope.Kind != domain.DocumentKindResume && r.Scope.Kind != domain.DocumentKindCoverLetter {
+	if r.Operation == "ask" {
+		if r.Scope.Kind != QuestionScope || r.TargetUnitID != "" || r.Original != nil || documentTrim(r.Request) == "" || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
+			return ErrValidation
+		}
+	} else if r.Scope.Kind != domain.DocumentKindResume && r.Scope.Kind != domain.DocumentKindCoverLetter {
 		return ErrValidation
 	}
 	if _, err := domain.ParseDocumentRevision(r.ExpectedRevision); err != nil {
@@ -321,7 +342,7 @@ func validateDocumentStart(r DocumentStartRequest) error {
 		if _, err := domain.ParseDocumentRevision(r.Original.Revision); err != nil {
 			return ErrValidation
 		}
-	} else if r.Original != nil || r.Request != "" || r.TargetUnitID != "" {
+	} else if r.Operation == "generate" && (r.Original != nil || r.Request != "" || r.TargetUnitID != "") {
 		return ErrValidation
 	}
 	return nil

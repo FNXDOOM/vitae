@@ -133,6 +133,7 @@ func run() (err error) {
 		}
 		if configuration.IndependentDocumentAI {
 			factory.TargetedRefinement = configuration.TargetedRefinement
+			factory.DocumentQuestions = configuration.DocumentQuestions
 			if err := worker.EnableDocumentGeneration(factory.GenerateDocument); err != nil {
 				return fmt.Errorf("initialize document generation: %w", err)
 			}

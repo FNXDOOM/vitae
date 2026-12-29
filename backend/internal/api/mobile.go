@@ -515,6 +515,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.config.Standalone && s.config.DocumentChat {
 		allowed["documents.chat"] = true
+		if !identity.ReadOnly && s.config.PostingReply {
+			allowed["documents.postingReply"] = true
+		}
+		if !identity.ReadOnly && !identity.Web && s.composerAllowed(http.MethodPost, "questions") {
+			allowed["documents.ask"] = true
+		}
 		if s.config.GoDocumentWrites && !identity.ReadOnly {
 			allowed["documents.undoMessage"] = true
 		}

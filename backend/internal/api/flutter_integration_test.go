@@ -72,7 +72,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	seedRegenerationIntegrationJob(t, e, seed)
 	seedDocumentAIStatus(t, e.database, "app-sent", "profile-1", seed.scope.TokenID)
 	e.database.Exec(`UPDATE "Job" SET status='DONE',result='{"outcome":"changed"}' WHERE id=?`, seed.scope.JobID)
-	calls := enableTargetedFixture(t, e)
+	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	runFlutterFixture(t, filepath.Join("..", "..", ".."), server, map[string]string{
@@ -81,7 +81,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		"documentJob": savedDocumentJob,
 	})
 	var jobs int
-	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 4 || calls.Load() != 1 {
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 5 || calls.Load() != 2 {
 		t.Fatal("unexpected job count", jobs, err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)

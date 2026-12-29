@@ -80,6 +80,38 @@ func TestParseIndependentGenerationGates(t *testing.T) {
 	}
 }
 
+func TestDocumentQuestionGates(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:composer.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_CHAT": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.DocumentQuestions || cfg.PostingReply {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_POSTING_REPLY"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.PostingReply || cfg.IndependentDocumentAI {
+		t.Fatal("no-provider reply", err)
+	}
+	delete(env, "DOSSIER_GO_DOCUMENT_CHAT")
+	if _, err := parse(); err == nil {
+		t.Fatal("posting without chat")
+	}
+	delete(env, "DOSSIER_GO_POSTING_REPLY")
+	env["DOSSIER_GO_DOCUMENT_QUESTIONS"] = "true"
+	flags := []string{"DOSSIER_GO_DOCUMENT_CHAT", "DOSSIER_GO_DOCUMENT_AI_LOOKUP", "DOSSIER_GO_DOCUMENT_AI", "DOSSIER_GO_REGENERATION_ENABLED", "DOSSIER_GO_STANDALONE"}
+	for _, flag := range flags {
+		env[flag] = "true"
+	}
+	if cfg, err := parse(); err != nil || !cfg.DocumentQuestions || cfg.PostingReply {
+		t.Fatal("questions", err)
+	}
+	for _, flag := range flags {
+		delete(env, flag)
+		if _, err := parse(); err == nil {
+			t.Fatal("questions without", flag)
+		}
+		env[flag] = "true"
+	}
+}
+
 func TestDocumentLookupGates(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:lookup.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

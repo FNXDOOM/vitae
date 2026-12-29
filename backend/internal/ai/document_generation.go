@@ -20,6 +20,9 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	if execution.TargetUnitID != "" && (!factory.TargetedRefinement || execution.Operation != store.DocumentRefine) {
 		return store.DocumentAnswer{}, store.ErrConflict
 	}
+	if execution.Operation == store.DocumentAsk && (!factory.DocumentQuestions || execution.Scope.Kind != store.QuestionScope || execution.Original != nil) {
+		return store.DocumentAnswer{}, store.ErrConflict
+	}
 	var refinement RefinementInput
 	if execution.Operation == store.DocumentRefine {
 		resume, letter, err := factory.Store.RefinementUnits(ctx, execution)
@@ -55,7 +58,13 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		job.Details.Location = execution.Location
 	}
 	options := defaultTaskOptions(values)
-	options.Language = languageForDocument(execution, options, job.Details.Language)
+	if execution.Operation == store.DocumentAsk {
+		if execution.Language != "" {
+			options.Language = execution.Language
+		}
+	} else {
+		options.Language = languageForDocument(execution, options, job.Details.Language)
+	}
 	parsed, err := ParseProfile(profile.Raw)
 	if err != nil {
 		return store.DocumentAnswer{}, err
@@ -71,6 +80,8 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		return factory.generateDocument(ctx, provider, parsed, execution, profile, job, options)
 	case store.DocumentRefine:
 		return refineComplete(ctx, provider, refinement, parsed, execution, job, options)
+	case store.DocumentAsk:
+		return answerQuestion(ctx, provider, parsed, execution, job, options)
 	default:
 		return store.DocumentAnswer{}, fmt.Errorf("%s: unsupported document task", ErrModel)
 	}

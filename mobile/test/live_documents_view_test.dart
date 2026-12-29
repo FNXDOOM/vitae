@@ -99,6 +99,8 @@ Widget viewerApp(
   bool undoRewrite = false,
   bool restoreGroup = false,
   bool chat = false,
+  String? askRevision,
+  String? postingRevision,
   bool undoMessage = false,
   bool refineUnit = false,
   String? aiRevision,
@@ -139,6 +141,8 @@ Widget viewerApp(
           undoRewrite: undoRewrite,
           restoreGroup: restoreGroup,
           chat: chat,
+          askRevision: askRevision,
+          postingRevision: postingRevision,
           undoMessage: undoMessage,
           refineUnit: refineUnit,
           generateRevision: aiRevision,
@@ -582,6 +586,159 @@ void main() {
       expect(posts, 1);
     },
   );
+
+  testWidgets('Ask recovers only the original job after viewer restart', (
+    tester,
+  ) async {
+    const revision = '2026-12-19T13:34:56.123Z';
+    final posts = <http.Request>[];
+    var checks = 0;
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/documents')) return reply({'items': []});
+        expect(r.url.path, endsWith('/app-1/document-chat/questions'));
+        expect(r.url.queryParameters, {'profileId': 'p1'});
+        if (r.method == 'POST') {
+          posts.add(r);
+          throw http.ClientException('Lost response');
+        }
+        expect(r.method, 'GET');
+        expect(r.body, isEmpty);
+        expect(
+          r.headers['Idempotency-Key'],
+          posts.single.headers['Idempotency-Key'],
+        );
+        checks++;
+        return reply({
+          'jobId': checks == 2 ? 'other' : 'original',
+          'status': checks == 1 ? 'RUNNING' : 'DONE',
+        });
+      }),
+    );
+    addTearDown(api.close);
+    final device = Device(Uri.parse(server), 'device-token');
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      viewerApp(
+        api,
+        device: device,
+        chat: true,
+        askRevision: revision,
+        documentAILookup: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap('Ask about this job');
+    await tester.enterText(find.byType(TextField), 'Which skill is missing?');
+    await tap('Ask');
+    expect(jsonDecode(posts.single.body), {
+      'expectedApplicationRevision': revision,
+      'text': 'Which skill is missing?',
+    });
+    final store = RegenerationAttemptStore(
+      queue: regenerationQueue,
+    ).forDocuments();
+    expect(
+      jsonEncode((await store.readAll()).single.toJson()),
+      isNot(contains('Which skill')),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      viewerApp(api, device: device, documentAILookup: true),
+    );
+    await tester.pumpAndSettle();
+    expect(checks, 0);
+    await tap('Find request');
+    await tap('Check status');
+    expect((await store.readAll()).single.jobId, 'original');
+    await tap('Check status');
+    expect(await store.readAll(), isEmpty);
+    expect(posts, hasLength(1));
+    expect(checks, 3);
+  });
+
+  testWidgets(
+    'posting retry keeps the body and key and opens the conversation',
+    (tester) async {
+      final posts = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            expect(r.url.path, endsWith('/app-1/document-chat/posting'));
+            posts.add(r);
+            if (posts.length == 1) throw http.ClientException('Lost reply');
+            return http.Response('', 204);
+          }
+          return reply({'items': []});
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        viewerApp(api, chat: true, postingRevision: '2026-12-19T13:34:56.123Z'),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Message about posting');
+      await tester.enterText(find.byType(TextField), 'Which document?');
+      await tap('Save message');
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+      await tap('Retry message');
+      expect(posts, hasLength(2));
+      expect(posts.first.bodyBytes, posts.last.bodyBytes);
+      expect(posts.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        posts.first.headers['Idempotency-Key'],
+        posts.last.headers['Idempotency-Key'],
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+    },
+  );
+
+  testWidgets('a rejected new question does not leave a phantom pending job', (
+    tester,
+  ) async {
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.method == 'POST') return reply({}, 409);
+        return reply({'items': []});
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      viewerApp(
+        api,
+        chat: true,
+        askRevision: '2026-12-19T13:34:56.123Z',
+        documentAILookup: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ask about this job'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'What is missing?');
+    await tester.tap(find.text('Ask'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find request'), findsNothing);
+    expect(
+      await RegenerationAttemptStore(
+        queue: regenerationQueue,
+      ).forDocuments().readAll(),
+      isEmpty,
+    );
+    expect(find.textContaining('Refresh'), findsOneWidget);
+  });
 
   testWidgets('targeted refinement confirms one stored part and guards scope', (
     tester,

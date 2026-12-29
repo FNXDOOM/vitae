@@ -111,7 +111,10 @@ try {
   await page.getByRole("button", { name: /Edit section.*Inline/s, disabled: false }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "All sections", disabled: false }).waitFor({ timeout: 10000 });
   await click("All sections");
-  await Promise.all([synced(), click("Back")]);
+  await page.getByRole("button", { name: "Add section", exact: true, disabled: false }).waitFor({ timeout: 10000 });
+  // The pointer remains over the replaced leading icon. Its tooltip can
+  // contribute a second "Back" to the accessible name while hovered.
+  await Promise.all([synced(), click(/^Back(?: Back)?$/)]);
   if (process.env.DOSSIER_TEST_CHROMIUM) {
     const download = async (action, suffix, signature) => {
       const [file] = await Promise.all([page.waitForEvent("download"), action()]).catch(async error => {
@@ -220,7 +223,14 @@ try {
     }
     await page.getByRole("button", { name: new RegExp(`Resume.*${count + 1} versions`, "s") }).waitFor({ timeout: 10000 });
   }
-  await click("Document conversation");
+  await click("Message about posting");
+  await page.getByLabel("Message", { exact: true }).fill("Can I edit this posting?", { timeout: 10000 });
+  const [postingReply] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/document-chat/posting?")),
+    click("Save message"),
+  ]);
+  if (postingReply.status() !== 204 || !postingReply.request().headers()["idempotency-key"] ||
+      !postingReply.request().headers()["x-vitae-web-session"]) throw Error("Missing posting reply or browser scope");
   await click("Undo reply");
   await click("Cancel");
   await click("Undo reply");

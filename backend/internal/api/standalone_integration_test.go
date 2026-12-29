@@ -418,6 +418,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftParts = true
 	e.server.config.DocumentRestore = true
 	e.server.config.DocumentChat = true
+	e.server.config.PostingReply = true
 	seedCustomSections(t, e)
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
@@ -460,6 +461,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
 		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=7
 		AND EXISTS(SELECT 1 FROM "ChatMessage" WHERE id='web-reply' AND undone=true)
+		AND (SELECT COUNT(*) FROM "ChatMessage" WHERE "applicationId"='web-style' AND role='AI' AND text LIKE 'I can change the resume%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'undoMessage:%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'document-restore:%')=2
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-resume' AND operation LIKE 'document-change:%')=2

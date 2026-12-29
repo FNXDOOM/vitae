@@ -55,6 +55,9 @@ func (s *Store) CompleteDocument(ctx context.Context, execution DocumentExecutio
 		if execution.Operation == DocumentRefine {
 			return s.completeDocumentRefine(ctx, tx, execution, source, answer, now, &result)
 		}
+		if execution.Operation == DocumentAsk {
+			return s.completeQuestion(ctx, tx, execution, answer, now, &result)
+		}
 		return ErrValidation
 	})
 	return result, err

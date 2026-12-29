@@ -12,6 +12,66 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
+func TestDocumentQuestionHistoryAndNoEdits(t *testing.T) {
+	e, request, _ := documentFixture(t, "app-empty")
+	request.Operation, request.Scope.Kind, request.Request = "ask", store.QuestionScope, "What is missing?"
+	e.Exec(`INSERT INTO "ChatMessage"(id,"applicationId",role,text,"createdAt") VALUES ('prior','app-empty','AI','Earlier reply',?)`, e.Now)
+	start, err := e.Store.StartDocumentJob(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(text string) { e.Exec(`UPDATE "ChatMessage" SET text=? WHERE id='prior'`, text) }
+	change("Replaced")
+	if _, claimed, err := e.Store.ClaimDocument(t.Context(), start.JobID, e.Now); claimed || !errors.Is(err, store.ErrConflict) {
+		t.Fatal("stale history claimed", err)
+	}
+	change("Earlier reply")
+	execution, claimed, err := e.Store.ClaimDocument(t.Context(), start.JobID, e.Now)
+	if err != nil || !claimed || len(execution.Conversation) != 1 {
+		t.Fatal("claim", err)
+	}
+	profile, err := e.Store.DocumentProfileSnapshot(t.Context(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.SourceFingerprint = profile.Fingerprint
+	change("Replaced")
+	if err := e.Store.ReserveDocumentProvider(t.Context(), execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("stale history dispatched", err)
+	}
+	change("Earlier reply")
+	if err := e.Store.ReserveDocumentProvider(t.Context(), execution, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	execution.ProviderStarted = true
+	answer := store.DocumentAnswer{PromptVersion: "answer-question@2", Reply: "Ask the recruiter.", Tone: "DIRECT"}
+	complete := func() error { _, err := e.Store.CompleteDocument(t.Context(), execution, answer, e.Now); return err }
+	if err := complete(); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("accepted a tone change", err)
+	}
+	answer.Tone = ""
+	answer.Edits = []store.DocumentEdit{{UnitID: "summary", Text: "Replacement"}}
+	if err := complete(); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("accepted edits", err)
+	}
+	answer.Edits = nil
+	change("After dispatch")
+	if err := complete(); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("saved answer to stale history", err)
+	}
+	change("Earlier reply")
+	if err := complete(); err != nil {
+		t.Fatal(err)
+	}
+	if err := complete(); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("duplicate reply", err)
+	}
+	var count int
+	if err := e.DB.QueryRow(`SELECT COUNT(*) FROM "Document" WHERE "applicationId"='app-empty'`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("question created a document", err)
+	}
+}
+
 func TestRefinePromptBoundToClaimedDocument(t *testing.T) {
 	e, request, doc := documentFixture(t, "app-sent")
 	request.Operation, request.Request = "refine", "Shorten the summary"
