@@ -277,7 +277,7 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 	if len(parts) >= 4 && parts[1] == "documents" {
 		switch parts[3] {
 		case "ai":
-			if parts[2] == "EMAIL" && !s.emailRefinementReady() {
+			if parts[2] == "EMAIL" && !s.emailRefinementReady() && !s.emailWritingReady() {
 				return true
 			}
 			if len(parts) == 4 && method != http.MethodPost {

@@ -114,6 +114,24 @@ try {
   ]);
   if ((await result.json()).status !== "DONE") await click("Check status");
   await button("Refine with AI").waitFor({ timeout: 10000 });
+  await click("Rewrite email");
+  const [rewrite] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai?") && r.request().method() === "POST"),
+    click("Start"),
+  ]);
+  const body = JSON.parse(rewrite.request().postData());
+  if (rewrite.status() !== 202 || body.operation !== "writeEmail" || body.original?.id !== "draft-email" || Object.keys(body).length !== 3) throw Error("Invalid rewrite request");
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai/")),
+    click("Check status"),
+  ]);
+  if ((await saved.json()).status !== "DONE") await click("Check status");
+  await click("Undo email rewrite");
+  const [undo] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/changes?") && r.request().method() === "POST"),
+    click("Confirm change"),
+  ]);
+  if (undo.status() !== 200 || JSON.parse(undo.request().postData()).change.operation !== "undoEmailRewrite") throw Error("Email undo failed");
   if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
 } finally {
   await browser.close();

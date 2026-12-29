@@ -41,6 +41,8 @@ type Config struct {
 	DocumentChat                  bool
 	TargetedRefinement            bool
 	EmailRefinement               bool
+	EmailWriting                  bool
+	UndoEmailRewrite              bool
 	DocumentQuestions             bool
 	PostingReply                  bool
 	MessageDrafts                 bool
@@ -207,6 +209,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DOCUMENT_CHAT":           &configuration.DocumentChat,
 		"DOSSIER_GO_TARGETED_REFINEMENT":     &configuration.TargetedRefinement,
 		"DOSSIER_GO_EMAIL_REFINEMENT":        &configuration.EmailRefinement,
+		"DOSSIER_GO_EMAIL_WRITING":           &configuration.EmailWriting,
+		"DOSSIER_GO_UNDO_EMAIL_REWRITE":      &configuration.UndoEmailRewrite,
 		"DOSSIER_GO_DOCUMENT_QUESTIONS":      &configuration.DocumentQuestions,
 		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_MESSAGE_DRAFTS":          &configuration.MessageDrafts,
@@ -366,6 +370,12 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.EmailRefinement && (!configuration.DocumentChat || !configuration.DocumentAILookup) {
 		problems = append(problems, "DOSSIER_GO_EMAIL_REFINEMENT requires standalone document chat and AI receipt lookup")
+	}
+	if configuration.EmailWriting && !configuration.DocumentAILookup {
+		problems = append(problems, "DOSSIER_GO_EMAIL_WRITING requires standalone document AI receipt lookup")
+	}
+	if configuration.UndoEmailRewrite && (!configuration.EmailWriting || !configuration.GoDocumentWrites) {
+		problems = append(problems, "DOSSIER_GO_UNDO_EMAIL_REWRITE requires email writing and document writes")
 	}
 	if configuration.DraftAppearance && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_APPEARANCE requires standalone mode")

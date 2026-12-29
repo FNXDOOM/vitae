@@ -22,7 +22,7 @@ type DocumentOutcome struct {
 // durable attempt atomically. Only Go-owned jobs can reach the terminal phase.
 func (s *Store) CompleteDocument(ctx context.Context, execution DocumentExecution, answer DocumentAnswer, now time.Time) (DocumentOutcome, error) {
 	var result DocumentOutcome
-	err := s.documentAITransaction(ctx, execution.Scope.Kind, func(tx *sql.Tx) error {
+	err := s.documentAITransaction(ctx, execution.Scope.Kind, execution.Operation, func(tx *sql.Tx) error {
 		if execution.Scope.JobID == "" || execution.AttemptRevision < 1 {
 			return ErrValidation
 		}
@@ -51,6 +51,9 @@ func (s *Store) CompleteDocument(ctx context.Context, execution DocumentExecutio
 		}
 		if execution.Operation == DocumentGenerate {
 			return s.completeDocumentCreate(ctx, tx, execution, source, answer, now, &result)
+		}
+		if execution.Operation == DocumentWriteEmail {
+			return s.completeEmail(ctx, tx, execution, source, answer, now, &result)
 		}
 		if execution.Operation == DocumentRefine {
 			return s.completeDocumentRefine(ctx, tx, execution, source, answer, now, &result)

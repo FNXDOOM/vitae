@@ -328,6 +328,12 @@ func TestStandaloneDocumentEmail(t *testing.T) {
 		t.Fatalf("ambiguous edit: %d", r.Code)
 	}
 	body["change"] = map[string]string{"operation": "edit", "unitId": "to", "text": " ", "expected": "test@example.com"}
+	db.Exec(`INSERT INTO "Job" (id,type,"key","applicationId",input,status,"createdAt","updatedAt") VALUES
+		('legacy-writing','write-email','email:app-sent','app-sent','{}','QUEUED',?,?)`, db.Now, db.Now)
+	if r := e.request(t, "POST", path, body, h); r.Code != 409 {
+		t.Fatalf("edited during a pending rewrite: %d", r.Code)
+	}
+	db.Exec(`DELETE FROM "Job" WHERE id='legacy-writing'`)
 	if r := e.request(t, "POST", path, body, h); r.Code != 200 {
 		t.Fatalf("clearing recipient: %d", r.Code)
 	}

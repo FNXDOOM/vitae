@@ -243,12 +243,10 @@ func (s *Store) UndoMessage(ctx context.Context, token, profile, app, key, messa
 		return false, err
 	}
 	var replay bool
-	var locks transactionLocks
 	emailReply := strings.HasPrefix(message, emailReplyPrefix)
-	if emailReply {
-		locks = s.lockEmailWriters
-	}
-	err = s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
+	// Legacy IDs do not identify the affected documents until after the
+	// snapshot. They can include email edits alongside a letter or résumé.
+	err = s.applicationTransactionWithLocks(ctx, s.lockEmailWriters, func(tx *sql.Tx) error {
 		scope, err := s.chatScopeTx(ctx, tx, token, profile, app, now, true)
 		if err != nil {
 			return err

@@ -79,11 +79,11 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestStandaloneUnitGenerationSurvivesCancelledClient + TestRegenerationFullStackHTTPSAndStartup |
 | startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
-| startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Standalone unsent drafts only. DOSSIER_GO_EMAIL_WRITING with lookup. TestStandaloneEmailWriting + TestEmailWritingFences + TestEmailWritingStartup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Drain before disabling; retain attempts and receipts. Keep the legacy worker stopped. |
 | startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | stopWritingApplication | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
-| undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | Original writable pairing or Web session and exact retained versions. DOSSIER_GO_UNDO_EMAIL_REWRITE with email writing and document writes. TestStandaloneEmailWriting + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Disable undo before email writing; preserve history. |
 | undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-chat | document_chat | TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions) |
 | updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |

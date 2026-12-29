@@ -12,8 +12,10 @@ info:
     Document generation, refinement, questions and their status endpoints
     require DOSSIER_GO_WEB_DOCUMENT_AI and the corresponding session
     capabilities. Only the original active browser session can recover a job.
-    Existing unsent email drafts also require DOSSIER_GO_EMAIL_REFINEMENT.
-    Only the subject and body can change. Refinement does not send mail.
+    Email refinement requires DOSSIER_GO_EMAIL_REFINEMENT. Writing a new
+    draft or rewriting the subject and body requires DOSSIER_GO_EMAIL_WRITING.
+    Undo requires DOSSIER_GO_UNDO_EMAIL_REWRITE and document writes in the
+    original session. These operations preserve saved recipients and send no mail.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /vitae-source.zip:

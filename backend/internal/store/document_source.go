@@ -66,7 +66,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 		return execution.Scope.Kind != QuestionScope || execution.Original != nil || execution.TargetUnitID != "", current, nil
 	}
 	if execution.Scope.Kind == domain.DocumentKindEmail {
-		if !s.emailRefinement || execution.Operation != DocumentRefine || !emailJob(execution.Scope.JobID) {
+		if !emailJob(execution.Scope.JobID) || !(s.emailRefinement && execution.Operation == DocumentRefine || s.emailWriting && execution.Operation == DocumentWriteEmail) {
 			return true, current, nil
 		}
 		if err := s.checkEmailDraft(ctx, tx, execution.Scope); err != nil {
@@ -81,7 +81,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	var revision nullTimestamp
 	docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,units,trimmed,"updatedAt" FROM "Document" WHERE "applicationId"=? AND kind=?`),
 		execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&id, &units, &trimmed, &revision)
-	if execution.Operation == DocumentGenerate {
+	if execution.Operation == DocumentGenerate || execution.Operation == DocumentWriteEmail && execution.Original == nil {
 		if docErr == nil {
 			return true, current, nil
 		}
@@ -104,7 +104,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 		return true, current, nil
 	}
 	if execution.Scope.Kind == domain.DocumentKindEmail {
-		if !editableEmail(parts) {
+		if !editableEmail(parts) || !validEmailTrimmed(trimmed) {
 			return true, current, nil
 		}
 		if execution.OriginalUnits != nil {
@@ -151,6 +151,9 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		statement += ` FOR SHARE`
 	}
 	kind := "write-document"
+	if execution.Operation == DocumentWriteEmail {
+		kind = "write-email"
+	}
 	if execution.Operation == DocumentRefine || execution.Operation == DocumentAsk {
 		kind = "refine"
 	}
@@ -167,7 +170,22 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict
 	}
-	if execution.Operation == DocumentAsk {
+	if execution.Operation == DocumentWriteEmail {
+		if saved.Kind != domain.DocumentKindEmail || saved.Target != nil || saved.Mode != "" || saved.Viewing != "" || saved.MessageID != "" || saved.Request != "" || execution.TargetUnitID != "" {
+			return ErrConflict
+		}
+		current, err := s.emailInputs(ctx, tx, scope)
+		if err != nil {
+			return err
+		}
+		hash, err := current.hash(execution.OriginalUnits)
+		if err != nil {
+			return err
+		}
+		if hash != saved.EmailHash || !reflect.DeepEqual(current, execution.Email) {
+			return ErrConflict
+		}
+	} else if execution.Operation == DocumentAsk {
 		if saved.Mode != "ask" || saved.Viewing != "" || saved.Kind != "" || saved.Target != nil {
 			return ErrConflict
 		}
@@ -230,14 +248,14 @@ func (s *Store) CheckDocumentSource(ctx context.Context, execution DocumentExecu
 
 func (s *Store) ReserveDocumentProvider(ctx context.Context, execution DocumentExecution, now time.Time) error {
 	var changed bool
-	err := s.documentAITransaction(ctx, execution.Scope.Kind, func(tx *sql.Tx) error {
+	err := s.documentAITransaction(ctx, execution.Scope.Kind, execution.Operation, func(tx *sql.Tx) error {
 		var err error
 		var source checkedDocument
 		changed, source, err = checkDocumentSource(ctx, tx, s, execution)
 		if err != nil {
 			return err
 		}
-		if changed || execution.Operation == DocumentRefine && !bytes.Equal(source.units.Raw, execution.OriginalUnits) {
+		if changed || (execution.Operation == DocumentRefine || execution.Operation == DocumentWriteEmail) && !bytes.Equal(source.units.Raw, execution.OriginalUnits) {
 			return fmt.Errorf("document revision changed: %w", ErrConflict)
 		}
 		if err := s.verifyDocumentInputs(ctx, tx, execution); err != nil {

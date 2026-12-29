@@ -552,6 +552,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.sentAt == null &&
           _capabilities['documents.parts'] == true,
       undoRewrite: !kIsWeb && _capabilities['documents.undoRewrite'] == true,
+      undoEmailRewrite:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.undoEmailRewrite'] == true,
       restoreGroup: _capabilities['documents.restoreGroup'] == true,
       chat: _capabilities['documents.chat'] == true,
       ask: _capabilities['documents.ask'] == true,
@@ -580,6 +584,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.sentAt == null &&
           _capabilities['documents.refineEmail'] == true,
       emailAIStatus: _capabilities['documents.emailAIStatus'] == true,
+      writeEmail:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.writeEmail'] == true,
+      emailWritingStatus: _capabilities['documents.emailWritingStatus'] == true,
       writeRevision: _capabilities['documents.change'] == true
           ? item.revision
           : null,
@@ -633,6 +642,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.changeSections == next.changeSections &&
         open.parts == next.parts &&
         open.undoRewrite == next.undoRewrite &&
+        open.undoEmailRewrite == next.undoEmailRewrite &&
         open.restoreGroup == next.restoreGroup &&
         open.chat == next.chat &&
         open.ask == next.ask &&
@@ -666,6 +676,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.refineUnit == next.refineUnit &&
         open.refineEmail == next.refineEmail &&
         open.emailAIStatus == next.emailAIStatus &&
+        open.writeEmail == next.writeEmail &&
+        open.emailWritingStatus == next.emailWritingStatus &&
         open.regenerationStatusEnabled == next.regenerationStatusEnabled &&
         open.regenerationEnabled == next.regenerationEnabled) {
       return;
@@ -773,6 +785,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       writeRevision: scope.writeRevision,
       parts: scope.parts,
       undoRewrite: scope.undoRewrite,
+      undoEmailRewrite: scope.undoEmailRewrite,
       restoreGroup: scope.restoreGroup,
       chat: scope.chat,
       askRevision: scope.ask ? item.revision : null,
@@ -792,6 +805,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       refineUnit: scope.refineUnit,
       refineEmail: scope.refineEmail,
       emailAIStatus: scope.emailAIStatus,
+      writeEmail: scope.writeEmail,
+      emailWritingStatus: scope.emailWritingStatus,
       onRestore: () => unawaited(_run(_sync)),
       regenerationEnabled: scope.regenerationEnabled,
       regenerationStatusEnabled: scope.regenerationStatusEnabled,
@@ -2346,6 +2361,7 @@ class _LiveDetailsScope {
     required this.writeRevision,
     required this.parts,
     required this.undoRewrite,
+    required this.undoEmailRewrite,
     required this.restoreGroup,
     required this.chat,
     required this.ask,
@@ -2374,6 +2390,8 @@ class _LiveDetailsScope {
     required this.refineUnit,
     required this.refineEmail,
     required this.emailAIStatus,
+    required this.writeEmail,
+    required this.emailWritingStatus,
   });
 
   final LiveApi api;
@@ -2390,6 +2408,7 @@ class _LiveDetailsScope {
   final String? writeRevision;
   final bool parts;
   final bool undoRewrite;
+  final bool undoEmailRewrite;
   final bool restoreGroup;
   final bool chat, undoMessage;
   final bool ask, postingReply;
@@ -2413,6 +2432,7 @@ class _LiveDetailsScope {
   final bool refineUnit;
   final bool refineEmail;
   final bool emailAIStatus;
+  final bool writeEmail, emailWritingStatus;
 }
 
 class _DraftDialog extends StatefulWidget {

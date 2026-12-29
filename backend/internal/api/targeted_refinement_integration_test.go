@@ -40,6 +40,14 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 		}
 		calls.Add(1)
 		raw, err := io.ReadAll(r.Body)
+		if strings.Contains(string(raw), "You write the email a candidate") {
+			if err != nil || strings.Contains(string(raw), "PRIVATE-FRAME") || strings.Contains(string(raw), "private@example.invalid") || strings.Contains(string(raw), "Original body") || strings.Contains(string(raw), "PRIVATE-STARTUP") {
+				t.Error("private data in writing prompt")
+			}
+			answer := `{"contactName":"Casey","contactEmail":"apply@example.invalid","greeting":"Dear Casey,","paragraphs":["Please consider my application."],"signOff":"Thanks,","subject":"Application:\n Designer"}`
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}, "finish_reason": "stop"}}})
+			return
+		}
 		if questions && strings.Contains(string(raw), "You answer a candidate's question") {
 			var input struct {
 				Messages []struct{ Role, Content string }

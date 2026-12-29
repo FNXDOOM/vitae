@@ -24,7 +24,11 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		return store.DocumentAnswer{}, store.ErrConflict
 	}
 	var refinement RefinementInput
-	if execution.Scope.Kind == domain.DocumentKindEmail {
+	if execution.Operation == store.DocumentWriteEmail {
+		if execution.Scope.Kind != domain.DocumentKindEmail {
+			return store.DocumentAnswer{}, store.ErrConflict
+		}
+	} else if execution.Scope.Kind == domain.DocumentKindEmail {
 		email, err := factory.Store.EmailRefinementUnits(execution)
 		if err != nil {
 			return store.DocumentAnswer{}, err
@@ -82,6 +86,8 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	}
 	provider := factory.createProvider(config)
 	switch execution.Operation {
+	case store.DocumentWriteEmail:
+		return writeEmail(ctx, provider, parsed, execution, job, options)
 	case store.DocumentGenerate:
 		return factory.generateDocument(ctx, provider, parsed, execution, profile, job, options)
 	case store.DocumentRefine:

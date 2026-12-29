@@ -37,6 +37,7 @@ type Store struct {
 	searchEnvironment      func(string) string
 	webDocumentFingerprint string
 	emailRefinement        bool
+	emailWriting           bool
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.

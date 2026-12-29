@@ -35,7 +35,11 @@ func (s *Store) RestoreDocuments(ctx context.Context, token, requestKey string, 
 		return false, err
 	}
 	var replay bool
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	var locks transactionLocks
+	if seen[domain.DocumentKindEmail] {
+		locks = s.lockEmailWriters
+	}
+	err = s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
 		writes := make([]documentWrite, len(targets))
 		for i, r := range targets {
 			writes[i] = documentWrite{s: s, tx: tx, ctx: ctx, request: r, now: now}

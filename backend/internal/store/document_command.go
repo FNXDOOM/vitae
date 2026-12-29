@@ -111,6 +111,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		return result, err
 	}
 	isGenerate := request.Operation == "generate"
+	writeEmail := request.Operation == string(DocumentWriteEmail)
 	operation, err := request.operationHash()
 	if err != nil {
 		return result, err
@@ -120,10 +121,12 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		return result, err
 	}
 	jobType := "write-document"
-	if !isGenerate {
+	if writeEmail {
+		jobType = "write-email"
+	} else if !isGenerate {
 		jobType = "refine"
 	}
-	err = s.documentAITransaction(ctx, request.Scope.Kind, func(tx *sql.Tx) error {
+	err = s.documentAITransaction(ctx, request.Scope.Kind, DocumentOperation(request.Operation), func(tx *sql.Tx) error {
 		if s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key); err != nil {
 				return err
@@ -170,14 +173,19 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		}
 		var existingDoc string
 		var existingRevision nullTimestamp
-		var existingUnits jsonColumn
+		var existingUnits, existingTrimmed jsonColumn
 		var targetLabel any
 		if request.Operation != "ask" {
-			docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits)
+			docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units,trimmed FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits, &existingTrimmed)
 			if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
 				return docErr
 			}
-			if isGenerate {
+			if request.Scope.Kind == domain.DocumentKindEmail {
+				if err := s.checkEmailDraft(ctx, tx, request.Scope); err != nil {
+					return err
+				}
+			}
+			if isGenerate || writeEmail && request.Original == nil {
 				if request.Original != nil || docErr == nil {
 					return ErrConflict
 				}
@@ -186,13 +194,8 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 				if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || parts == nil {
 					return ErrConflict
 				}
-				if request.Scope.Kind == domain.DocumentKindEmail {
-					if err := s.checkEmailDraft(ctx, tx, request.Scope); err != nil {
-						return err
-					}
-					if !editableEmail(parts) {
-						return ErrConflict
-					}
+				if request.Scope.Kind == domain.DocumentKindEmail && (!editableEmail(parts) || !validEmailTrimmed(existingTrimmed)) {
+					return ErrConflict
 				}
 				originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
 				if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
@@ -236,8 +239,18 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			Source:        documentSource{ProfileID: request.Scope.ProfileID, Revision: documentRevisionUTC(appUpdated.Time)},
 			MobileScope:   mobile,
 		}
-		if isGenerate {
+		if isGenerate || writeEmail {
 			input.Kind = request.Scope.Kind
+			if writeEmail {
+				email, err := s.emailInputs(ctx, tx, request.Scope)
+				if err != nil {
+					return err
+				}
+				input.EmailHash, err = email.hash(existingUnits.Raw)
+				if err != nil {
+					return err
+				}
+			}
 		} else {
 			if request.TargetUnitID != "" {
 				input.Target = &refinedReference{Document: request.Scope.Kind, UnitID: request.TargetUnitID}
@@ -272,7 +285,9 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			return err
 		}
 		jobKey := "document:" + request.Scope.ApplicationID + ":" + string(request.Scope.Kind)
-		if !isGenerate {
+		if writeEmail {
+			jobKey = "email:" + request.Scope.ApplicationID
+		} else if !isGenerate {
 			jobKey = "refine:" + request.Scope.ApplicationID
 		}
 		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "Job" (id,type,"key","applicationId",input,status,"createdAt","updatedAt")
@@ -335,6 +350,7 @@ type documentJobInput struct {
 	Mode          string              `json:"mode,omitempty"`
 	MessageID     string              `json:"messageId,omitempty"`
 	HistoryHash   string              `json:"historyHash,omitempty"`
+	EmailHash     string              `json:"emailHash,omitempty"`
 	WebBinding    string              `json:"webBinding,omitempty"`
 }
 
@@ -343,13 +359,22 @@ func documentRevisionUTC(value time.Time) string {
 }
 
 func validateDocumentStart(r DocumentStartRequest) error {
-	if r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" {
+	if r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" && r.Operation != string(DocumentWriteEmail) {
 		return ErrValidation
 	}
-	if !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
+	if r.Scope.JobID != "" || !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
 		return ErrValidation
 	}
-	if r.Operation == "ask" {
+	if r.Operation == string(DocumentWriteEmail) {
+		if r.Scope.Kind != domain.DocumentKindEmail || r.Request != "" || r.TargetUnitID != "" {
+			return ErrValidation
+		}
+		if r.Original != nil {
+			if _, err := domain.ParseDocumentRevision(r.Original.Revision); err != nil || !validStoredID(r.Original.ID, 100) {
+				return ErrValidation
+			}
+		}
+	} else if r.Operation == "ask" {
 		if r.Scope.Kind != QuestionScope || r.TargetUnitID != "" || r.Original != nil || documentTrim(r.Request) == "" || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
 			return ErrValidation
 		}

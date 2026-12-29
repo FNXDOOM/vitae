@@ -508,6 +508,23 @@ void main() {
         await wait(t, find.text('New subject'));
         expect(find.text('Original body'), findsOneWidget);
         expect(await whole.readAll(), isEmpty);
+        await tap(t, find.text('Rewrite email'));
+        await wait(t, find.textContaining('No email will be sent'));
+        transport.loseNextDocumentStart = true;
+        await tap(t, find.text('Start'));
+        await tap(t, find.text('Find request'));
+        expect(transport.lookupKey, transport.lostStartKey);
+        if (find.text('Check status').evaluate().isNotEmpty) {
+          await tap(t, find.text('Check status'));
+        }
+        await wait(t, find.text('Application: Designer'));
+        expect(find.text('private@example.invalid'), findsOneWidget);
+        expect(await whole.readAll(), isEmpty);
+        await tap(t, find.text('Undo email rewrite'));
+        await tap(t, find.text('Confirm change'));
+        await wait(t, find.text('New subject'));
+        expect(find.text('Original body'), findsOneWidget);
+        expect(find.text('Undo email rewrite'), findsNothing);
       },
     );
     return;

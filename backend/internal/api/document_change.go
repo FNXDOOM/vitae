@@ -42,6 +42,8 @@ func parseDocumentChange(raw json.RawMessage) (documentChange, bool) {
 			validRegenerationUnitID(change.UnitID) && validUnitString(*change.Text, 10000) && !strings.ContainsRune(*change.Text, 0)
 	case "restore":
 		return change, fields.exact("operation", "versionId") && validID(change.VersionID)
+	case "undoEmailRewrite":
+		return change, fields.exact("operation", "jobId") && validID(change.JobID) && !strings.ContainsRune(change.JobID, 0)
 	case "undoRewrite":
 		return change, fields.exact("operation", "unitId", "jobId") && validID(change.JobID) && !strings.ContainsRune(change.JobID, 0) &&
 			validRegenerationUnitID(change.UnitID) && !strings.ContainsRune(change.UnitID, 0)
@@ -104,6 +106,13 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 		fields["idempotencyKey"] = "Choose one valid idempotency key."
 	}
 	change, ok := parseDocumentChange(input.Change)
+	if change.Operation == "undoEmailRewrite" {
+		if !s.capabilities(identityFrom(r))["documents.undoEmailRewrite"] {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		ok = ok && kind == domain.DocumentKindEmail && latest != nil
+	}
 	if change.Operation == "undoRewrite" {
 		if !s.capabilities(identityFrom(r))["documents.undoRewrite"] {
 			w.WriteHeader(http.StatusNotFound)

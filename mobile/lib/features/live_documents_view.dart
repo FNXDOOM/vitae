@@ -26,12 +26,15 @@ class LiveDocumentsView extends StatefulWidget {
     this.writeRevision,
     this.parts = false,
     this.undoRewrite = false,
+    this.undoEmailRewrite = false,
     this.restoreGroup = false,
     this.chat = false,
     this.undoMessage = false,
     this.refineUnit = false,
     this.refineEmail = false,
     this.emailAIStatus = false,
+    this.writeEmail = false,
+    this.emailWritingStatus = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -63,11 +66,13 @@ class LiveDocumentsView extends StatefulWidget {
   final String? writeRevision;
   final bool parts;
   final bool undoRewrite;
+  final bool undoEmailRewrite;
   final bool restoreGroup;
   final bool chat, undoMessage;
   final bool refineUnit;
   final bool refineEmail;
   final bool emailAIStatus;
+  final bool writeEmail, emailWritingStatus;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -113,7 +118,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   final _versionsFutures = <DocumentKind, Future<List<VersionSummary>>>{};
   final _versionFutures = <String, Future<VersionDetail>>{};
   final _expandedDocuments = <DocumentKind>{};
-  DocumentKind? _refreshedByAI;
+  DocumentKind? _reopenAfterChange;
   final _expandedVersions = <DocumentKind, Set<String>>{};
   final _regenerationStates = <String, _RegenerationState>{};
   final _savedPending = <String, RegenerationAttemptRecord>{};
@@ -174,12 +179,15 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.writeRevision != widget.writeRevision ||
         oldWidget.parts != widget.parts ||
         oldWidget.undoRewrite != widget.undoRewrite ||
+        oldWidget.undoEmailRewrite != widget.undoEmailRewrite ||
         oldWidget.restoreGroup != widget.restoreGroup ||
         oldWidget.chat != widget.chat ||
         oldWidget.undoMessage != widget.undoMessage ||
         oldWidget.refineUnit != widget.refineUnit ||
         oldWidget.refineEmail != widget.refineEmail ||
         oldWidget.emailAIStatus != widget.emailAIStatus ||
+        oldWidget.writeEmail != widget.writeEmail ||
+        oldWidget.emailWritingStatus != widget.emailWritingStatus ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -193,8 +201,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     if (!scopeChanged) return;
     // A successful draft change also advances the application revision.
     // Keep the open document visible, but discard all old content and edits.
-    final refreshed = _refreshedByAI;
-    _refreshedByAI = null;
+    final refreshed = _reopenAfterChange;
+    _reopenAfterChange = null;
     final reopen =
         refreshed != null &&
         _expandedDocuments.contains(refreshed) &&
@@ -203,7 +211,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         identical(oldWidget.device, widget.device) &&
         oldWidget.profile == widget.profile &&
         oldWidget.applicationId == widget.applicationId &&
-        oldWidget.refineRevision != widget.refineRevision;
+        (oldWidget.refineRevision != widget.refineRevision ||
+            oldWidget.generateRevision != widget.generateRevision ||
+            oldWidget.writeRevision != widget.writeRevision);
     _cancelRegeneration();
     _regenerationStoreBlocked = false;
     final documents = widget.enabled
@@ -275,7 +285,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       widget.applicationId,
       kind,
       parts: _canArrange(kind),
-      undo: _canUndoRewrite(kind),
+      undo: _canUndoRewrite(kind) || _canUndoEmail(kind),
     ),
   );
 
@@ -991,7 +1001,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       widget.documentAIStatusEnabled &&
-      (saved.scope.kind != RegenerationKind.email || widget.emailAIStatus) &&
+      (saved.scope.kind != RegenerationKind.email ||
+          (saved.scope.unitId == 'writeEmail'
+              ? widget.emailWritingStatus
+              : widget.emailAIStatus)) &&
       (saved.scope.kind != RegenerationKind.question ||
           widget.documentAILookup) &&
       (saved.phase == RegenerationAttemptPhase.pending ||
@@ -1000,13 +1013,23 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   Future<void> _documentAI(
     DocumentKind? kind, {
+    bool writeEmail = false,
     DocumentDetail? detail,
     DocumentUnit? target,
     RegenerationAttemptRecord? saved,
   }) async {
     final ask = kind == null;
+    if (writeEmail &&
+        (kind != DocumentKind.email ||
+            target != null ||
+            saved != null ||
+            !_canWriteEmail ||
+            detail != null && !_completeEmail(detail))) {
+      return;
+    }
     if (kind == DocumentKind.email &&
         saved == null &&
+        !writeEmail &&
         (detail == null || !_canRefineEmail(detail))) {
       return;
     }
@@ -1030,7 +1053,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
     final revision = ask
         ? widget.askRevision
-        : detail == null
+        : detail == null || writeEmail
         ? widget.generateRevision
         : widget.refineRevision;
     if (_wholeBusy ||
@@ -1062,13 +1085,22 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(
-            kind == null
+            writeEmail
+                ? (detail == null
+                      ? 'Write application email?'
+                      : 'Rewrite application email?')
+                : kind == null
                 ? 'Ask about this job'
                 : target == null
                 ? '${detail == null ? "Generate" : "Refine"} ${_kindLabel(kind)}?'
                 : 'Refine ${target.label}?',
           ),
-          content: detail == null && !ask
+          content: writeEmail
+              ? Text(
+                  'Your provider will receive your profile, job posting, application facts and cover letter paragraphs. '
+                  '${detail == null ? "Review the recipient from the posting or linked startup." : "This replaces the subject and message. The recipient stays unchanged and the previous draft stays in history."} No email will be sent.',
+                )
+              : detail == null && !ask
               ? const Text(
                   'Use your configured AI provider to write this document from your profile and the job posting.',
                 )
@@ -1120,7 +1152,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         ),
       );
       if (confirmed != true || !current() || !_canStartAI) return;
-      if (detail != null || ask) {
+      if (!writeEmail && (detail != null || ask)) {
         if (text.isEmpty) {
           setState(
             () => _wholeMessage = ask
@@ -1144,7 +1176,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                 : kind == DocumentKind.email
                 ? RegenerationKind.email
                 : RegenerationKind.fromDocumentKind(kind)!,
-            ask
+            writeEmail
+                ? 'writeEmail'
+                : ask
                 ? 'ask'
                 : detail == null
                 ? 'generate'
@@ -1201,6 +1235,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             original: detail,
             instruction: instruction,
             targetUnitId: target?.id,
+            writeEmail: writeEmail,
           );
         } else if (saved.phase == RegenerationAttemptPhase.starting) {
           result = await widget.api.documentAIReceipt(
@@ -1258,7 +1293,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           );
         } else {
           _refreshDocument(kind);
-          _refreshedByAI = kind;
+          _reopenAfterChange = kind;
           widget.onRestore?.call();
         }
       }
@@ -1958,6 +1993,15 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     label: const Text('Document history'),
                   ),
                 for (final document in documents) _documentTile(document),
+                if (_canWriteEmail &&
+                    !documents.any((doc) => doc.kind == DocumentKind.email))
+                  TextButton(
+                    onPressed: _canStartAI
+                        ? () =>
+                              _documentAI(DocumentKind.email, writeEmail: true)
+                        : null,
+                    child: const Text('Write email'),
+                  ),
                 if (widget.generateRevision != null)
                   for (final kind in [
                     DocumentKind.resume,
@@ -2066,6 +2110,21 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                 ? () => _documentAI(kind, detail: detail)
                 : null,
             child: const Text('Refine with AI'),
+          ),
+        if (_canUndoEmail(kind) && detail.undoEmailJobId != null)
+          _changeControl(
+            kind,
+            part: _Part.undoEmail,
+            job: detail.undoEmailJobId,
+          ),
+        if (kind == DocumentKind.email &&
+            _canWriteEmail &&
+            _completeEmail(detail))
+          TextButton(
+            onPressed: _canStartAI
+                ? () => _documentAI(kind, detail: detail, writeEmail: true)
+                : null,
+            child: const Text('Rewrite email'),
           ),
         if (widget.pdf && kind != DocumentKind.email)
           Wrap(
@@ -2359,10 +2418,20 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     );
   }
 
+  bool get _canWriteEmail =>
+      widget.writeEmail &&
+      widget.emailWritingStatus &&
+      widget.documentAILookup &&
+      widget.generateRevision != null;
+
   bool _canRefineEmail(DocumentDetail detail) =>
       widget.refineEmail &&
       widget.emailAIStatus &&
       widget.documentAILookup &&
+      _completeEmail(detail);
+
+  bool _completeEmail(DocumentDetail detail) =>
+      detail.kind == DocumentKind.email &&
       detail.units?.length == 3 &&
       detail.units!.map((u) => u.id).toSet().containsAll({
         'to',
@@ -2374,6 +2443,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       widget.undoRewrite &&
       widget.writeRevision != null &&
       kind != DocumentKind.email;
+
+  bool _canUndoEmail(DocumentKind kind) =>
+      kind == DocumentKind.email &&
+      widget.undoEmailRewrite &&
+      widget.writeRevision != null;
 
   bool _canArrange(DocumentKind kind) =>
       widget.parts &&
@@ -2413,7 +2487,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       final cut = draft.cut;
       if (document.kind != draft.kind ||
           document.units == null ||
-          (draft.part == _Part.undoRewrite
+          (draft.part == _Part.undoEmail
+              ? (!_canUndoEmail(draft.kind) ||
+                    draft.job == null ||
+                    document.undoEmailJobId != draft.job)
+              : draft.part == _Part.undoRewrite
               ? (!_canUndoRewrite(draft.kind) ||
                     draft.job == null ||
                     document.undoRewrites[unit?.id] != draft.job)
@@ -2448,6 +2526,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       await draft.submit!();
       if (!current()) return;
       _manual = null;
+      if (draft.part == _Part.undoEmail) _reopenAfterChange = draft.kind;
       if (draft.part == _Part.undoRewrite) {
         _regenerationStates.remove(_regenerationKey(draft.kind, unit!.id));
       }
@@ -2463,7 +2542,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             draft.submit == null ||
             const {400, 401, 403, 404, 409, 413, 415, 422}.contains(status);
         draft.error = switch (status) {
-          409 when draft.part == _Part.undoRewrite =>
+          409
+              when draft.part == _Part.undoRewrite ||
+                  draft.part == _Part.undoEmail =>
             'This rewrite can no longer be undone. Reload to see the current text and version history.',
           409 when draft.part != null =>
             'This change is unavailable. Reload and check the part, its section and any edits in progress.',
@@ -2773,6 +2854,11 @@ enum _RegenerationPhase {
 }
 
 enum _Part {
+  undoEmail(
+    'Undo email rewrite',
+    Icons.restore,
+    'Restore the previous subject, message and verification notes? The recipient stays the same. Nothing will be sent.',
+  ),
   undoRewrite(
     'Undo rewrite',
     Icons.restore,
@@ -2824,6 +2910,7 @@ class _ManualChange {
   final int? index;
   String get initialText => part == null ? unit?.text ?? '' : '';
   Json get command => switch (part) {
+    _Part.undoEmail => {'operation': 'undoEmailRewrite', 'jobId': job!},
     _Part.undoRewrite => {
       'operation': 'undoRewrite',
       'unitId': unit!.id,

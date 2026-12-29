@@ -184,7 +184,7 @@ func (s *Store) checkDraftWriters(ctx context.Context, tx *sql.Tx, app string) e
 	err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt"
 		WHERE "applicationId"=? AND "supersededAt" IS NULL AND phase NOT IN ('SUCCEEDED','FAILED_PRE_PROVIDER'))
 		OR EXISTS(SELECT 1 FROM "Job" WHERE "applicationId"=? AND status IN ('QUEUED','RUNNING')
-			AND type IN ('write-documents','write-document','refine','regenerate-unit'))
+			AND type IN ('write-documents','write-document','write-email','refine','regenerate-unit'))
 		OR EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "incomingHash" IN (?,?))`),
 		app, app, "application:"+auth.HashToken(app), "follow-up:"+auth.HashToken(app)).Scan(&blocked)
 	if err != nil {

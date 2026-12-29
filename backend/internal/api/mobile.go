@@ -473,9 +473,17 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["documents.aiLookup"] = true
 	}
 	allowed["documents.refine"] = allowed["documents.generate"]
-	if s.emailRefinementReady() && documentClient {
-		allowed["documents.emailAIStatus"] = true
-		if allowed["documents.refine"] {
+	if documentClient {
+		if s.emailRefinementReady() {
+			allowed["documents.emailAIStatus"] = true
+		}
+		if s.emailWritingReady() {
+			allowed["documents.emailWritingStatus"] = true
+		}
+		if s.emailWritingReady() && allowed["documents.generate"] {
+			allowed["documents.writeEmail"] = true
+		}
+		if s.emailRefinementReady() && allowed["documents.refine"] {
 			allowed["documents.refineEmail"] = true
 		}
 	}
@@ -541,6 +549,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.documentWritesReady() && !identity.ReadOnly {
 		allowed["documents.change"] = true
+		if s.config.UndoEmailRewrite && s.emailWritingReady() && documentClient {
+			allowed["documents.undoEmailRewrite"] = true
+		}
 		if s.config.Standalone && s.config.DocumentRestore {
 			allowed["documents.restoreGroup"] = true
 		}

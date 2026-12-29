@@ -24,8 +24,9 @@ type DraftParts struct {
 }
 
 type DocumentEditor struct {
-	Parts        *DraftParts       `json:"parts,omitempty"`
-	UndoRewrites map[string]string `json:"undoRewrites,omitempty"`
+	UndoEmailJobID string            `json:"undoEmailJobId,omitempty"`
+	Parts          *DraftParts       `json:"parts,omitempty"`
+	UndoRewrites   map[string]string `json:"undoRewrites,omitempty"`
 }
 
 type EditorOptions struct {
@@ -40,12 +41,22 @@ func (s *Store) GetEditorDocument(ctx context.Context, app, profile string, kind
 		editor = DocumentEditor{}
 		var err error
 		doc, err = s.getDocument(ctx, tx, app, profile, kind)
-		if err != nil || doc.Units == nil || kind == domain.DocumentKindEmail {
+		if err != nil || doc.Units == nil {
 			return err
 		}
 		w := documentWrite{ctx: ctx, tx: tx, s: s, now: now, units: doc.Units, trimmed: doc.Trimmed, request: domain.DocumentChangeRequest{ApplicationID: app, ProfileID: profile, Kind: kind, DocumentID: doc.ID}}
 		if options.UndoToken != "" {
 			if err := s.requireWritableToken(ctx, tx, options.UndoToken, now); err != nil {
+				return err
+			}
+			if kind == domain.DocumentKindEmail {
+				candidate, err := w.emailUndoCandidate(options.UndoToken)
+				if err == ErrConflict {
+					return nil
+				}
+				if err == nil {
+					editor.UndoEmailJobID = candidate.job
+				}
 				return err
 			}
 			candidates, err := w.availableRewrites(options.UndoToken)
@@ -57,7 +68,7 @@ func (s *Store) GetEditorDocument(ctx context.Context, app, profile string, kind
 				editor.UndoRewrites[id] = c.job
 			}
 		}
-		if !options.Parts {
+		if !options.Parts || kind == domain.DocumentKindEmail {
 			return nil
 		}
 		var draft bool

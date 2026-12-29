@@ -73,6 +73,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	seedDocumentAIStatus(t, e.database, "app-sent", "profile-1", seed.scope.TokenID)
 	e.database.Exec(`UPDATE "Job" SET status='DONE',result='{"outcome":"changed"}' WHERE id=?`, seed.scope.JobID)
 	seedEmailRefinement(e)
+	enableEmailWriting(e)
 	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
@@ -82,13 +83,14 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		"documentJob": savedDocumentJob,
 	})
 	var jobs int
-	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 6 || calls.Load() != 3 {
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 7 || calls.Load() != 4 {
 		t.Fatal("unexpected job count", jobs, err)
 	}
 	draft, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindEmail)
-	if err != nil || len(draft.Units) != 3 || draft.Units[0].Text != "private@example.invalid" || draft.Units[1].Text != "New subject" || draft.Units[2].Text != "Original body" || draft.VersionCount != 2 {
-		t.Fatal("targeted email readback", err)
+	if err != nil || len(draft.Units) != 3 || draft.Units[0].Text != "private@example.invalid" || draft.Units[1].Text != "New subject" || draft.Units[2].Text != "Original body" || draft.VersionCount != 4 {
+		t.Fatal("undone email readback", err)
 	}
+	checkPriorEmail(t, e, "Original body")
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
 	if err != nil || len(doc.Units) != 2 || doc.Units[0].Text != "Short summary" || doc.Units[1].Text != "Led Go projects" || doc.VersionCount != 8 {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)

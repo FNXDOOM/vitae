@@ -152,6 +152,10 @@ func removeLetterFrame(values []struct {
 	for index, value := range values {
 		result[index] = letterParagraph{Label: value.Label, Text: value.Text, Serves: value.Serves}
 	}
+	return stripParagraphFrame(result, signOff)
+}
+
+func stripParagraphFrame(result []letterParagraph, signOff string) []letterParagraph {
 	if len(result) == 0 {
 		return result
 	}

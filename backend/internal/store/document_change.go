@@ -57,6 +57,8 @@ type documentWrite struct {
 	ownLayout                bool
 	versionTime              time.Time
 	groupBaseline            time.Time
+	generator                *string
+	updateWrittenWith        bool
 	latestUnits              []domain.DocumentUnit
 	latestState              versionState
 }
@@ -67,7 +69,11 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 		return false, err
 	}
 	var replayed bool
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	var locks transactionLocks
+	if r.Kind == domain.DocumentKindEmail {
+		locks = s.lockEmailWriters
+	}
+	err = s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
 		w := documentWrite{s: s, tx: tx, ctx: ctx, request: r, now: now}
 		if err := w.lockTarget(token); err != nil {
 			return err
@@ -80,6 +86,11 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 		if err := w.checkRevision(); err != nil {
 			return err
 		}
+		if r.Kind == domain.DocumentKindEmail && r.Change.Operation != "undoEmailRewrite" {
+			if err := s.checkDraftWriters(ctx, tx, r.ApplicationID); err != nil {
+				return err
+			}
+		}
 		switch r.Change.Operation {
 		case "edit":
 			return w.edit()
@@ -90,6 +101,8 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 			return ErrConflict
 		case "undoRewrite":
 			return w.undoRewrite(token)
+		case "undoEmailRewrite":
+			return w.undoEmailRewrite(token)
 		case "leaveOut", "putBack", "move", "addParagraph":
 			return w.changePart()
 		default:
@@ -302,8 +315,8 @@ func (w *documentWrite) save(cause domain.VersionCause, detail string, state map
 	detail, _ = snapshotTruncateJSONUnits(utf16.Encode([]rune(documentTrim(detail))), 200)
 	w.versionTime = nextEntryRevision(w.now, w.versionTime)
 	j := w.s.jsonPlaceholder()
-	_, err = w.exec(`INSERT INTO "DocumentVersion" (id,"documentId",units,cause,detail,state,"createdAt")
-		VALUES (?, ?, `+j+`, ?, ?, `+j+`, ?)`, id, w.request.DocumentID, string(units), string(cause), detail, string(encoded), timestampArg(w.s.dialect, w.versionTime))
+	_, err = w.exec(`INSERT INTO "DocumentVersion" (id,"documentId",units,cause,detail,state,"createdAt","writtenWith")
+		VALUES (?, ?, `+j+`, ?, ?, `+j+`, ?,?)`, id, w.request.DocumentID, string(units), string(cause), detail, string(encoded), timestampArg(w.s.dialect, w.versionTime), w.generator)
 	return err
 }
 
@@ -322,6 +335,10 @@ func (w *documentWrite) finish(cause domain.VersionCause, detail string, state m
 	j := w.s.jsonPlaceholder()
 	query := `UPDATE "Document" SET "updatedAt"=?`
 	args := []any{timestampArg(w.s.dialect, nextEntryRevision(w.now, w.docRevision.Time))}
+	if w.updateWrittenWith {
+		query += `,"writtenWith"=?`
+		args = append(args, w.generator)
+	}
 	if unitsChanged {
 		units, err := json.Marshal(w.units)
 		if err != nil {

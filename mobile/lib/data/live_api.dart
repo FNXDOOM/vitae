@@ -551,6 +551,7 @@ class DocumentDetail extends DocumentSummary {
     this.frameDefaults = const [],
     this.partMoves,
     this.undoRewrites = const {},
+    this.undoEmailJobId,
   });
 
   factory DocumentDetail.fromJson(Json data) {
@@ -585,6 +586,7 @@ class DocumentDetail extends DocumentSummary {
       undoRewrites: Map<String, String>.from(
         data['undoRewrites'] as Json? ?? const {},
       ),
+      undoEmailJobId: data['undoEmailJobId'] as String?,
     );
   }
 
@@ -593,6 +595,7 @@ class DocumentDetail extends DocumentSummary {
   final List<DocumentUnit> frameDefaults;
   final Map<String, List<String>>? partMoves;
   final Map<String, String> undoRewrites;
+  final String? undoEmailJobId;
 }
 
 @immutable
@@ -2839,12 +2842,17 @@ class LiveApi {
     DocumentDetail? original,
     String? instruction,
     String? targetUnitId,
+    bool writeEmail = false,
   }) async {
-    if (kind == DocumentKind.email && original == null ||
+    if (writeEmail &&
+            (kind != DocumentKind.email ||
+                instruction != null ||
+                targetUnitId != null) ||
+        !writeEmail && kind == DocumentKind.email && original == null ||
         targetUnitId != null &&
             (original?.units?.any((u) => u.id == targetUnitId) != true ||
                 !canRefineUnit(kind, targetUnitId)) ||
-        (original == null) != (instruction == null) ||
+        !writeEmail && (original == null) != (instruction == null) ||
         (original != null && original.kind != kind)) {
       throw const FormatException('Invalid document request.');
     }
@@ -2857,7 +2865,9 @@ class LiveApi {
         headers: {'Idempotency-Key': key},
         expectedStatuses: const {200, 202},
         body: {
-          'operation': original == null
+          'operation': writeEmail
+              ? 'writeEmail'
+              : original == null
               ? 'generate'
               : targetUnitId == null
               ? 'refine'

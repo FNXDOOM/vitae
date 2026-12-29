@@ -223,3 +223,33 @@ func TestEmailRefinementGate(t *testing.T) {
 		env[flag] = "true"
 	}
 }
+
+func TestEmailWritingGate(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:synthetic.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_AI_STATUS": "true", "DOSSIER_GO_DOCUMENT_AI_LOOKUP": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.EmailWriting {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_EMAIL_WRITING"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.EmailWriting || cfg.EmailRefinement {
+		t.Fatal("writing only", err)
+	}
+	env["DOSSIER_GO_UNDO_EMAIL_REWRITE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("undo without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.UndoEmailRewrite {
+		t.Fatal("recovery and undo", err)
+	}
+	delete(env, "DOSSIER_GO_EMAIL_WRITING")
+	if _, err := parse(); err == nil {
+		t.Fatal("undo without scoped email jobs")
+	}
+	env["DOSSIER_GO_EMAIL_WRITING"] = "true"
+	delete(env, "DOSSIER_GO_UNDO_EMAIL_REWRITE")
+	delete(env, "DOSSIER_GO_DOCUMENT_AI_LOOKUP")
+	if _, err := parse(); err == nil {
+		t.Fatal("enabled without recovery")
+	}
+}

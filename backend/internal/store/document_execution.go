@@ -15,9 +15,10 @@ import (
 type DocumentOperation string
 
 const (
-	DocumentGenerate DocumentOperation = "generate"
-	DocumentRefine   DocumentOperation = "refine"
-	DocumentAsk      DocumentOperation = "ask"
+	DocumentGenerate   DocumentOperation = "generate"
+	DocumentWriteEmail DocumentOperation = "writeEmail"
+	DocumentRefine     DocumentOperation = "refine"
+	DocumentAsk        DocumentOperation = "ask"
 	// QuestionScope is only a job/receipt discriminator, never a saved document kind.
 	QuestionScope domain.DocumentKind = "QUESTION"
 )
@@ -44,6 +45,7 @@ type DocumentExecution struct {
 	ProviderStarted     bool
 	Changed             bool
 	OriginalUnits       json.RawMessage
+	Email               EmailInputs
 	OriginalTrimmed     json.RawMessage
 	Conversation        []QuestionTurn
 	Reference           time.Time
@@ -62,14 +64,15 @@ type DocumentEdit struct {
 }
 
 type DocumentAnswer struct {
-	Units         []domain.DocumentUnit
-	Trimmed       []domain.TrimmedEntry
-	ThemeID       string
-	PromptVersion string
-	Reply         string
-	Edits         []DocumentEdit
-	Tone          string
-	PreviousTone  string
+	ContactName, ContactEmail string
+	Units                     []domain.DocumentUnit
+	Trimmed                   []domain.TrimmedEntry
+	ThemeID                   string
+	PromptVersion             string
+	Reply                     string
+	Edits                     []DocumentEdit
+	Tone                      string
+	PreviousTone              string
 }
 
 // QueuedDocumentIDs never includes unit, write-documents or legacy jobs.
@@ -80,10 +83,10 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId"
 		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
-		WHERE j.type IN ('write-document','refine') AND j.status='QUEUED'
+		WHERE j.type IN ('write-document','write-email','refine') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, limit)
+		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +106,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 // construction and final-version comparison. No provider is constructed here.
 func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) (DocumentExecution, bool, error) {
 	var execution DocumentExecution
-	if emailJob(jobID) && !s.emailRefinement {
+	if emailJob(jobID) && !s.emailRefinement && !s.emailWriting {
 		return execution, false, ErrUnauthorized
 	}
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
@@ -112,12 +115,15 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		var jobType, storedApp, status string
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.type,j.input,j."applicationId",j.status
 			FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
-			WHERE g."jobId"=? AND j.type IN ('write-document','refine')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
+			WHERE g."jobId"=? AND j.type IN ('write-document','write-email','refine')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil || status != "QUEUED" {
 			return err
+		}
+		if jobType == "write-email" && !s.emailWriting || emailJob(jobID) && jobType == "refine" && !s.emailRefinement {
+			return ErrUnauthorized
 		}
 		var input documentJobInput
 		if !raw.Valid || json.Unmarshal(raw.Raw, &input) != nil || !matchesDocumentJob(raw.Raw, domain.DocumentJobScope{
@@ -148,7 +154,12 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		}
 		execution.ExpectedRevision = input.MobileScope.ExpectedRevision
 		execution.Original = input.MobileScope.Original
-		if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
+		if jobType == "write-email" {
+			if execution.Scope.Kind != domain.DocumentKindEmail || input.Kind != domain.DocumentKindEmail || input.Target != nil || input.Viewing != "" || input.Mode != "" || input.Request != "" || input.MessageID != "" || input.EmailHash == "" {
+				return fmt.Errorf("%w: email writing shape", ErrLegacyExecution)
+			}
+			execution.Operation = DocumentWriteEmail
+		} else if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
 			return fmt.Errorf("%w: email job shape", ErrLegacyExecution)
 		}
 		if execution.Scope.Kind == QuestionScope {
@@ -172,7 +183,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			if input.Kind != input.MobileScope.Kind || execution.Original != nil || input.Target != nil {
 				return fmt.Errorf("%w: generate shape", ErrLegacyExecution)
 			}
-		} else {
+		} else if jobType == "refine" {
 			execution.Operation = DocumentRefine
 			execution.Request = input.Request
 			execution.MessageID = input.MessageID
@@ -229,8 +240,24 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		execution.Changed = changed
-		if !changed && execution.Operation == DocumentRefine {
+		if !changed && (execution.Operation == DocumentRefine || execution.Operation == DocumentWriteEmail) {
 			execution.OriginalUnits = append([]byte(nil), source.units.Raw...)
+		}
+		if !changed && execution.Operation == DocumentWriteEmail {
+			execution.Email, err = s.emailInputs(ctx, tx, execution.Scope)
+			if errors.Is(err, ErrConflict) {
+				// Unreadable saved paragraphs cannot be sent. Retire only the
+				// owned, undispatched attempt after this transaction rolls back.
+				return errors.Join(ErrLegacyExecution, err)
+			}
+			if err != nil {
+				return err
+			}
+			hash, err := execution.Email.hash(execution.OriginalUnits)
+			if err != nil {
+				return err
+			}
+			execution.Changed = hash != input.EmailHash
 		}
 		return nil
 	})

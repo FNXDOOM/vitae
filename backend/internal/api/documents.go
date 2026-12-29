@@ -80,11 +80,15 @@ func (s *Server) handleGetDocument(writer http.ResponseWriter, request *http.Req
 	var err error
 	var options store.EditorOptions
 	query := request.URL.Query()
-	if kind != domain.DocumentKindEmail && (query.Get("parts") == "true" || query.Get("undo") == "true") {
+	if query.Get("parts") == "true" || query.Get("undo") == "true" {
 		identity := identityFrom(request)
 		caps := s.capabilities(identity)
-		options.Parts = query.Get("parts") == "true" && caps["documents.parts"]
-		if query.Get("undo") == "true" && caps["documents.undoRewrite"] {
+		options.Parts = kind != domain.DocumentKindEmail && query.Get("parts") == "true" && caps["documents.parts"]
+		undo := "documents.undoRewrite"
+		if kind == domain.DocumentKindEmail {
+			undo = "documents.undoEmailRewrite"
+		}
+		if query.Get("undo") == "true" && caps[undo] {
 			options.UndoToken = identity.ID
 		}
 	}

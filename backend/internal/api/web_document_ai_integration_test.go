@@ -26,6 +26,7 @@ func TestStandaloneFlutterWebAIHTTPS(t *testing.T) {
 	e.database.SeedDocuments()
 	e.database.Store = e.database.Store.WithWebDocumentAI(e.auth.Fingerprint())
 	seedEmailRefinement(e)
+	enableEmailWriting(e)
 	e.server.config.WebDocumentAI = true
 	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
@@ -39,14 +40,15 @@ func TestStandaloneFlutterWebAIHTTPS(t *testing.T) {
 	}
 	var once bool
 	if err := e.database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM "ChatMessage" WHERE "applicationId"='app-sent' AND role='AI' AND text='Ask about team size.')=1
-		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-ai:%')=2
-		AND NOT EXISTS (SELECT 1 FROM "GmailReplyDelivery")`).Scan(&once); err != nil || !once || calls.Load() != 2 {
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-ai:%')=3
+		AND NOT EXISTS (SELECT 1 FROM "GmailReplyDelivery")`).Scan(&once); err != nil || !once || calls.Load() != 3 {
 		t.Fatal("question and email were not committed once", err, calls.Load())
 	}
 	draft, err := e.database.Store.GetDocument(t.Context(), "app-empty", "profile-1", "EMAIL")
-	if err != nil || len(draft.Units) != 3 || draft.Units[0].Text != "private@example.invalid" || draft.Units[1].Text != "New subject" || draft.Units[2].Text != "Updated body" || draft.VersionCount != 2 {
+	if err != nil || len(draft.Units) != 3 || draft.Units[0].Text != "private@example.invalid" || draft.Units[1].Text != "New subject" || draft.Units[2].Text != "Updated body" || draft.VersionCount != 4 {
 		t.Fatal("whole email readback", err)
 	}
+	checkPriorEmail(t, e, "Updated body")
 }
 
 func webDocumentSession(t *testing.T, e *testAPI) map[string]string {

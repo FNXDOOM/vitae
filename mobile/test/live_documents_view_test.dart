@@ -104,6 +104,8 @@ Widget viewerApp(
   bool undoMessage = false,
   bool refineUnit = false,
   bool refineEmail = false,
+  bool writeEmail = false,
+  bool emailWritingStatus = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -148,6 +150,8 @@ Widget viewerApp(
           refineUnit: refineUnit,
           refineEmail: refineEmail,
           emailAIStatus: refineEmail,
+          writeEmail: writeEmail,
+          emailWritingStatus: emailWritingStatus,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -801,6 +805,92 @@ void main() {
     );
     expect(find.textContaining('Refresh'), findsOneWidget);
   });
+
+  testWidgets(
+    'email writing requires confirmation and recovers on a read-only reopen',
+    (tester) async {
+      const revision = '2026-12-18T11:00:00Z';
+      final device = Device(Uri.parse(server), 'device-token');
+      final posts = <http.Request>[];
+      var gets = 0;
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            posts.add(r);
+            throw http.ClientException('Lost start');
+          }
+          if (r.url.path.endsWith('/EMAIL/ai')) {
+            gets++;
+            expect(
+              r.headers['Idempotency-Key'],
+              posts.single.headers['Idempotency-Key'],
+            );
+            return reply({'jobId': 'job_mail_fixture', 'status': 'DONE'});
+          }
+          if (r.url.path.endsWith('/documents')) {
+            return reply({
+              'items': [if (gets > 0) documentSummary('email-1', 'EMAIL')],
+            });
+          }
+          if (r.url.path.endsWith('/versions')) return reply({'items': []});
+          return reply({
+            ...documentSummary('email-1', 'EMAIL'),
+            'units': [
+              unit('', 'to'),
+              unit('Subject', 'subject'),
+              unit('Body', 'body'),
+            ],
+            'trimmed': null,
+          });
+        }),
+      );
+      addTearDown(api.close);
+      Future<void> open({bool enabled = false, bool status = true}) async {
+        await tester.pumpWidget(
+          viewerApp(
+            api,
+            device: device,
+            aiRevision: enabled ? revision : null,
+            writeEmail: enabled,
+            emailWritingStatus: status,
+            documentAILookup: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(String text) async {
+        await tester.ensureVisible(find.text(text));
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+
+      await open(enabled: true, status: false);
+      expect(find.text('Write email'), findsNothing);
+      await open(enabled: true);
+      await tap('Write email');
+      expect(find.textContaining('No email will be sent'), findsOneWidget);
+      await tap('Cancel');
+      expect(posts, isEmpty);
+      await tap('Write email');
+      await tap('Start');
+      expect(jsonDecode(posts.single.body), {
+        'operation': 'writeEmail',
+        'original': null,
+        'expectedApplicationRevision': revision,
+      });
+      await tester.pumpWidget(const SizedBox());
+      await open(status: false);
+      expect(find.text('Find request'), findsNothing);
+      await open();
+      await tap('Find request');
+      expect(gets, 1);
+      expect(posts, hasLength(1));
+      expect(find.text('Email'), findsOneWidget);
+      expect(find.text('Write email'), findsNothing);
+    },
+  );
 
   testWidgets('email refinement excludes recipients and finds a lost request', (
     tester,

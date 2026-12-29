@@ -66,6 +66,10 @@ func TestStandaloneDocumentGroup(t *testing.T) {
 		}
 	}
 	check(reader, 403)
+	db.Exec(`INSERT INTO "Job" (id,type,"key","applicationId",input,status,"createdAt","updatedAt") VALUES
+		('legacy-writing','write-email','email:app-sent','app-sent','{}','RUNNING',?,?)`, db.Now, db.Now)
+	check(writer, 409)
+	db.Exec(`DELETE FROM "Job" WHERE id='legacy-writing'`)
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)

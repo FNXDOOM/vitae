@@ -32,6 +32,10 @@ func (s *Server) emailRefinementReady() bool {
 	return s.config.EmailRefinement && s.config.DocumentChat && s.documentLookupReady()
 }
 
+func (s *Server) emailWritingReady() bool {
+	return s.config.EmailWriting && s.documentLookupReady()
+}
+
 type documentAIInput struct {
 	Operation                   string          `json:"operation"`
 	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
@@ -61,6 +65,9 @@ func (input *documentAIInput) UnmarshalJSON(raw []byte) error {
 	if (fields["targetUnitId"] != nil) != (input.Operation == "refineUnit") {
 		return errors.New("document command and target disagree")
 	}
+	if input.Operation == "writeEmail" && fields["request"] != nil {
+		return errors.New("email writing does not accept instructions")
+	}
 	return nil
 }
 
@@ -80,7 +87,7 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 {
 		fields["profileId"] = "Choose one profile."
 	}
-	if kind == domain.DocumentKindEmail && !s.emailRefinementReady() {
+	if kind == domain.DocumentKindEmail && !s.emailRefinementReady() && !s.emailWritingReady() {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -109,7 +116,19 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 			if string(input.Original) != "null" || input.Request != nil || kind == domain.DocumentKindEmail {
 				fields["original"] = "Generation requires a missing resume or cover letter."
 			}
-		case "refine", "refineUnit":
+		case "refine", "refineUnit", "writeEmail":
+			if input.Operation == "writeEmail" {
+				if kind != domain.DocumentKindEmail || !s.emailWritingReady() {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				if string(input.Original) == "null" {
+					break
+				}
+			} else if kind == domain.DocumentKindEmail && !s.emailRefinementReady() {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			if input.Operation == "refineUnit" {
 				if !s.config.Standalone || !s.config.TargetedRefinement || !s.config.DocumentChat {
 					w.WriteHeader(http.StatusNotFound)
@@ -132,7 +151,7 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 			if err != nil || docRev.Nanosecond()%1000000 != 0 {
 				fields["original"] = "Choose a valid document revision."
 			}
-			if input.Request == nil || strings.TrimSpace(*input.Request) == "" || !validUnitString(*input.Request, 2000) {
+			if input.Operation != "writeEmail" && (input.Request == nil || strings.TrimSpace(*input.Request) == "" || !validUnitString(*input.Request, 2000)) {
 				fields["request"] = "Describe the change in at most 2000 characters."
 			}
 			command["request"] = input.Request
