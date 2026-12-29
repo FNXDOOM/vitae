@@ -3234,6 +3234,39 @@ paths:
         '409': { description: 'Stale or invalid layout, protected draft, competing writer or reused request key.' }
         '413': { description: Request exceeds 2 KiB. }
         '415': { description: Use application/json. }
+  /api/mobile/v1/applications/{id}/interview-date:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    post:
+      operationId: setLocalInterviewDate
+      summary: Update the next interview and its round in Vitae
+      description: Requires applications.interviewDate and Interview stage. Linked or pending Calendar events are refused. No external requests. Use UTC timestamps with at most millisecond precision and retry only the same request and key.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, previous, at]
+              properties:
+                revision: { type: string, format: date-time }
+                previous: { type: string, format: date-time, nullable: true, description: Observed nextInterviewAt or null. }
+                at: { type: string, format: date-time, nullable: true, description: New time or null to clear the upcoming date. }
+      responses:
+        '204':
+          description: Saved or already committed.
+          headers:
+            Idempotency-Replayed: { schema: { type: boolean } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/mobile/v1/applications/{id}/message-draft:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }
@@ -4775,6 +4808,7 @@ components:
         documents.ask: { type: boolean, default: false, description: Ask about a job on a writable native pairing. }
         documents.postingReply: { type: boolean, default: false, description: Save a message and immediate guidance without AI. }
         applications.messageDraft.read: { type: boolean, default: false }
+        applications.interviewDate: { type: boolean, default: false }
         applications.messageDraft.change: { type: boolean, default: false }
         documents.undoMessage: { type: boolean, default: false, description: Confirm an atomic undo of a saved AI reply. }
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }

@@ -323,6 +323,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["profiles.manage.translation_status"] = s.config.Standalone && s.config.IndependentProfileTranslation && !identity.Web
 		allowed["profiles.manage.delete"] = !identity.ReadOnly && s.config.ProfileDeletion
 	}
+	if s.config.Standalone && s.config.InterviewDate && !identity.ReadOnly {
+		allowed["applications.interviewDate"] = true
+	}
 	if s.config.Standalone && s.config.MessageDrafts {
 		allowed["applications.messageDraft.read"] = true
 		allowed["applications.messageDraft.change"] = !identity.ReadOnly

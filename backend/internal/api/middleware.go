@@ -253,6 +253,8 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 			return !s.config.Standalone || !s.config.DraftAppearance
 		case "message-draft":
 			return !s.config.Standalone || !s.config.MessageDrafts
+		case "interview-date":
+			return !s.config.Standalone || !s.config.InterviewDate
 		case "draft-sections":
 			return !s.config.Standalone || !s.config.DraftSections
 		case "document-restore":

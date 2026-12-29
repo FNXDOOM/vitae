@@ -420,6 +420,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DocumentChat = true
 	e.server.config.PostingReply = true
 	e.server.config.MessageDrafts = true
+	seedLocalInterview(e)
 	e.database.Exec(`UPDATE "Application" SET "messageDraft"=? WHERE id='app-sent'`, savedMessageJSON)
 	seedCustomSections(t, e)
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
@@ -460,6 +461,12 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var dismissed bool
 	var edited bool
+	var cleared bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Interview" WHERE id='local-round' AND "at" IS NULL AND notes='Keep this round')
+		AND EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND "nextInterviewAt" IS NULL)
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'interviewDate:%')=1`).Scan(&cleared); err != nil || !cleared {
+		t.Fatal("browser interview removal did not preserve the round", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND CAST("messageDraft" AS TEXT) LIKE '%Checking in on the role%' AND "contactedAt" IS NULL)
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'applicationMessage:%')=1`).Scan(&edited); err != nil || !edited {
 		t.Fatal("browser message was not saved once", err)

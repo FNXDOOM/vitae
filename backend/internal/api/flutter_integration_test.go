@@ -159,6 +159,7 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	}
 	e := standaloneAPI(t)
 	e.server.config.MessageDrafts = true
+	seedLocalInterview(e)
 	e.database.Exec(`UPDATE "Application" SET "messageDraft"=? WHERE id='app-sent'`, savedMessageJSON)
 	e.server.config.GmailRead = true
 	e.server.config.InboxManage = true
@@ -181,6 +182,8 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	var ok bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally' AND "replyDraft"='Tuesday works.')
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND "messageDraft" IS NULL AND "contactedAt" IS NOT NULL)
+		AND EXISTS(SELECT 1 FROM "Interview" WHERE id='local-round' AND "at" IS NULL AND notes='Keep this round')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'interviewDate:%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'applicationMessage:%')=1
 		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
 		AND (SELECT COUNT(*) FROM "GmailReplyDelivery")=1 AND EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "sentId"='confirmed')

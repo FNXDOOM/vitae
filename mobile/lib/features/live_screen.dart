@@ -568,6 +568,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       delivery: _capabilities['gmail.delivery'] == true,
       calendar: _capabilities['calendar.read'] == true,
       schedule: _capabilities['calendar.create'] == true,
+      interviewDate:
+          _capabilities['applications.interviewDate'] == true &&
+          item.stage == DossierStage.interview &&
+          item.revision != null,
       changeInterview: _capabilities['calendar.change'] == true,
       refine: _capabilities['documents.refine'] == true,
       refineUnit: !kIsWeb && _capabilities['documents.refineUnit'] == true,
@@ -649,8 +653,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             open.application.revision == next.application.revision) &&
         open.calendar == next.calendar &&
         open.schedule == next.schedule &&
+        open.interviewDate == next.interviewDate &&
         open.changeInterview == next.changeInterview &&
-        ((!next.schedule && !next.changeInterview) ||
+        ((!next.schedule && !next.changeInterview && !next.interviewDate) ||
             open.application.revision == next.application.revision) &&
         open.refine == next.refine &&
         open.refineUnit == next.refineUnit &&
@@ -1004,6 +1009,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     await _run(_sync);
                   }
                 },
+              ),
+            if (scope.interviewDate)
+              ScheduleInterviewButton(
+                key: ValueKey(('local', item.id, item.revision)),
+                localOnly: true,
+                previous: item.interviewAt,
+                api: api,
+                device: device,
+                profile: profile,
+                application: item.id,
+                revision: item.revision!,
+                current: () =>
+                    mounted &&
+                    generation == _detailsGeneration &&
+                    identical(_detailsScope.value, scope),
+                refresh: () => unawaited(_run(_sync)),
               ),
             if (scope.gmail || scope.calendar)
               Wrap(
@@ -2257,15 +2278,30 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                     return;
                                   }
                                 }
-                                _replace(
-                                  await _api!.move(
-                                    _device!,
-                                    _profile!,
-                                    item,
-                                    stage,
-                                    sentVia: channel == '' ? null : channel,
-                                  ),
+                                final device = _device!;
+                                final profile = _profile!;
+                                final moved = await _api!.move(
+                                  device,
+                                  profile,
+                                  item,
+                                  stage,
+                                  sentVia: channel == '' ? null : channel,
                                 );
+                                if (!mounted ||
+                                    !identical(device, _device) ||
+                                    profile != _profile ||
+                                    !_items.contains(item)) {
+                                  return;
+                                }
+                                _replace(moved);
+                                if (item.stage != DossierStage.interview &&
+                                    moved.stage == DossierStage.interview &&
+                                    moved.interviewAt == null &&
+                                    _section == _Section.track &&
+                                    _capabilities['applications.interviewDate'] ==
+                                        true) {
+                                  _details(moved);
+                                }
                               });
                             }
                           }
@@ -2323,6 +2359,7 @@ class _LiveDetailsScope {
     required this.delivery,
     required this.calendar,
     required this.schedule,
+    required this.interviewDate,
     required this.changeInterview,
     required this.refine,
     required this.refineUnit,
@@ -2359,6 +2396,7 @@ class _LiveDetailsScope {
   final bool delivery;
   final bool calendar;
   final bool schedule;
+  final bool interviewDate;
   final bool changeInterview;
   final bool refine;
   final bool refineUnit;

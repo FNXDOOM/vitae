@@ -12,6 +12,7 @@ class ScheduleInterviewButton extends StatefulWidget {
     required this.current,
     required this.refresh,
     this.previous,
+    this.localOnly = false,
   });
 
   final LiveApi api;
@@ -20,6 +21,7 @@ class ScheduleInterviewButton extends StatefulWidget {
   final bool Function() current;
   final VoidCallback refresh;
   final DateTime? previous;
+  final bool localOnly;
 
   @override
   State<ScheduleInterviewButton> createState() =>
@@ -29,6 +31,76 @@ class ScheduleInterviewButton extends StatefulWidget {
 class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
   bool busy = false;
   bool submitted = false;
+
+  Future<String?> saveLocal(ScheduleInterviewButton scope, DateTime? at) async {
+    final key = draftKey();
+    final date = at ?? scope.previous!.toLocal();
+    final day = MaterialLocalizations.of(context).formatFullDate(date);
+    final time = TimeOfDay.fromDateTime(date).format(context);
+    var uncertain = false;
+    while (true) {
+      if (!mounted || !scope.current()) return null;
+      final approved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            uncertain
+                ? 'Change unconfirmed'
+                : at == null
+                ? 'Clear interview date?'
+                : 'Save interview date?',
+          ),
+          content: Text(
+            '$day\n$time ${date.timeZoneName}\n\n${uncertain ? 'Retry this exact change or refresh to check the saved date.' : 'Only Vitae will change. Google Calendar and your round notes stay as they are.'}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(uncertain ? 'Refresh' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                uncertain
+                    ? 'Retry change'
+                    : at == null
+                    ? 'Clear date'
+                    : 'Save date',
+              ),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || !scope.current() || approved != true) return null;
+      submitted = true;
+      try {
+        await scope.api.setInterviewDate(
+          scope.device,
+          scope.profile,
+          scope.application,
+          scope.revision,
+          key,
+          scope.previous,
+          at,
+        );
+        return at == null ? 'Interview date cleared.' : 'Interview date saved.';
+      } on LiveError catch (e) {
+        if (const {400, 401, 403, 404, 409, 413, 422}.contains(e.status)) {
+          if (uncertain) {
+            return 'Check the saved date in Vitae before making another change.';
+          }
+          return e.status == 409
+              ? 'The interview changed or is linked to a calendar. Check the saved date before continuing.'
+              : e.message;
+        }
+        uncertain = true;
+      } catch (_) {
+        uncertain = true;
+      }
+    }
+  }
 
   Future<void> schedule({bool remove = false}) async {
     final scope = widget;
@@ -47,14 +119,15 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
       } else {
         final day = await showDatePicker(
           context: context,
-          firstDate: now,
+          firstDate: scope.localOnly ? DateTime(1) : now,
           initialDate:
               previous != null &&
-                  previous.isAfter(now) &&
-                  previous.year <= now.year + 5
+                  (scope.localOnly || previous.isAfter(now)) &&
+                  previous.year >= 1 &&
+                  previous.year <= (scope.localOnly ? 9999 : now.year + 5)
               ? previous
               : DateTime(now.year, now.month, now.day + 1),
-          lastDate: DateTime(now.year + 5, 12, 31),
+          lastDate: DateTime(scope.localOnly ? 9999 : now.year + 5, 12, 31),
         );
         if (!mounted || !current() || day == null) return;
         final time = await showTimePicker(
@@ -65,17 +138,25 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
         );
         if (!mounted || !current() || time == null) return;
         start = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-        if (!start.isAfter(DateTime.now()) ||
+        if ((!scope.localOnly && !start.isAfter(DateTime.now())) ||
+            start.toUtc().year < 1 ||
+            start.toUtc().year > 9999 ||
             start.hour != time.hour ||
             start.minute != time.minute ||
             start.day != day.day) {
-          message = 'Choose a valid future time in your local time zone.';
+          message = scope.localOnly
+              ? 'Choose a valid time in your local time zone.'
+              : 'Choose a valid future time in your local time zone.';
           return;
         }
         if (start == previous) {
           message = 'Choose a different date or time to reschedule.';
           return;
         }
+      }
+      if (scope.localOnly) {
+        message = await saveLocal(scope, remove ? null : start);
+        return;
       }
       final review = await scope.api.scheduleInterview(
         scope.device,
@@ -169,7 +250,9 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
           ? 'Interview rescheduled in Vitae and Google Calendar.'
           : 'Interview added to Vitae and Google Calendar.';
     } catch (error) {
-      if (error is LiveError && error.status == 403) {
+      if (scope.localOnly) {
+        message = 'Check the saved interview date in Vitae before continuing.';
+      } else if (error is LiveError && error.status == 403) {
         message =
             'Check your Google connection and Calendar permissions in Vitae settings.';
       } else if (error is LiveError && error.status == 409) {
@@ -191,12 +274,15 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
+                child: Text(scope.localOnly ? 'Done' : 'Close'),
               ),
             ],
           ),
         );
-        if (submitted && current()) scope.refresh();
+      }
+      if (submitted && current()) {
+        if (scope.localOnly) setState(() => submitted = false);
+        scope.refresh();
       }
     }
   }
@@ -208,7 +294,11 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
         onPressed: busy || submitted ? null : () => schedule(),
         icon: const Icon(Icons.event_available_outlined),
         label: Text(
-          busy
+          widget.localOnly
+              ? widget.previous == null
+                    ? 'Set interview date'
+                    : 'Change interview date'
+              : busy
               ? 'Checking calendar…'
               : widget.previous == null
               ? 'Schedule interview'
@@ -219,7 +309,9 @@ class _ScheduleInterviewButtonState extends State<ScheduleInterviewButton> {
         TextButton.icon(
           onPressed: busy || submitted ? null : () => schedule(remove: true),
           icon: const Icon(Icons.event_busy_outlined),
-          label: const Text('Remove interview'),
+          label: Text(
+            widget.localOnly ? 'Clear interview date' : 'Remove interview',
+          ),
         ),
     ],
   );

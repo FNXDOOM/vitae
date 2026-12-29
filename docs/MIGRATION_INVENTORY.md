@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 111 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 112 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -73,7 +73,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | setFollowThemeLayout | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
-| setInterviewDate | `app/(app)/applications/[id]/interview-date.tsx`<br>`app/(app)/applications/board.tsx` | Retain | — | — | Gap |
+| setInterviewDate | `app/(app)/applications/[id]/interview-date.tsx`<br>`app/(app)/applications/board.tsx` | Retain | applications/{id}/interview-date | schedule_interview | interview-date.tsx and board.tsx → DOSSIER_GO_INTERVIEW_DATE in application details. TestStandaloneInterviewDate, TestStandaloneInterviewDateRace, TestStandaloneInterviewDatePastRound, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Unlinked dates only. Google Calendar sync remains separate. |
 | setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | startCheckingRequirements | `app/(app)/applications/[id]/fit-summary.tsx` | Retain | — | — | Gap |
 | startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |

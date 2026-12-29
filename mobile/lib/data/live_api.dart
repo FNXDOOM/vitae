@@ -2737,6 +2737,30 @@ class LiveApi {
     }
   }
 
+  Future<void> setInterviewDate(
+    Device device,
+    String profile,
+    String application,
+    String revision,
+    String key,
+    DateTime? previous,
+    DateTime? at,
+  ) async {
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(application)}/interview-date',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: const {204},
+      body: {
+        'revision': revision,
+        'previous': previous?.toUtc().toIso8601String(),
+        'at': at?.toUtc().toIso8601String(),
+      },
+    );
+  }
+
   Future<InterviewReview?> scheduleInterview(
     Device device,
     String profile,

@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "b7f18467a574a3ce92d21e08ceec25cefff1d8f9dc3ae867005ddd64014cfba1"
+    "a015c68473adf7474620b20c273262d2d7ea057a9f1e0c20b83dbb427dcbbda1"
   ],
   "backend/.gitignore": [
     "100644",
@@ -505,7 +505,7 @@
   ],
   "backend/internal/api/flutter_integration_test.go": [
     "100644",
-    "b1595034cbaae325a45555dc15aba2982b28330b0eb137207999d6b8429f4cea"
+    "3aa46fc1312d113781118687f3e2ea85904ed573b84403b9225dd8a01a425423"
   ],
   "backend/internal/api/gmail_reply.go": [
     "100644",
@@ -526,6 +526,14 @@
   "backend/internal/api/interview.go": [
     "100644",
     "67f425ee3b1317b5af25d4ac9dd74ab293e0b14acb2cf5b4d81e338737014ce1"
+  ],
+  "backend/internal/api/interview_date.go": [
+    "100644",
+    "b8893d335df6a79bb4d4e603a6719ecb0262c4859517a688213bd9c10cad3f0e"
+  ],
+  "backend/internal/api/interview_date_integration_test.go": [
+    "100644",
+    "aa6f8a1e39b406433bcacee250be7f986cec1b3982182d7c761129aa91ed2718"
   ],
   "backend/internal/api/interview_test.go": [
     "100644",
@@ -561,7 +569,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "a64262825229d5854bd1a039caa9dec5f554cf4da2ccc9d8459f4ba4d1641517"
+    "f8145019d48564ab7c9b71d4bc4f013ddb47826cc09b1e617f76bd93407002f8"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -569,7 +577,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "ad5db1852cc635f7aa1561ef51c18dcf24467d9bf901b11fc8a17aedc5efb460"
+    "3eb40ad7083b4ba4d06470d0b4902b6b2d815f311e0c5ee1ce4935d1c2bc2cdd"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -793,7 +801,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "7de836b279ccd4116280a51f075a674cbf12d271cb3158b5a9fabece67811e5c"
+    "597dd23a976a5b92fe339427dc69dabcddd60a8ff1bb343aa303e65fd5254402"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -825,7 +833,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "d5b4d4992fc628072a71bcd03dfc3b8aea51e212845b7ca9f38ec0ae9bd372a1"
+    "f061c9b4855a7fc57bff9e70c418df6dbde42dc755a89ddf6d693e8081c3a13e"
   ],
   "backend/internal/api/targeted_refinement_integration_test.go": [
     "100644",
@@ -889,7 +897,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "e9db4739e171a2d93f75520d60ed469b78d3f16139dcdff89af87c9ca878c82f"
+    "f0e28d676b3d593791be9e232b3ac23acb8fbd41a2f5925360c4c3645f635d0b"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -897,7 +905,7 @@
   ],
   "backend/internal/config/generation_config_test.go": [
     "100644",
-    "e914b6686a70821e6c5117da40d2179875b4aef44ab2f17b58e2e11518f796e0"
+    "2b5755e64d8017205238efea024313995c8fd26dfb9cf3cf91d3fe2f72d58dbf"
   ],
   "backend/internal/config/mobile_score_flag_test.go": [
     "100644",
@@ -921,7 +929,7 @@
   ],
   "backend/internal/domain/application.go": [
     "100644",
-    "5569e72e7c34bfea8919b00aaef6b7577639c1bf15ea364f523b1d47870e6ecf"
+    "0d155005248600d6f2f6c0c49808ee4cefce1c9a7a30cf0908146e812f5087ae"
   ],
   "backend/internal/domain/application_test.go": [
     "100644",
@@ -1951,6 +1959,10 @@
     "100644",
     "b2fca35b7b7ade45df3fdc3409a36f35ce8f58f659c2799464bde82a1a47db79"
   ],
+  "backend/internal/store/interview_date.go": [
+    "100644",
+    "5e4c4794d5c8213e8b7738586128bd4c2f2260cd718159000f217cf808dfa549"
+  ],
   "backend/internal/store/job_metadata.go": [
     "100644",
     "822d551e737f16dfcee307e40ab1914a81a3fb870b4626d38670d6552d271da1"
@@ -2357,7 +2369,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "5e91d7f176dbe4a097192f4a5fb6da50690fa3f96711b324b58b093a7c76e4d2"
+    "526d631def90e481af2d5b22220e5bc3ca98c079b2d2613e93dc0928c10a4b0d"
   ],
   "captain-definition": [
     "100644",
@@ -2521,7 +2533,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "df9f7f4deda8825d2a5bcda450da4a43f13f5df4e8e531a0e6c67735ba79ee88"
+    "3d4b5f6dbbb3e12252a314d7d5c341e1b41ac14cb7da4ac40c802d2c98eac6e7"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2549,7 +2561,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "ca19e955dde5e3d5533119cd80ffef8ce9000e9f501ec4d9f6de3c9c035c6c50"
+    "4d3336bc452674109f436ea3328490e0ceb9beabf15487824d5f8ff4e4f173f4"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3065,7 +3077,7 @@
   ],
   "mobile/integration_test/journeys_test.dart": [
     "100644",
-    "db68c9e61dc65c25bbe0f8024eb8ccd66285255ee14a4a84c27ce9f55738cf63"
+    "b51bb21374f1d6555a1344c9ac0489d82d5787051f58a6f6f377487e59a83882"
   ],
   "mobile/ios/.gitignore": [
     "100644",
@@ -3257,7 +3269,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "f5751a424c687589b6e7e999ab4c5714dd2ff4d0eeaabf89d3089fd66ca76fae"
+    "5488c4ee8c4a11d13c23f28701ea5af726ed74418ef1d94b4d1faa92010ef620"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3417,7 +3429,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "5e752508afcf0928dfe6228c0bd7950775df6c09a4d9667fed3e72cfbe851aa5"
+    "5a2f29cfacc6478b28ddacea6e5cf89c546bd2cafbb039b5cd0225a5c8d7f463"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3517,7 +3529,7 @@
   ],
   "mobile/lib/features/schedule_interview.dart": [
     "100644",
-    "04cb487ac4586f7ed8e3dfed51d9c30c93e0358b023bb57032e0291a3b379fc4"
+    "462bce6dd821bf6e31fc9b6d850ae6fbc6d7921b289e2fbc24e80e83bb18f8a0"
   ],
   "mobile/lib/features/settings_screen.dart": [
     "100644",
@@ -3741,7 +3753,7 @@
   ],
   "mobile/test/schedule_interview_test.dart": [
     "100644",
-    "bb6a8486ae39b58413f0c95c9e902bcebb9f215b19cc3f77bae0e8c7a1c9607f"
+    "d65f1252fee9f6d1c5b2ee147e495657c7ac4854549e071b92eb05f5e85013dc"
   ],
   "mobile/test/screens_test.dart": [
     "100644",
@@ -4433,7 +4445,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "87bbb676ccd2844f259b2f44620cdf6be64ff60a58b2fa8bce7b7f4184d65dc2"
+    "f436891196dddf4ec6d79a5d238ffd879a75207d6ba0636c88d596eb138a3ad5"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",
@@ -4449,7 +4461,7 @@
   ],
   "scripts/standalone-web-test.mjs": [
     "100644",
-    "bb9c6a259f8c58b512708c9a6f165ab140670520fa71bd6fa9604ff6f4474046"
+    "748a63079b9c3c3adfbabb6f26e71e4d4737f6f527dfc227061b341244cc4182"
   ],
   "site/build.sh": [
     "100755",

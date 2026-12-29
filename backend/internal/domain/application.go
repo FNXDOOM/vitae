@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+type InterviewDateChange struct {
+	Revision time.Time
+	Previous *time.Time
+	At       *time.Time
+}
+
 // Status is an application's position in the tracking funnel.
 type Status int
 

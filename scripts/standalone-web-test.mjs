@@ -262,6 +262,17 @@ try {
   await click("Close agent drafts");
   await page.getByRole("tab", { name: "Inbox", exact: true }).click({ timeout: 10000 });
   await page.getByRole("button", { name: /Forma Studio correspondence/ }).click({ timeout: 10000 });
+  await click("Clear interview date");
+  const [date] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/interview-date?")),
+    click("Clear date"),
+  ]);
+  if (date.status() !== 204 || !date.request().headers()["idempotency-key"] ||
+      !date.request().headers()["x-vitae-web-session"] || JSON.parse(date.request().postData()).at !== null) {
+    throw Error(`Local interview removal failed: ${date.status()}`);
+  }
+  await Promise.all([synced(), click("Done")]);
+  await button("Set interview date").waitFor({ timeout: 10000 });
   await click("Saved message");
   await page.getByRole("textbox", { name: /Message body/ }).fill("Checking in on the role", { timeout: 10000 });
   const [message] = await Promise.all([

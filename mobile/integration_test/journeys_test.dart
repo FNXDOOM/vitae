@@ -225,6 +225,19 @@ void main() {
       expect(await deliveries.read(), isEmpty);
       expect(await replies.read(), {'native-mail': 'a' * 64});
     });
+    testWidgets('Standalone: clear a local interview and keep the round', (
+      t,
+    ) async {
+      await launch(t);
+      await tap(t, find.text('Inbox'));
+      await wait(t, find.text('Portfolio review'));
+      await tap(t, find.text('Forma Studio'));
+      await tap(t, find.text('Clear interview date'));
+      await tap(t, find.text('Clear date'));
+      await wait(t, find.text('Interview date cleared.'));
+      await tap(t, find.text('Done'));
+      await wait(t, find.text('Set interview date'));
+    });
     testWidgets('Standalone: record a follow-up sent elsewhere', (t) async {
       await launch(t);
       await tap(t, find.text('Inbox'));

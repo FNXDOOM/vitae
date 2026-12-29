@@ -42,6 +42,7 @@ type Config struct {
 	DocumentQuestions             bool
 	PostingReply                  bool
 	MessageDrafts                 bool
+	InterviewDate                 bool
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
@@ -206,6 +207,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DOCUMENT_QUESTIONS":      &configuration.DocumentQuestions,
 		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_MESSAGE_DRAFTS":          &configuration.MessageDrafts,
+		"DOSSIER_GO_INTERVIEW_DATE":          &configuration.InterviewDate,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -345,6 +347,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.MessageDrafts && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_MESSAGE_DRAFTS requires standalone mode")
+	}
+	if configuration.InterviewDate && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_INTERVIEW_DATE requires standalone mode")
 	}
 	if configuration.PostingReply && !configuration.DocumentChat {
 		problems = append(problems, "DOSSIER_GO_POSTING_REPLY requires standalone document chat")

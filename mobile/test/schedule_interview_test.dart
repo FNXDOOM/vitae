@@ -7,6 +7,142 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  for (final action in [
+    'add',
+    'move',
+    'past',
+    'clear',
+    'cancel',
+    'stale',
+    'retry',
+    'scope',
+    'refresh',
+  ]) {
+    testWidgets('Vitae interview date: $action', (t) async {
+      const origin = 'https://example.test';
+      final previous = action == 'add'
+          ? null
+          : DateTime(
+              DateTime.now().year + (action == 'past' ? -1 : 1),
+              4,
+              10,
+              10,
+            );
+      final calls = <http.Request>[];
+      var current = true;
+      var refreshed = 0;
+      final api = LiveApi(
+        origin,
+        client: MockClient((request) async {
+          calls.add(request);
+          return http.Response(
+            '',
+            action == 'stale'
+                ? 409
+                : (action == 'retry' || action == 'refresh') &&
+                      calls.length == 1
+                ? 503
+                : 204,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ScheduleInterviewButton(
+              api: api,
+              device: Device(api.origin, 'fixture'),
+              profile: 'p',
+              application: 'app',
+              revision: '2026-12-01T00:00:00Z',
+              localOnly: true,
+              previous: previous,
+              current: () => current,
+              refresh: () => refreshed++,
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        await t.tap(find.text(label));
+        await t.pumpAndSettle();
+      }
+
+      final clear = !const {'add', 'move', 'past'}.contains(action);
+      await tap(
+        clear
+            ? 'Clear interview date'
+            : previous == null
+            ? 'Set interview date'
+            : 'Change interview date',
+      );
+      if (!clear) {
+        if (previous != null) await tap('11');
+        await tap('OK');
+        await tap('OK');
+      }
+      expect(calls, isEmpty);
+      expect(find.textContaining('Only Vitae will change'), findsOneWidget);
+      if (action == 'cancel') {
+        await tap('Cancel');
+        expect(calls, isEmpty);
+        expect(refreshed, 0);
+        return;
+      }
+      if (action == 'scope') current = false;
+      await tap(clear ? 'Clear date' : 'Save date');
+      if (action == 'scope') {
+        expect(calls, isEmpty);
+        expect(refreshed, 0);
+        return;
+      }
+      if (action == 'refresh') {
+        await tap('Refresh');
+        expect(calls, hasLength(1));
+        expect(refreshed, 1);
+        return;
+      }
+      if (action == 'retry') {
+        expect(calls, hasLength(1));
+        await tap('Retry change');
+        expect(calls, hasLength(2));
+        expect(calls.first.body, calls.last.body);
+        expect(
+          calls.first.headers['Idempotency-Key'],
+          calls.last.headers['Idempotency-Key'],
+        );
+      } else {
+        expect(calls, hasLength(1));
+      }
+      final request = calls.first;
+      expect(
+        request.url.path,
+        '/api/mobile/v1/applications/app/interview-date',
+      );
+      expect(request.url.queryParameters, {'profileId': 'p'});
+      expect(request.headers['Idempotency-Key'], isNotEmpty);
+      final data = jsonDecode(request.body) as Json;
+      expect(data.keys, unorderedEquals(['at', 'previous', 'revision']));
+      expect(data['previous'], previous?.toUtc().toIso8601String());
+      if (clear) {
+        expect(data['at'], isNull);
+      } else {
+        expect(DateTime.parse(data['at']).toLocal().hour, 10);
+        if (action == 'past') {
+          expect(
+            DateTime.parse(data['at']).toLocal(),
+            DateTime(previous!.year, 4, 11, 10),
+          );
+        }
+      }
+      if (action == 'stale') {
+        expect(find.textContaining('linked to a calendar'), findsOneWidget);
+      }
+      await tap('Done');
+      expect(refreshed, 1);
+    });
+  }
   for (final outcome in [
     'cancel',
     'changed',
