@@ -38,6 +38,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.database.SeedDocuments()
 	e.server.config.GoDocumentWrites = true
 	e.server.config.UndoRewrite = true
+	e.server.config.DocumentRestore = true
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
 	token := e.issueToken(t, false)
@@ -78,8 +79,12 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		t.Fatal("unexpected job count", jobs, err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(doc.Units) != 1 || doc.Units[0].Text != "Old summary" || doc.VersionCount != 6 {
+	if err != nil || len(doc.Units) != 2 || doc.Units[0].Text != "Edited through standalone Go." || doc.VersionCount != 7 {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)
+	}
+	var receipts int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-restore:%'`).Scan(&receipts); err != nil || receipts != 1 {
+		t.Fatal("lost group restore receipt", receipts, err)
 	}
 	var undone string
 	if err := db.DB.QueryRow(`SELECT units FROM "DocumentVersion" WHERE "documentId"='doc-resume' AND cause='UNDONE'`).Scan(&undone); err != nil {

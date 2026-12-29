@@ -2806,6 +2806,27 @@ class LiveApi {
     return result;
   }
 
+  Future<void> restoreDocuments(
+    Device device,
+    String profile,
+    String applicationId,
+    String key,
+    Json body,
+  ) async {
+    final ack = await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(applicationId)}/document-restore',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: const {200},
+      body: body,
+    );
+    if (ack.length != 1 || ack['applied'] != true) {
+      throw const LiveError('Could not confirm the restore.');
+    }
+  }
+
   Future<void> changeDocument(
     Device device,
     String profile,

@@ -2672,6 +2672,65 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/document-restore:
+    post:
+      tags: [Mobile]
+      summary: Restore retained versions together
+      description: |
+        Requires documents.restoreGroup. Choose one to three distinct document
+        kinds in this application. A stale or invalid target cancels the entire
+        change. Unchanged documents are skipped; all unchanged returns 409.
+        After an uncertain response retry with the same session, key and body.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedApplicationRevision, documents]
+              properties:
+                expectedApplicationRevision: { type: string, format: date-time }
+                documents:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, documentId, expectedDocumentRevision, expectedLatestVersionId, versionId]
+                    properties:
+                      kind: { type: string, enum: [RESUME, COVER_LETTER, EMAIL] }
+                      documentId: { type: string, minLength: 1, maxLength: 100 }
+                      expectedDocumentRevision: { type: string, format: date-time }
+                      expectedLatestVersionId: { type: string, minLength: 1, maxLength: 100 }
+                      versionId: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Applied or previously applied. Reload the application and documents.
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applied]
+                properties:
+                  applied: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/documents/{kind}/changes:
     post:
       tags: [Mobile]
@@ -4456,6 +4515,7 @@ components:
         documents.generate: { type: boolean, example: false, description: True when a writable personal device has either the signed bridge or the fully configured independent whole-document executor. Standalone browser-cookie and acknowledgement-only workers cannot start tasks. }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
         documents.parts: { type: boolean, default: false, description: Manage saved draft parts and letter paragraphs. }
+        documents.restoreGroup: { type: boolean, default: false, description: Restore a group of document versions atomically. }
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }

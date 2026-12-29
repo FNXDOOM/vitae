@@ -97,6 +97,7 @@ Widget viewerApp(
   String? writeRevision,
   bool parts = false,
   bool undoRewrite = false,
+  bool restoreGroup = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -132,6 +133,7 @@ Widget viewerApp(
           writeRevision: writeRevision,
           parts: parts,
           undoRewrite: undoRewrite,
+          restoreGroup: restoreGroup,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -664,6 +666,148 @@ void main() {
       });
     });
   }
+
+  testWidgets(
+    'group restore confirms all previous versions and retries once with identical scope',
+    (tester) async {
+      final posts = <http.Request>[];
+      var reads = 0;
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            posts.add(r);
+            return posts.length == 1
+                ? reply({}, 502)
+                : reply({'applied': true});
+          }
+          if (r.url.path.endsWith('/documents')) {
+            reads++;
+            return reply({
+              'items': [
+                for (final kind in ['RESUME', 'COVER_LETTER'])
+                  {...documentSummary('doc-$kind', kind), 'versionCount': 2},
+              ],
+            });
+          }
+          final kind = r.url.pathSegments.reversed.elementAt(1);
+          return reply({
+            'items': [
+              {
+                ...versionSummary('$kind-new', 'REFINED'),
+                'createdAt': kind == 'RESUME'
+                    ? '2026-12-20T09:30:00Z'
+                    : '2026-12-20T09:30:03Z',
+              },
+              versionSummary('$kind-old'),
+            ],
+          });
+        }),
+      );
+      addTearDown(api.close);
+      const revision = '2026-12-21T09:00:00Z';
+      Future<void> tap(String text) async {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(viewerApp(api, restoreGroup: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Document history'), findsNothing);
+      await tester.pumpWidget(
+        viewerApp(api, restoreGroup: true, writeRevision: revision),
+      );
+      await tester.pumpAndSettle();
+      await tap('Document history');
+      expect(find.text('Resume v2 · Cover letter v2'), findsOneWidget);
+      await tap('Go back to this');
+      expect(find.textContaining('Resume v1\nCover letter v1'), findsOneWidget);
+      await tap('Cancel');
+      await tap('Undo latest change');
+      expect(posts, isEmpty);
+      await tap('Confirm restore');
+      await tap('Retry restore');
+      expect(posts, hasLength(2));
+      expect(
+        posts.first.url.path,
+        '/api/mobile/v1/applications/app-1/document-restore',
+      );
+      expect(posts.first.url.query, 'profileId=p1');
+      expect(posts.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        posts.first.headers['Idempotency-Key'],
+        posts.last.headers['Idempotency-Key'],
+      );
+      expect(posts.first.bodyBytes, posts.last.bodyBytes);
+      expect(jsonDecode(posts.first.body), {
+        'expectedApplicationRevision': revision,
+        'documents': [
+          for (final kind in ['RESUME', 'COVER_LETTER'])
+            {
+              'kind': kind,
+              'documentId': 'doc-$kind',
+              'expectedDocumentRevision': documentSummary()['revision'],
+              'expectedLatestVersionId': '$kind-new',
+              'versionId': '$kind-old',
+            },
+        ],
+      });
+      expect(reads, 3);
+    },
+  );
+
+  testWidgets('group restore refuses a confirmation after a profile switch', (
+    tester,
+  ) async {
+    var posts = 0;
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.method == 'POST') posts++;
+        if (r.url.path.endsWith('/documents')) {
+          return reply({
+            'items': [
+              {...documentSummary(), 'versionCount': 2},
+            ],
+          });
+        }
+        return reply({
+          'items': [
+            {
+              ...versionSummary('new', 'REFINED'),
+              'createdAt': '2026-12-20T09:30:00Z',
+            },
+            versionSummary('old'),
+          ],
+        });
+      }),
+    );
+    addTearDown(api.close);
+    const revision = '2026-12-21T09:00:00Z';
+    await tester.pumpWidget(viewerApp(api, writeRevision: revision));
+    await tester.pumpAndSettle();
+    expect(find.text('Document history'), findsNothing);
+    await tester.pumpWidget(
+      viewerApp(api, restoreGroup: true, writeRevision: revision),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Document history', 'Undo latest change']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(
+      viewerApp(
+        api,
+        restoreGroup: true,
+        writeRevision: revision,
+        profile: 'p2',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm restore'));
+    await tester.pumpAndSettle();
+    expect(posts, 0);
+  });
 
   testWidgets('edits with an identical retry and confirms restore', (
     tester,

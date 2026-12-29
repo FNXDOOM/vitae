@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 102 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 103 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
@@ -54,7 +54,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
-| goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-restore | document_history | TestStandaloneDocumentGroup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_RESTORE; HistoryPanel and undoLatest version groups; chat fallback tracked separately) |
 | leaveOutUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | listVersions | Trace manually | Migrate | documents/{kind}/versions | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
 | loadVersion | Trace manually | Migrate | documents/{kind}/versions/{versionId} | live_documents_view | TestDocumentHTTPScopeAndReadOnly |

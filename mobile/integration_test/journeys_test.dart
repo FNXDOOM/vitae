@@ -37,7 +37,9 @@ class _Transport extends http.BaseClient {
     final create =
         request.method == 'POST' && request.url.path.endsWith('/applications');
     final change =
-        request.method == 'POST' && request.url.path.endsWith('/changes');
+        request.method == 'POST' &&
+        (request.url.path.endsWith('/changes') ||
+            request.url.path.endsWith('/document-restore'));
     final decision =
         request.method == 'POST' && request.url.path.contains('/agent-drafts/');
     final mail =
@@ -376,6 +378,16 @@ void main() {
           DocumentKind.resume,
         );
         expect(restored.units!.single.text, 'Old summary');
+        await tap(t, find.text('Document history'));
+        await tap(t, find.text('Undo latest change'));
+        transport.loseNextEdit = true;
+        await tap(t, find.text('Confirm restore'));
+        await tap(t, find.text('Retry restore'));
+        await wait(t, find.text('Resume'));
+        expect(transport.attempts, hasLength(6));
+        expect(transport.attempts[4], transport.attempts[5]);
+        await tap(t, find.text('Resume'));
+        await wait(t, find.text(replacement));
       },
     );
     return;

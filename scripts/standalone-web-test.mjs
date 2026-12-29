@@ -205,6 +205,21 @@ try {
   };
   await changePart("leaveOut", 2);
   await changePart("putBack", 3);
+  for (const count of [4, 5]) {
+    await click("Document history");
+    await click("Undo latest change");
+    const [saved] = await Promise.all([
+      page.waitForResponse(res => res.url().includes("/web-style/document-restore?")),
+      synced(),
+      click("Confirm restore"),
+    ]);
+    const targets = JSON.parse(saved.request().postData()).documents;
+    if (saved.status() !== 200 || targets.length !== 1 || targets[0].documentId !== "web-resume" ||
+        !saved.request().headers()["idempotency-key"] || !saved.request().headers()["x-vitae-web-session"]) {
+      throw Error(`History restore failed: ${saved.status()}`);
+    }
+    await page.getByRole("button", { name: new RegExp(`Resume.*${count + 1} versions`, "s") }).waitFor({ timeout: 10000 });
+  }
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

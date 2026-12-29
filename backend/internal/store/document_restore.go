@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"time"
@@ -152,6 +153,8 @@ func currentCopy(frozen jsonColumn) versionCopy {
 	return versionCopy{Own: true, Profile: &profile, Edited: edited, Added: added}
 }
 
+var errAlreadyCurrent = errors.New("version is already current")
+
 func (w *documentWrite) restore() error {
 	target := w.request.Change.VersionID
 	var raw, state jsonColumn
@@ -160,11 +163,23 @@ func (w *documentWrite) restore() error {
 	if err != nil {
 		return notFoundOrWrap("document version", err)
 	}
-	units := domain.ParseDocumentUnits(raw.Raw)
+	units := rewriteUnits(raw.Raw)
 	if units == nil {
 		return ErrConflict
 	}
 	saved := readVersionState(state)
+	if state.Valid && !snapshotRawNull(state.Raw) {
+		var fields domain.JSONObject
+		if json.Unmarshal(state.Raw, &fields) != nil ||
+			fields["skillsOf"] != nil && !saved.hasSkills ||
+			fields["copy"] != nil && saved.copy == nil ||
+			fields["copyBefore"] != nil && saved.copyBefore == nil {
+			return ErrConflict
+		}
+		if cuts := fields["trimmed"]; cuts != nil && (!saved.hasTrimmed || !knownDocumentData(raw.Raw, units, jsonColumn{Valid: true, Raw: cuts}, saved.trimmed)) {
+			return ErrConflict
+		}
+	}
 	trimmed := saved.trimmed
 	if !saved.hasTrimmed {
 		trimmed = remainingCuts(w.trimmed, units)
@@ -186,7 +201,7 @@ func (w *documentWrite) restore() error {
 	}
 	unitsChanged := !reflect.DeepEqual(w.units, units)
 	if !unitsChanged && !trimChanged && copy == nil && !skillsChanged {
-		return ErrConflict
+		return errAlreadyCurrent
 	}
 
 	// Preserve changes made before the editor started keeping full state,
@@ -213,6 +228,9 @@ func (w *documentWrite) restore() error {
 		if after := currentCopy(w.frozen); !reflect.DeepEqual(after, before) {
 			next["copy"], next["copyBefore"] = after, before
 		}
+	}
+	if w.groupBaseline.After(w.versionTime) {
+		w.versionTime = w.groupBaseline
 	}
 	return w.finish(domain.VersionCauseRestored, created.Time.UTC().Format("2006-01-02T15:04:05.000Z"), next, unitsChanged, trimChanged)
 }
@@ -242,7 +260,25 @@ func (w *documentWrite) restoreApplication(copy *versionCopy, skillsChanged bool
 			w.layout = own.ResumeSections
 		}
 		w.layout.SkillsOf = skills
-		raw, err := json.Marshal(w.layout)
+		// A skills restore must preserve layout extensions used by other clients.
+		var raw []byte
+		var err error
+		if w.ownLayout {
+			var fields domain.JSONObject
+			if json.Unmarshal(w.sections.Raw, &fields) != nil {
+				return ErrConflict
+			}
+			delete(fields, "skillsOf")
+			if skills != nil {
+				fields["skillsOf"], err = json.Marshal(skills)
+				if err != nil {
+					return err
+				}
+			}
+			raw, err = json.Marshal(fields)
+		} else {
+			raw, err = json.Marshal(w.layout)
+		}
 		if err != nil {
 			return err
 		}
@@ -255,6 +291,9 @@ func (w *documentWrite) restoreApplication(copy *versionCopy, skillsChanged bool
 // A draft can follow its live profile again. A sent document keeps the
 // original paper, themes, date format and other delivery settings.
 func (s *Store) restoreCopy(ctx context.Context, tx *sql.Tx, profileID string, frozen jsonColumn, copy versionCopy) (jsonColumn, error) {
+	if copy.invalidProfile {
+		return jsonColumn{}, ErrConflict
+	}
 	current, valid := validSnapshotCopyJSON(frozen.Raw)
 	if !valid {
 		if frozen.Valid && string(frozen.Raw) != "null" {
@@ -265,9 +304,6 @@ func (s *Store) restoreCopy(ctx context.Context, tx *sql.Tx, profileID string, f
 	object := current.object
 	if !copy.Own && (object["themes"] == nil || object["paper"] == nil || object["dateFormat"] == nil) {
 		return jsonColumn{}, nil
-	}
-	if copy.invalidProfile {
-		return jsonColumn{}, ErrConflict
 	}
 	if copy.Profile == nil {
 		settings, headline, summary, err := s.loadSnapshotProfileSettingsTx(ctx, tx, profileID)

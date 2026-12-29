@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'pdf_proof.dart';
 import 'draft_appearance.dart';
+import 'document_history.dart';
 import 'resume_sections.dart';
 
 import '../data/demo_data.dart';
@@ -24,6 +25,7 @@ class LiveDocumentsView extends StatefulWidget {
     this.writeRevision,
     this.parts = false,
     this.undoRewrite = false,
+    this.restoreGroup = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -52,6 +54,7 @@ class LiveDocumentsView extends StatefulWidget {
   final String? writeRevision;
   final bool parts;
   final bool undoRewrite;
+  final bool restoreGroup;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -155,6 +158,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.writeRevision != widget.writeRevision ||
         oldWidget.parts != widget.parts ||
         oldWidget.undoRewrite != widget.undoRewrite ||
+        oldWidget.restoreGroup != widget.restoreGroup ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -1092,6 +1096,64 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
   }
 
+  Future<void> _history(List<DocumentSummary> documents) async {
+    final generation = _scopeGeneration;
+    final scope = widget;
+    bool current() =>
+        mounted &&
+        generation == _scopeGeneration &&
+        widget.restoreGroup &&
+        _canChange &&
+        _manual == null &&
+        scope.isScopeCurrent?.call() != false;
+    if (!current() || _reading) return;
+    var attempted = false;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => DocumentHistory(
+          documents: documents,
+          current: current,
+          versions: (kind) => scope.api.versions(
+            scope.device,
+            scope.profile,
+            scope.applicationId,
+            kind,
+          ),
+          restore: (key, targets) {
+            attempted = true;
+            return scope.api.restoreDocuments(
+              scope.device,
+              scope.profile,
+              scope.applicationId,
+              key,
+              {
+                'expectedApplicationRevision': scope.writeRevision!,
+                'documents': targets,
+              },
+            );
+          },
+        ),
+      ),
+    );
+    if (!attempted || !current()) return;
+    _invalidatePreview();
+    setState(() {
+      _regenerationStates.removeWhere(
+        (_, state) =>
+            state.phase == _RegenerationPhase.succeeded ||
+            state.phase == _RegenerationPhase.changed,
+      );
+      _expandedDocuments.clear();
+      _expandedVersions.clear();
+      _detailFutures.clear();
+      _versionsFutures.clear();
+      _versionFutures.clear();
+      _documentsFuture = _loadDocuments();
+    });
+    widget.onRestore?.call();
+  }
+
   Future<void> _draftSections() async {
     final generation = _scopeGeneration;
     final owner = widget.isScopeCurrent;
@@ -1500,6 +1562,16 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                         : _draftSections,
                     icon: const Icon(Icons.view_list_outlined),
                     label: const Text('Draft sections'),
+                  ),
+                if (widget.restoreGroup &&
+                    widget.writeRevision != null &&
+                    documents.any((doc) => doc.versionCount > 0))
+                  TextButton.icon(
+                    onPressed: _reading || !_canChange || _manual != null
+                        ? null
+                        : () => _history(documents),
+                    icon: const Icon(Icons.history),
+                    label: const Text('Document history'),
                   ),
                 for (final document in documents) _documentTile(document),
                 if (widget.generateRevision != null)

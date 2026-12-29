@@ -50,11 +50,13 @@ type documentWrite struct {
 	now                      time.Time
 	appRevision, docRevision timestamp
 	sections, frozen         jsonColumn
+	rawUnits, rawTrimmed     jsonColumn
 	units                    []domain.DocumentUnit
 	trimmed                  []domain.TrimmedEntry
 	layout                   snapshotSectionLayout
 	ownLayout                bool
 	versionTime              time.Time
+	groupBaseline            time.Time
 	latestUnits              []domain.DocumentUnit
 	latestState              versionState
 }
@@ -67,16 +69,25 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 	var replayed bool
 	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		w := documentWrite{s: s, tx: tx, ctx: ctx, request: r, now: now}
+		if err := w.lockTarget(token); err != nil {
+			return err
+		}
 		var err error
-		replayed, err = w.guard(token, key, operation)
+		replayed, err = s.bindMobileReceipt(ctx, tx, token, key, operation, r.DocumentID, now)
 		if err != nil || replayed {
+			return err
+		}
+		if err := w.checkRevision(); err != nil {
 			return err
 		}
 		switch r.Change.Operation {
 		case "edit":
 			return w.edit()
 		case "restore":
-			return w.restore()
+			if err := w.restore(); err != errAlreadyCurrent {
+				return err
+			}
+			return ErrConflict
 		case "undoRewrite":
 			return w.undoRewrite(token)
 		case "leaveOut", "putBack", "move", "addParagraph":
@@ -99,7 +110,7 @@ func (w *documentWrite) exec(query string, args ...any) (sql.Result, error) {
 // Lock in the bridge writer's order: application, identity, document.
 // The receipt is committed with the write and checked before any freshness
 // checks, but never before checking current ownership and visibility.
-func (w *documentWrite) guard(token, key, operation string) (bool, error) {
+func (w *documentWrite) lockTarget(token string) error {
 	r := w.request
 	lock := ""
 	if w.s.dialect == DialectPostgres {
@@ -107,7 +118,7 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 	} else {
 		// Acquire SQLite's writer lock before reading a snapshot.
 		if _, err := w.exec(`UPDATE "Application" SET id=id WHERE id=?`, r.ApplicationID); err != nil {
-			return false, err
+			return err
 		}
 	}
 	scope := `SELECT "updatedAt",sections,frozen FROM "Application"
@@ -118,45 +129,47 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 	err := w.row(scope+lock,
 		r.ApplicationID, r.ProfileID).Scan(&w.appRevision, &w.sections, &w.frozen)
 	if err != nil {
-		return false, notFoundOrWrap("application", err)
+		return notFoundOrWrap("application", err)
 	}
 	if err = w.s.requireWritableToken(w.ctx, w.tx, token, w.now); err != nil {
-		return false, err
+		return err
 	}
-	var units, trimmed jsonColumn
 	err = w.row(`SELECT "updatedAt",units,trimmed FROM "Document"
-		WHERE id=? AND "applicationId"=? AND kind=?`+lock, r.DocumentID, r.ApplicationID, string(r.Kind)).Scan(&w.docRevision, &units, &trimmed)
+		WHERE id=? AND "applicationId"=? AND kind=?`+lock, r.DocumentID, r.ApplicationID, string(r.Kind)).Scan(&w.docRevision, &w.rawUnits, &w.rawTrimmed)
 	if err != nil {
-		return false, notFoundOrWrap("document", err)
+		return notFoundOrWrap("document", err)
 	}
-	if replay, err := w.s.bindMobileReceipt(w.ctx, w.tx, token, key, operation, r.DocumentID, w.now); err != nil || replay {
-		return replay, err
+	return nil
+}
+
+func (w *documentWrite) checkRevision() error {
+	r := w.request
+	lock := ""
+	if w.s.dialect == DialectPostgres {
+		lock = " FOR UPDATE"
 	}
 	var phase string
-	err = w.row(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "applicationId"=? AND kind='DOCUMENT_AI'
+	err := w.row(`SELECT phase FROM "MobileRegenerationAttempt" WHERE "applicationId"=? AND kind='DOCUMENT_AI'
 		AND "unitId"='application' AND "supersededAt" IS NULL`+lock, r.ApplicationID).Scan(&phase)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, err
+		return err
 	}
 	if (err == nil && phase != "SUCCEEDED") || !w.appRevision.Time.Equal(r.ExpectedApplicationRevision) || !w.docRevision.Time.Equal(r.ExpectedDocumentRevision) {
-		return false, ErrConflict
+		return ErrConflict
 	}
-	w.units = domain.ParseDocumentUnits(units.Raw)
-	if w.units == nil {
-		return false, ErrConflict
+	w.units = domain.ParseDocumentUnits(w.rawUnits.Raw)
+	w.trimmed = domain.ParseTrimmedEntries(w.rawTrimmed.Raw)
+	if !knownDocumentData(w.rawUnits.Raw, w.units, w.rawTrimmed, w.trimmed) {
+		return ErrConflict
 	}
-	w.trimmed = domain.ParseTrimmedEntries(trimmed.Raw)
 	w.layout, w.ownLayout = validSnapshotSectionLayoutJSON(w.sections.Raw)
-	if r.Change.DraftPart() || r.Change.Operation == "undoRewrite" {
-		if !knownDocumentData(units.Raw, w.units, trimmed, w.trimmed) ||
-			r.Kind == domain.DocumentKindResume && w.sections.Valid && !snapshotRawNull(w.sections.Raw) && !w.ownLayout {
-			return false, ErrConflict
-		}
-		if r.Change.DraftPart() && !w.editableCopy() {
-			return false, ErrConflict
-		}
+	if r.Kind == domain.DocumentKindResume && w.sections.Valid && !snapshotRawNull(w.sections.Raw) && !w.ownLayout {
+		return ErrConflict
 	}
-	return false, w.readLatest()
+	if r.Change.DraftPart() && !w.editableCopy() {
+		return ErrConflict
+	}
+	return w.readLatest()
 }
 
 func (w *documentWrite) readLatest() error {

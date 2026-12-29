@@ -412,6 +412,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.CustomSectionFormat = true
 	e.server.config.GoDocumentWrites = true
 	e.server.config.DraftParts = true
+	e.server.config.DocumentRestore = true
 	seedCustomSections(t, e)
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
@@ -449,11 +450,12 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	var dismissed bool
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=4
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=6
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'document-restore:%')=2
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-resume' AND operation LIKE 'document-change:%')=2
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND trimmed IS NULL AND CAST(units AS TEXT) LIKE '%Draft proof%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'customFormat:%')=1`).Scan(&formatted); err != nil || !formatted {
-		t.Fatal("browser format, leave out and put back did not each commit once with history", err)
+		t.Fatal("browser document changes and two restores did not commit once each with history", err)
 	}
 	var styled bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND "themeId"='classic')

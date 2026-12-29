@@ -44,6 +44,12 @@ With document writes enabled, set `DOSSIER_GO_DRAFT_PARTS=true` to advertise `do
 
 Refresh both application and document revisions after writes. A change to an unsent document invalidates an earlier first-send approval, including a manual edit, version restore, unit regeneration, generation or refinement. Read the latest draft before approving it again.
 
+### Restore related versions
+
+With standalone document writes enabled, `DOSSIER_GO_DOCUMENT_RESTORE=true` adds **Document history** under **Docs** for writable sessions (`documents.restoreGroup`). **Go back to this** restores the listed résumé, cover letter or email versions together. **Undo latest change** is available when each affected document has a previous version. Check the version numbers before confirming. The list uses the legacy grouping rule: adjacent saves within three seconds with the same cause and detail, at most one version per document. A grouped restore records its changes at one time even when the originals have different dates. This view covers document versions; questions and replies without a version are separate.
+
+`POST /api/mobile/v1/applications/{id}/document-restore?profileId=…` binds one request key to the selection, writer and revisions. The transaction skips unchanged documents and rejects an entirely unchanged selection. A conflict or unavailable version rolls back all changes. After a lost response, choose **Retry restore** to resend the same request, or go back and inspect the refreshed documents. This operation never sends email. Disable the restore flag and restart to roll back the feature; retain receipts and versions. Existing individual version controls continue to work.
+
 Disable the parts flag and restart to roll back. Keep the existing document, trimmed parts, versions and receipts. Resolve uncertain writes in the original session before switching writers. The bridge accepts only the original edit and restore commands.
 
 ## Document style catalog

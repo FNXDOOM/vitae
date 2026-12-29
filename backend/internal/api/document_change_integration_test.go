@@ -193,7 +193,7 @@ func TestStandaloneDocumentRestoreState(t *testing.T) {
 	writer := e.issueToken(t, false)
 	j := db.JSONPlaceholder()
 	db.Exec(`UPDATE "Application" SET sections=`+j+`,frozen=`+j+` WHERE id='app-sent'`,
-		`{"order":["skills"],"skillsOf":{"experience:1":["go"]},"links":"ADDRESS"}`,
+		`{"order":["skills"],"skillsOf":{"experience:1":["go"]},"links":"ADDRESS","future":{"retain":true}}`,
 		`{"profile":{"basics":{"name":"Present"}},"paper":"LETTER","themes":{},"dateFormat":"NUMERIC"}`)
 	db.Exec(`UPDATE "DocumentVersion" SET state=`+j+` WHERE id='ver-new'`, `{"copyBefore":{"own":true,"profile":false}}`)
 	db.Exec(`UPDATE "DocumentVersion" SET state=`+j+` WHERE id='ver-old'`, `{"skillsOf":null,"trimmed":null}`)
@@ -224,9 +224,10 @@ func TestStandaloneDocumentRestoreState(t *testing.T) {
 		var layout struct {
 			SkillsOf map[string][]string
 			Links    string
+			Future   struct{ Retain bool }
 		}
 		if json.Unmarshal(frozen, &copy) != nil || copy.Profile.Basics.Name != name || copy.Paper != "LETTER" || copy.DateFormat != "NUMERIC" ||
-			json.Unmarshal(sections, &layout) != nil || layout.Links != "ADDRESS" || (len(layout.SkillsOf) > 0) != skills {
+			json.Unmarshal(sections, &layout) != nil || layout.Links != "ADDRESS" || !layout.Future.Retain || (len(layout.SkillsOf) > 0) != skills {
 			t.Fatal("wrong profile copy, skills or sent settings")
 		}
 	}

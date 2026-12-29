@@ -108,6 +108,7 @@ type Store interface {
 	ListDocumentVersions(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) ([]domain.DocumentVersion, error)
 	GetDocumentVersion(ctx context.Context, scope domain.DocumentVersionScope) (domain.DocumentVersion, error)
 	ChangeDocument(context.Context, string, domain.DocumentChangeRequest, time.Time) (bool, error)
+	RestoreDocuments(context.Context, string, string, []domain.DocumentChangeRequest, time.Time) (bool, error)
 	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
 	UnitRegenerationStatus(context.Context, domain.UnitRegenerationScope, time.Time) (domain.UnitRegenerationStatus, error)
 	DocumentAIStatus(context.Context, domain.DocumentJobScope, time.Time) (string, error)
@@ -397,6 +398,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/versions", s.requireDevice(s.handleListDocumentVersions, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/versions/{versionId}", s.requireDevice(s.handleGetDocumentVersion, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/changes", s.requireDevice(s.handleDocumentChange, true))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/document-restore", s.requireDevice(s.handleDocumentRestore, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}", s.requireDevice(s.handleDocumentAI, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/pdf-styles", s.requireDevice(s.applicationRead("styles"), false))

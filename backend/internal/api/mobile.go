@@ -509,6 +509,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.documentWritesReady() && !identity.ReadOnly {
 		allowed["documents.change"] = true
+		if s.config.Standalone && s.config.DocumentRestore {
+			allowed["documents.restoreGroup"] = true
+		}
 		if s.config.Standalone && s.config.DraftParts {
 			allowed["documents.parts"] = true
 		}
