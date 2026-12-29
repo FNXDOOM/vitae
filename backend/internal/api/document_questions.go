@@ -33,7 +33,7 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		action = "posting"
 	}
 	identity := identityFrom(r)
-	if !s.composerAllowed(r.Method, action) || action == "questions" && identity.Web {
+	if !s.composerAllowed(r.Method, action) || action == "questions" && !s.documentClientAllowed(identity) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}

@@ -108,7 +108,8 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 }
 
 // Keep disabled services invisible before TLS checks and token lookups.
-func (s *Server) disabledApplicationService(method, path string) bool {
+func (s *Server) disabledApplicationService(request *http.Request) bool {
+	method, path := request.Method, request.URL.Path
 	if path == "/api/mobile/v1/profile/themes" {
 		return !s.config.Standalone || !s.config.ThemeLibrary
 	}
@@ -220,6 +221,12 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 		return false
 	}
 	parts := strings.Split(strings.TrimSuffix(path[len(prefix):], "/"), "/")
+	if s.config.Standalone && len(request.Header.Values(webScopeHeader)) != 0 &&
+		(len(parts) == 3 && parts[1] == "document-chat" && parts[2] == "questions" ||
+			len(parts) >= 4 && parts[1] == "documents" && parts[3] == "ai") &&
+		!s.documentClientAllowed(domain.Identity{Web: true}) {
+		return true
+	}
 	if len(parts) == 3 && parts[1] == "document-chat" {
 		return !s.composerAllowed(method, parts[2])
 	}
@@ -283,7 +290,7 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 
 func (s *Server) requireTransport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request.Method, request.URL.Path) ||
+		if (request.URL.Path == "/api/mobile/v1/workspace" && !s.workspaceAreas()[request.URL.Query().Get("area")]) || s.disabledApplicationService(request) ||
 			(isRegenerationRequest(request) && !s.regenerationAllowed(request.Method)) ||
 			(!s.documentWritesReady() && isDocumentChangeRequest(request)) {
 			writer.WriteHeader(http.StatusNotFound)

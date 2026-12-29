@@ -36,6 +36,91 @@ func documentFixture(t *testing.T, app string) (*storetest.Env, store.DocumentSt
 	}, doc
 }
 
+func TestDocumentWebSessionBoundaries(t *testing.T) {
+	e, request, _ := documentFixture(t, "app-empty")
+	ctx := t.Context()
+	web := e.Store.WithWebDocumentAI("original-password-fingerprint")
+	rotated := e.Store.WithWebDocumentAI("changed-password-fingerprint")
+	request.Scope.TokenID = "web_0123456789abcdef0123456789abcdef"
+	request.Operation, request.Scope.Kind, request.Request = "ask", store.QuestionScope, "What is missing?"
+	request.Now = time.Now().UTC()
+	login := func() {
+		t.Helper()
+		if err := web.StartWebSession(ctx, request.Scope.TokenID, request.Now, request.Now.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logout := func() {
+		t.Helper()
+		if err := web.EndWebSession(ctx, request.Scope.TokenID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login()
+	job, err := web.StartDocumentJob(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := request.Scope
+	scope.JobID = job.JobID
+	if _, err := rotated.DocumentAIReceipt(ctx, scope, request.IdempotencyKey, request.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("rotated receipt", err)
+	}
+	if _, err := rotated.DocumentAIStatus(ctx, scope, request.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("rotated status", err)
+	}
+	if _, claimed, err := rotated.ClaimDocument(ctx, job.JobID, request.Now); claimed || !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("rotated claim", err)
+	}
+	if _, claimed, err := web.ClaimDocument(ctx, job.JobID, request.Now.Add(time.Hour)); claimed || !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("expired claim", err)
+	}
+	exec, claimed, err := web.ClaimDocument(ctx, job.JobID, request.Now)
+	if err != nil || !claimed {
+		t.Fatal("claim", err)
+	}
+	profile, err := web.DocumentProfileSnapshot(ctx, exec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec.SourceFingerprint = profile.Fingerprint
+	if err := rotated.ReserveDocumentProvider(ctx, exec, request.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("rotated reservation", err)
+	}
+	logout()
+	if err := web.ReserveDocumentProvider(ctx, exec, request.Now); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("revoked reservation", err)
+	}
+	// Restore this synthetic row solely to reach the post-dispatch boundary.
+	login()
+	if err := web.ReserveDocumentProvider(ctx, exec, request.Now); err != nil {
+		t.Fatal(err)
+	}
+	exec.ProviderStarted = true
+	answer := store.DocumentAnswer{PromptVersion: "answer-question@2", Reply: "Do not save."}
+	if _, err := rotated.CompleteDocument(ctx, exec, answer, request.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("rotated completion", err)
+	}
+	logout()
+	if _, err := web.CompleteDocument(ctx, exec, answer, request.Now); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("revoked completion", err)
+	}
+	if err := e.Store.RecoverGoJobs(ctx, request.Now, true, true); err != nil {
+		t.Fatal(err)
+	}
+	var running bool
+	if err := e.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt" WHERE "applicationId"='app-empty' AND phase='PROVIDER_STARTED' AND "providerStarted"=true)`).Scan(&running); err != nil || !running {
+		t.Fatal("disabled browser worker changed a dispatched job", err)
+	}
+	if err := web.RecoverGoJobs(ctx, request.Now, false, true); err != nil {
+		t.Fatal("recovery", err)
+	}
+	var safe bool
+	if err := e.DB.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM "ChatMessage" WHERE "applicationId"='app-empty' AND role='AI') AND EXISTS(SELECT 1 FROM "MobileRegenerationAttempt" WHERE "applicationId"='app-empty' AND phase='QUARANTINED' AND "providerStarted"=true)`).Scan(&safe); err != nil || !safe {
+		t.Fatal("lost quarantine or saved revoked reply", err)
+	}
+}
+
 func TestDocumentCreateAndReplayUsesExactScopeAndSource(t *testing.T) {
 	e, request, _ := documentFixture(t, "app-empty")
 	started, err := e.Store.StartDocumentJob(t.Context(), request)

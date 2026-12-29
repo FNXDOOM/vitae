@@ -13,8 +13,9 @@ info:
     /login, /pair and /logout browser forms. The optional Flutter web build
     uses the separate browser contract in browser.openapi.yaml. Document
     reads return persisted units, not a rendered WYSIWYG preview. Standalone
-    Go can check previously submitted mobile document jobs. Next.js remains
-    the sole AI executor, and Go never calls a provider or writes an AI document.
+    Go can check previously submitted mobile document jobs. An independently
+    enabled Go worker can execute new document jobs. Browser execution and
+    recovery additionally require DOSSIER_GO_WEB_DOCUMENT_AI.
     Manual edits and restores are independently disabled by default.
     Whole-document generation, refinement, PDF export, Gmail and Calendar
     require opt-in services. Manual provider retry and session refresh remain unavailable. See
@@ -2707,7 +2708,7 @@ paths:
     get:
       tags: [Mobile]
       summary: Recover the question status using its original key
-      description: Native documents.aiLookup only. The original active pairing may be read-only. A missing receipt leaves the outcome unresolved.
+      description: Requires documents.aiLookup and the original active pairing (including read-only) or enabled Web session. A missing receipt leaves the outcome unresolved.
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/DocumentAI' }
@@ -2717,7 +2718,7 @@ paths:
     post:
       tags: [Mobile]
       summary: Ask about an application without editing any document
-      description: Native documents.ask only. Saves a question and queues a plain-text answer. Read the answer through document-chat after DONE.
+      description: Requires documents.ask on a writable native pairing or enabled Web session. Saves a question and queues a plain-text answer. Read the answer through document-chat after DONE.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3079,7 +3080,7 @@ paths:
     get:
       operationId: findDocumentAIRequest
       summary: Find a document job after losing its start response
-      description: Requires documents.aiLookup. Use the original pairing and request key. A missing receipt cannot establish that a request failed. This lookup never creates or retries work.
+      description: Requires documents.aiLookup. Use the original pairing or enabled Web session and request key. A missing receipt cannot establish that a request failed. This lookup never creates or retries work.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -3093,7 +3094,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       summary: Generate a missing document or refine a saved document or selected part
-      description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a real configured worker. The native paired-device path persists its command before waking the shared Go worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
+      description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a configured worker. Web clients also require DOSSIER_GO_WEB_DOCUMENT_AI and lookup. Go persists commands before waking the worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -3162,7 +3163,7 @@ paths:
   /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}:
     get:
       summary: Check a whole-document job owned by this device
-      description: Standalone requires documents.aiStatus. The original pairing may check its saved generation or refinement. A missing or unresolved attempt on an owned job returns UNKNOWN.
+      description: Standalone requires documents.aiStatus. The original pairing or enabled Web session may check its saved generation or refinement. A missing or unresolved attempt on an owned job returns UNKNOWN.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -4800,12 +4801,12 @@ components:
         applications.firstSend: { type: boolean, example: true, description: Atomic first-send snapshots and non-draft creation. }
         session.refresh: { type: boolean, example: false }
         documents.read: { type: boolean, example: true, description: 'Scoped persisted units, trimming data, and version history; not a rendered preview.' }
-        documents.generate: { type: boolean, example: false, description: True when a writable personal device has either the signed bridge or the fully configured independent whole-document executor. Standalone browser-cookie and acknowledgement-only workers cannot start tasks. }
+        documents.generate: { type: boolean, example: false, description: Requires a writable device with bridge or independent executor access or an opted-in Web session with the independent executor. }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
         documents.parts: { type: boolean, default: false, description: Manage saved draft parts and letter paragraphs. }
         documents.restoreGroup: { type: boolean, default: false, description: Restore a group of document versions atomically. }
         documents.chat: { type: boolean, default: false, description: Read saved conversations for visible applications. }
-        documents.ask: { type: boolean, default: false, description: Ask about a job on a writable native pairing. }
+        documents.ask: { type: boolean, default: false, description: Ask about a job on a writable pairing or enabled Web session. }
         documents.postingReply: { type: boolean, default: false, description: Save a message and immediate guidance without AI. }
         applications.messageDraft.read: { type: boolean, default: false }
         applications.interviewDate: { type: boolean, default: false }
@@ -4814,12 +4815,12 @@ components:
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
-        documents.aiLookup: { type: boolean, default: false, description: Recover an unacknowledged document request using the original native pairing and Idempotency-Key. }
+        documents.aiLookup: { type: boolean, default: false, description: Recover an unacknowledged document request using the original pairing or Web session and Idempotency-Key. }
         documents.regenerateUnit:
           type: boolean
           example: false
           description: True when a signed bridge or fully configured independent unit executor exists and a writable personal device may use it. Standalone browser-cookie callers are excluded; read-only status for their own work may remain available.
-        documents.refine: { type: boolean, example: false, description: Only exposed when the corresponding generation/refinement executor is available to the writable paired device. Status checks do not grant new work. }
+        documents.refine: { type: boolean, example: false, description: Requires executor access for this writable pairing or Web session. Status checks do not grant new work. }
         documents.refineUnit: { type: boolean, default: false, description: Request a change to one stored part of a résumé or cover letter with an instruction. }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.base: { type: boolean, default: false, description: Independently enabled standalone base resume export. }

@@ -112,6 +112,28 @@ func TestMessageDraftGate(t *testing.T) {
 	}
 }
 
+func TestWebDocumentAIGate(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:browser-ai.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_AI_STATUS": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.WebDocumentAI {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_WEB_DOCUMENT_AI"] = "true"
+	env["DOSSIER_GO_DOCUMENT_AI_LOOKUP"] = "true"
+	env["DOSSIER_GO_FLUTTER_DIR"] = "web"
+	if cfg, err := parse(); err != nil || !cfg.WebDocumentAI || cfg.IndependentDocumentAI {
+		t.Fatal("recovery only", err)
+	}
+	for _, flag := range []string{"DOSSIER_GO_STANDALONE", "DOSSIER_GO_DOCUMENT_AI_STATUS", "DOSSIER_GO_DOCUMENT_AI_LOOKUP", "DOSSIER_GO_FLUTTER_DIR"} {
+		saved := env[flag]
+		delete(env, flag)
+		if _, err := parse(); err == nil {
+			t.Fatal("accepted without", flag)
+		}
+		env[flag] = saved
+	}
+}
+
 func TestDocumentQuestionGates(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:composer.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_CHAT": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

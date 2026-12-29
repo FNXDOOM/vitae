@@ -534,7 +534,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
       documentAIStatusEnabled: _capabilities['documents.aiStatus'] != false,
-      documentAILookup: !kIsWeb && _capabilities['documents.aiLookup'] == true,
+      documentAILookup: _capabilities['documents.aiLookup'] == true,
       pdf: _capabilities['pdf.export'] == true,
       styles: _capabilities['pdf.styles'] == true,
       appearance:
@@ -554,7 +554,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       undoRewrite: !kIsWeb && _capabilities['documents.undoRewrite'] == true,
       restoreGroup: _capabilities['documents.restoreGroup'] == true,
       chat: _capabilities['documents.chat'] == true,
-      ask: !kIsWeb && _capabilities['documents.ask'] == true,
+      ask: _capabilities['documents.ask'] == true,
       postingReply: _capabilities['documents.postingReply'] == true,
       messageDraft: _capabilities['applications.messageDraft.read'] == true,
       changeMessageDraft:
@@ -574,7 +574,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.revision != null,
       changeInterview: _capabilities['calendar.change'] == true,
       refine: _capabilities['documents.refine'] == true,
-      refineUnit: !kIsWeb && _capabilities['documents.refineUnit'] == true,
+      refineUnit: _capabilities['documents.refineUnit'] == true,
       writeRevision: _capabilities['documents.change'] == true
           ? item.revision
           : null,

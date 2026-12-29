@@ -395,11 +395,17 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     List<RegenerationAttemptRecord> records;
     RegenerationAttemptRecord? whole;
     try {
-      final documents = await _attemptStore.forDocuments().readAll();
+      final documents = await _attemptStore
+          .forDocuments(
+            device: device,
+            profile: profile,
+            application: applicationId,
+          )
+          .readAll();
       whole = documents
           .where((r) => r.scope.matchesDevice(device, profile, applicationId))
           .firstOrNull;
-      records = await _attemptStore.readAll();
+      records = device.browser ? const [] : await _attemptStore.readAll();
     } on Object {
       if (_activeRegeneration == null &&
           _isRestoreCurrent(generation, device, profile, applicationId)) {
@@ -961,11 +967,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       widget.documentAIStatusEnabled &&
       (saved.scope.kind != RegenerationKind.question ||
-          widget.documentAILookup && !widget.device.browser) &&
+          widget.documentAILookup) &&
       (saved.phase == RegenerationAttemptPhase.pending ||
           (saved.phase == RegenerationAttemptPhase.starting &&
-              widget.documentAILookup &&
-              !widget.device.browser));
+              widget.documentAILookup));
 
   Future<void> _documentAI(
     DocumentKind? kind, {
@@ -977,7 +982,6 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     if (ask &&
         (detail != null ||
             target != null ||
-            widget.device.browser ||
             !widget.documentAILookup ||
             saved == null && !widget.chat)) {
       return;
@@ -1011,7 +1015,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     final profile = widget.profile;
     final application = widget.applicationId;
     final generation = _scopeGeneration;
-    final store = _attemptStore.forDocuments();
+    final store = _attemptStore.forDocuments(
+      device: device,
+      profile: profile,
+      application: application,
+    );
     bool current() =>
         _isRestoreCurrent(generation, device, profile, application);
     if (!current()) return;
@@ -1044,6 +1052,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     if (target != null)
                       const Text(
                         "Your AI provider will receive this part, your profile and job details. Only this part can change.",
+                      ),
+                    if (!ask && target == null)
+                      const Text(
+                        'Your provider will receive the document, profile, job details and instructions to revise this draft.',
                       ),
                     TextField(
                       autofocus: true,
@@ -1126,8 +1138,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         if (!current()) return;
       }
       final DocumentAIResult result;
-      if (kind == null) {
-        try {
+      try {
+        if (kind == null) {
           result = await widget.api.applicationQuestion(
             device,
             profile,
@@ -1136,48 +1148,48 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             revision: saved == null ? revision : null,
             text: saved == null ? instruction : null,
           );
-        } on LiveError catch (error) {
-          if (saved != null) rethrow;
-          await store.rejectQuestionStart(record, error);
-          if (current()) {
-            setState(() {
-              _whole = null;
-              _wholeMessage = error.message;
-            });
+          if (saved?.jobId != null && saved!.jobId != result.jobId) {
+            throw const FormatException('Question job changed.');
           }
-          return;
+        } else if (saved == null) {
+          result = await widget.api.startDocumentAI(
+            device,
+            profile,
+            application,
+            kind,
+            revision!,
+            record.idempotencyKey,
+            original: detail,
+            instruction: instruction,
+            targetUnitId: target?.id,
+          );
+        } else if (saved.phase == RegenerationAttemptPhase.starting) {
+          result = await widget.api.documentAIReceipt(
+            device,
+            profile,
+            application,
+            kind,
+            saved.idempotencyKey,
+          );
+        } else {
+          result = await widget.api.documentAIStatus(
+            device,
+            profile,
+            application,
+            kind,
+            saved.jobId!,
+          );
         }
-        if (saved?.jobId != null && saved!.jobId != result.jobId) {
-          throw const FormatException('Question job changed.');
+      } on LiveError catch (error) {
+        if (saved != null || !ask && !device.browser) rethrow;
+        await store.rejectDocumentStart(record, error);
+        if (current()) {
+          setState(() {
+            _whole = null;
+            _wholeMessage = error.message;
+          });
         }
-      } else if (saved == null) {
-        result = await widget.api.startDocumentAI(
-          device,
-          profile,
-          application,
-          kind,
-          revision!,
-          record.idempotencyKey,
-          original: detail,
-          instruction: instruction,
-          targetUnitId: target?.id,
-        );
-      } else if (saved.phase == RegenerationAttemptPhase.starting) {
-        result = await widget.api.documentAIReceipt(
-          device,
-          profile,
-          application,
-          kind,
-          saved.idempotencyKey,
-        );
-      } else {
-        result = await widget.api.documentAIStatus(
-          device,
-          profile,
-          application,
-          kind,
-          saved.jobId!,
-        );
+        return;
       }
       final next = RegenerationAttemptRecord(
         scope: record.scope,
@@ -1210,7 +1222,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     } catch (_) {
       if (!current()) return;
       setState(() {
-        _whole ??= record;
+        if (_whole == null && saved == null) {
+          _wholeMessage =
+              'Could not save the request. Nothing was sent. Check local storage and reopen this application.';
+          return;
+        }
         _wholeMessage = saved != null
             ? 'Status unavailable. The request is still saved on this device.'
             : ask
@@ -1760,9 +1776,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             (widget.askRevision != null || widget.postingRevision != null))
           Wrap(
             children: [
-              if (widget.askRevision != null &&
-                  widget.documentAILookup &&
-                  !widget.device.browser)
+              if (widget.askRevision != null && widget.documentAILookup)
                 TextButton(
                   onPressed: _canStartAI && !_reading
                       ? () => _documentAI(null)

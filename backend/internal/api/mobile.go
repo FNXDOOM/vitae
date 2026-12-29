@@ -466,9 +466,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	allowed["documents.regenerateUnit"] = s.regenerationReady() && !identity.ReadOnly && !(s.config.Standalone && identity.Web)
 	allowed["documents.regenerationStatus"] = s.regenerationAllowed(http.MethodGet) && !identity.Web
-	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly && !identity.Web
-	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && !identity.Web
-	if s.documentLookupReady() && !identity.Web {
+	documentClient := s.documentClientAllowed(identity)
+	allowed["documents.generate"] = s.documentAIReady() && !identity.ReadOnly && documentClient
+	allowed["documents.aiStatus"] = s.documentAIAllowed(http.MethodGet) && documentClient
+	if s.documentLookupReady() && documentClient {
 		allowed["documents.aiLookup"] = true
 	}
 	allowed["documents.refine"] = allowed["documents.generate"]
@@ -525,7 +526,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		if !identity.ReadOnly && s.config.PostingReply {
 			allowed["documents.postingReply"] = true
 		}
-		if !identity.ReadOnly && !identity.Web && s.composerAllowed(http.MethodPost, "questions") {
+		if !identity.ReadOnly && documentClient && s.composerAllowed(http.MethodPost, "questions") {
 			allowed["documents.ask"] = true
 		}
 		if s.config.GoDocumentWrites && !identity.ReadOnly {

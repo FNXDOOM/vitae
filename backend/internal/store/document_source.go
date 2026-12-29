@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -108,7 +107,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 
 func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution DocumentExecution) error {
 	scope := execution.Scope
-	if strings.HasPrefix(scope.TokenID, "web_") {
+	if !s.acceptsDocumentOwner(scope.TokenID) {
 		return ErrUnauthorized
 	}
 	if err := s.requireWritableToken(ctx, tx, scope.TokenID, time.Now().UTC()); err != nil {
@@ -139,7 +138,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		return ErrConflict
 	}
 	var saved documentJobInput
-	if json.Unmarshal(input.Raw, &saved) != nil || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID ||
+	if json.Unmarshal(input.Raw, &saved) != nil || saved.WebBinding != s.webDocumentBinding(scope.TokenID, scope.JobID) || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID ||
 		saved.MobileScope.ExpectedRevision != execution.ExpectedRevision || !reflect.DeepEqual(saved.MobileScope.Original, execution.Original) ||
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict

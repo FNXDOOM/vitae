@@ -30,6 +30,60 @@ func enqueueRewrite(t *testing.T, e *storetest.Env, unit string) string {
 	return job.JobID
 }
 
+func TestWorkerSkipsDisabledWebAndRetiresRevokedDocument(t *testing.T) {
+	e, factory, native, calls, _ := documentWorkerFixture(t)
+	ctx := t.Context()
+	web := e.Store.WithWebDocumentAI("web-fixture")
+	const owner = "web_0123456789abcdef0123456789abcdef"
+	now := time.Now().UTC()
+	if err := web.StartWebSession(ctx, owner, now, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.GetApplication(ctx, "app-empty", "profile-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := store.DocumentStartRequest{
+		Scope:     domain.DocumentJobScope{ApplicationID: "app-empty", ProfileID: "profile-1", TokenID: owner, Kind: domain.DocumentKindResume},
+		Operation: "generate", IdempotencyKey: "web-queued-12345678", ExpectedRevision: app.UpdatedAt.UTC().Format(time.RFC3339Nano), Now: now,
+	}
+	first, err := web.StartDocumentJob(ctx, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(`UPDATE "Job" SET "createdAt"=? WHERE id=?`, e.Now.Add(-time.Hour), first.JobID)
+	later, _ := startAndProcessDocument(t, e, "app-invalid", domain.DocumentKindCoverLetter, "generate", "")
+	if ids, err := e.Store.QueuedDocumentIDs(ctx, 1); err != nil || len(ids) != 1 || ids[0] != later.JobID {
+		t.Error("disabled browser job blocks native queue", ids, err)
+	}
+	if err := native.ProcessDocument(ctx, first.JobID); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("disabled claim", err)
+	}
+	if ids, err := web.QueuedDocumentIDs(ctx, 1); err != nil || len(ids) != 1 || ids[0] != first.JobID {
+		t.Fatal("disabled worker changed queued job", ids, err)
+	}
+	if err := web.EndWebSession(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	worker, err := jobs.NewUnitWorker(web, factory.Generate, 1, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.EnableDocumentGeneration(factory.GenerateDocument); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.ProcessDocument(ctx, first.JobID); !errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("revoked claim", err)
+	}
+	if ids, err := web.QueuedDocumentIDs(ctx, 1); err != nil || len(ids) != 1 || ids[0] != later.JobID || calls.Load() != 0 {
+		t.Fatal("revoked job blocked queue or dispatched", ids, err, calls.Load())
+	}
+	var retired bool
+	if err := e.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "MobileRegenerationAttempt" WHERE "applicationId"='app-empty' AND phase='FAILED_PRE_PROVIDER' AND "providerStarted"=false)`).Scan(&retired); err != nil || !retired {
+		t.Fatal("revoked job outcome", err)
+	}
+}
+
 func TestWorkerAdvancesPastInvalidDocumentWithUnitsDisabled(t *testing.T) {
 	e, _, worker, calls, _ := documentWorkerFixture(t)
 	first, _ := startAndProcessDocument(t, e, "app-invalid", domain.DocumentKindCoverLetter, "generate", "")

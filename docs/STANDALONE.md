@@ -262,7 +262,19 @@ For unit regeneration, run `go -C backend test -tags=integration -race -count=1 
 
 ## Independent whole-document generation and refinement (standalone)
 
-With the provider/model configured locally, set `DOSSIER_GO_STANDALONE=true`, `DOSSIER_GO_REGENERATION_ENABLED=true` and `DOSSIER_GO_DOCUMENT_AI=true`. Leave `DOSSIER_NEXT_INTERNAL_URL` empty and do not run competing AI workers. Startup requires a real provider configuration. It does not contact a provider for readiness. The same shared bounded worker handles opted-in unit writes, so enabling this does not create an unbounded second queue. Browser-cookie and read-only clients cannot start a document task; scoped checks use the existing paired-device status protocol.
+With the provider/model configured locally, set `DOSSIER_GO_STANDALONE=true`, `DOSSIER_GO_REGENERATION_ENABLED=true` and `DOSSIER_GO_DOCUMENT_AI=true`. Leave `DOSSIER_NEXT_INTERNAL_URL` empty and do not run competing AI workers. Startup requires a real provider configuration. It does not contact a provider for readiness. The same shared bounded worker handles opted-in unit writes. Read-only clients cannot start a document task. Browser access requires a separate opt-in.
+
+### Flutter Web document requests
+
+Set `DOSSIER_GO_WEB_DOCUMENT_AI=true` with the live Flutter assets in `DOSSIER_GO_FLUTTER_DIR` and `DOSSIER_GO_DOCUMENT_AI_LOOKUP=true`. This extends the enabled generation, refinement, targeted refinement and **Ask about this job** controls to signed-in browsers. Chat, questions and targeted refinement keep their own switches. Unit regeneration, its undo and recovery of paired-device jobs remain native-only.
+
+After a lost response, reopen **Docs** in the same browser session and choose **Find request**. The browser saves the key and request identifiers locally, without instructions or question text. It uses Web Locks to coordinate storage across tabs. If it cannot save the request, it stops before sending. **Find request** reads the original receipt; **Check status** checks the acknowledged request. Missing receipts and unknown results require inspection of the conversation, documents and version history. Never resubmit an uncertain request to find out whether it ran.
+
+The server checks the original session and password binding at claim, before dispatch and before saving. Signing out cannot retract a request already sent to the provider. The worker quarantines an unconfirmed result and refuses to save it after revocation. Another sign-in cannot recover that job by key or ID. For recovery without new execution, drain the worker and enable `DOSSIER_GO_DOCUMENT_AI_STATUS` with Web and lookup enabled, then disable document execution and its dependent write flags.
+
+For rollback, drain pending requests, set `DOSSIER_GO_WEB_DOCUMENT_AI=false` and restart. This pauses remaining Web jobs without blocking native dispatch. Preserve the jobs, receipts, sessions and attempts. Re-enabling execution may resume previously queued work with a still-valid session. Reconcile it before switching to an older worker.
+
+### Document inputs and changes
 
 Generation creates a missing résumé or cover letter. Refinement works on the original saved document revision, its user message, and only its scoped document. Application revision, the original document, effective frozen/live profile, facts where relevant, tone/language and generation preferences are compared before the provider boundary and in the final transaction. The saved match and company/location are retained as fallbacks. Model discovery, loading and communication are all after the provider reservation. A late source change invalidates the output instead of replacing user work.
 

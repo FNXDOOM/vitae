@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -82,7 +83,8 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 		WHERE j.type IN ('write-document','refine') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		ORDER BY j."createdAt",j.id LIMIT ?`), limit)
+		AND (? OR substr(j.id,1,?)<>?)
+		ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", len(webDocumentJobPrefix), webDocumentJobPrefix, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +127,22 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return fmt.Errorf("%w: source identity", ErrLegacyExecution)
 		}
 		execution.Scope = domain.DocumentJobScope{JobID: jobID, ProfileID: input.MobileScope.ProfileID, ApplicationID: storedApp, TokenID: input.MobileScope.TokenID, Kind: input.MobileScope.Kind}
+		if !s.acceptsDocumentOwner(execution.Scope.TokenID) {
+			return ErrUnauthorized
+		}
+		if strings.HasPrefix(jobID, webDocumentJobPrefix) != strings.HasPrefix(execution.Scope.TokenID, "web_") ||
+			input.WebBinding != s.webDocumentBinding(execution.Scope.TokenID, jobID) {
+			return errors.Join(ErrLegacyExecution, ErrUnauthorized)
+		}
+		if input.WebBinding != "" {
+			if err := s.requireWritableToken(ctx, tx, execution.Scope.TokenID, now); err != nil {
+				if errors.Is(err, ErrUnauthorized) {
+					// A revoked or expired session ID is never reissued.
+					return errors.Join(ErrLegacyExecution, err)
+				}
+				return err
+			}
+		}
 		execution.ExpectedRevision = input.MobileScope.ExpectedRevision
 		execution.Original = input.MobileScope.Original
 		if execution.Scope.Kind == QuestionScope {
@@ -135,11 +153,13 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			execution.Operation, execution.MessageID, execution.Request = DocumentAsk, input.MessageID, input.Request
 			var hash string
 			execution.Conversation, hash, err = s.questionHistory(ctx, tx, input)
+			// Only a stale conversation is permanent. A transaction-level
+			// serialization conflict must leave the attempt queued.
+			if errors.Is(err, ErrConflict) || err == nil && hash != input.HistoryHash {
+				return errors.Join(ErrLegacyExecution, ErrConflict)
+			}
 			if err != nil {
 				return err
-			}
-			if hash != input.HistoryHash {
-				return ErrConflict
 			}
 		} else if jobType == "write-document" {
 			execution.Operation = DocumentGenerate

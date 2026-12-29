@@ -9,6 +9,10 @@ info:
     X-Vitae-Web-Session ID from the bootstrap response. Writes also require
     a same-origin Origin. DELETE /api/mobile/v1/session signs out this browser
     in this mode. The native bearer contract is unchanged.
+    Document generation, refinement, questions and their status endpoints
+    require DOSSIER_GO_WEB_DOCUMENT_AI and the corresponding session
+    capabilities. Only the original active browser session can recover a job.
+    Personal-token jobs and unit regeneration remain native-only.
 paths:
   /vitae-source.zip:
     get:

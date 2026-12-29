@@ -132,10 +132,14 @@ try {
     await download(() => select("Base résumé PDF"), ".pdf", "%PDF-");
     await click("Profile sections");
     await select("Export tailored PDFs");
+    // The authenticated export renders several PDFs serially with a 120s
+    // budget. Allow response transfer within the client's 155s deadline.
+    const archiveStart = Date.now();
     const [prepared] = await Promise.all([
-      page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/profile/documents.zip?`)),
+      page.waitForResponse(res => res.url().startsWith(`${origin}/api/mobile/v1/profile/documents.zip?`), { timeout: 155000 }),
       click("Prepare ZIP"),
     ]);
+    console.log(`PDF archive response: ${Date.now() - archiveStart}ms`);
     if (prepared.status() !== 200) throw Error(`ZIP preparation failed: ${prepared.status()}`);
     await download(() => click("Save ZIP"), ".zip", "PK\x03\x04");
     await page.getByRole("tab", { name: "Docs", exact: true }).click({ timeout: 10000 });

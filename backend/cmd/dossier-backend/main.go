@@ -79,6 +79,9 @@ func run() (err error) {
 		if err := database.CheckStandaloneSchema(startupContext); err != nil {
 			return err
 		}
+		if configuration.WebDocumentAI {
+			database = database.WithWebDocumentAI(authenticator.Fingerprint())
+		}
 	}
 	if err := database.Migrate(startupContext, time.Now().UTC()); err != nil {
 		return fmt.Errorf("migrate database: %w", err)

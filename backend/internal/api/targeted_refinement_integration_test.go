@@ -49,6 +49,8 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 				t.Error("question prompt exceeded its scope or lost history")
 			} else {
 				switch input.Messages[len(input.Messages)-1].Content {
+				case "What should I ask at interview?":
+					// The browser fixture starts a fresh discussion.
 				case "What should I clarify?":
 					if !strings.Contains(string(raw), "About Summary: Prior request") || !strings.Contains(string(raw), "fixture fact") {
 						t.Error("missing prior message or fact")

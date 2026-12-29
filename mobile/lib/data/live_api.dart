@@ -2878,8 +2878,7 @@ class LiveApi {
     DocumentKind kind,
     String key,
   ) async {
-    if (device.browser ||
-        kind == DocumentKind.email ||
+    if (kind == DocumentKind.email ||
         !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
       throw const FormatException('Invalid document receipt.');
     }
@@ -2952,8 +2951,7 @@ class LiveApi {
     String? revision,
     String? text,
   }) async {
-    if (device.browser ||
-        (text == null) != (revision == null) ||
+    if ((text == null) != (revision == null) ||
         !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
       throw const FormatException('Invalid question request.');
     }

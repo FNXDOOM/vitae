@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'document_lock.dart'
+    if (dart.library.js_interop) 'document_lock_web.dart';
 import 'live_api.dart';
 
 enum RegenerationAttemptPhase {
@@ -222,35 +225,59 @@ class RegenerationAttemptStore {
     FlutterSecureStorage? storage,
     RegenerationAttemptStoreQueue? queue,
     this.wholeDocument = false,
+    this.webScope,
   }) : _storage = storage ?? FlutterSecureStorage(),
        _queue = queue ?? RegenerationAttemptStoreQueue.shared;
 
   static const storageKey = 'dossier.regeneration.attempts.v1';
   final bool wholeDocument;
-  String get _key => wholeDocument ? 'dossier.document.ai.v1' : storageKey;
-  RegenerationAttemptStore forDocuments() => RegenerationAttemptStore(
+  final String? webScope;
+  String get _key => !wholeDocument
+      ? storageKey
+      : webScope == null
+      ? 'dossier.document.ai.v1'
+      : 'dossier.document.ai.web.v1.$webScope';
+  RegenerationAttemptStore forDocuments({
+    Device? device,
+    String? profile,
+    String? application,
+  }) => RegenerationAttemptStore(
     storage: _storage,
     queue: _queue,
     wholeDocument: true,
+    webScope: device != null && device.browser
+        ? sha256
+              .convert(
+                utf8.encode(
+                  jsonEncode([
+                    device.origin.origin,
+                    device.deviceId,
+                    profile,
+                    application,
+                  ]),
+                ),
+              )
+              .toString()
+        : null,
   );
 
   final FlutterSecureStorage _storage;
   final RegenerationAttemptStoreQueue _queue;
 
-  Future<T> _serialized<T>(Future<T> Function() action) => _queue.run(action);
+  Future<T> _serialized<T>(Future<T> Function() action) =>
+      _queue.run(() => webScope == null ? action() : withDocumentLock(action));
 
   Future<List<RegenerationAttemptRecord>> readAll() =>
-      _serialized(() async => List.unmodifiable(await _readAllUnlocked()));
+      _queue.run(() async => List.unmodifiable(await _readAllUnlocked()));
 
-  // Only for a definitive refusal of the initial question POST. A failed
+  // Only for a definitive refusal of the initial document POST. A failed
   // lookup or a lost response cannot establish that the job never started.
-  Future<void> rejectQuestionStart(
+  Future<void> rejectDocumentStart(
     RegenerationAttemptRecord saved,
     LiveError refusal,
   ) => _serialized(() async {
     saved.validate();
     if (!wholeDocument ||
-        saved.scope.kind != RegenerationKind.question ||
         saved.phase != RegenerationAttemptPhase.starting ||
         !const {
           400,
@@ -262,7 +289,7 @@ class RegenerationAttemptStore {
           415,
           422,
         }.contains(refusal.status)) {
-      throw StateError('Question outcome is not a confirmed refusal.');
+      throw StateError('Document outcome is not a confirmed refusal.');
     }
     final records = await _readAllUnlocked();
     final index = _scopeIndex(records, saved.scope);
@@ -271,7 +298,7 @@ class RegenerationAttemptStore {
         records[index].phase != saved.phase ||
         records[index].expectedDocumentRevision !=
             saved.expectedDocumentRevision) {
-      throw StateError('Question request changed.');
+      throw StateError('Document request changed.');
     }
     records.removeAt(index);
     await _writeAllUnlocked(records);
@@ -443,7 +470,12 @@ class RegenerationAttemptStore {
 
   Future<List<RegenerationAttemptRecord>> _readAllUnlocked() async {
     final raw = await _storage.read(key: _key);
-    if (raw == null) return const <RegenerationAttemptRecord>[];
+    if (raw == null) {
+      if (webScope != null && await _storage.containsKey(key: _key)) {
+        throw const FormatException('Unreadable browser request.');
+      }
+      return const <RegenerationAttemptRecord>[];
+    }
     final dynamic decoded;
     try {
       decoded = jsonDecode(raw);
@@ -474,14 +506,16 @@ class RegenerationAttemptStore {
     return records;
   }
 
-  Future<void> _writeAllUnlocked(List<RegenerationAttemptRecord> records) =>
-      _storage.write(
-        key: _key,
-        value: jsonEncode({
-          'version': 1,
-          'attempts': records.map((record) => record.toJson()).toList(),
-        }),
-      );
+  Future<void> _writeAllUnlocked(List<RegenerationAttemptRecord> records) {
+    if (webScope != null && records.isEmpty) return _storage.delete(key: _key);
+    return _storage.write(
+      key: _key,
+      value: jsonEncode({
+        'version': 1,
+        'attempts': records.map((record) => record.toJson()).toList(),
+      }),
+    );
+  }
 }
 
 void _expectFields(Json data, Set<String> fields) {

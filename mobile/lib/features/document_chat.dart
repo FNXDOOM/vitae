@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
@@ -124,7 +125,11 @@ class _DocumentChatState extends State<DocumentChatScreen> {
           ),
           if (m.target != null) Text('About: ${m.target}'),
           const SizedBox(height: 8),
-          SelectableText(m.text),
+          // Keep the reply readable in Web semantics before it receives focus.
+          if (kIsWeb)
+            SelectionArea(child: Text(m.text))
+          else
+            SelectableText(m.text),
           if (m.undone)
             const Text('Changes undone')
           else if (m.revision != null && widget.writable())

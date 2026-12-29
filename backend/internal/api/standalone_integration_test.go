@@ -452,12 +452,23 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		VALUES ('web-mail','web-gmail','web-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, decisionStamp)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	// Keep the journey bounded, including the archive's separate client deadline.
+	budget := 90 * time.Second
+	if e.server.config.PDFArchive {
+		budget += 155 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), budget)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts", "standalone-web-test.mjs"), server.URL)
 	cmd.Stdin = strings.NewReader(fixturePassword)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("live Flutter browser: %v\n%s", err, output)
+	} else if e.server.config.PDFArchive {
+		for _, line := range strings.Split(string(output), "\n") {
+			if strings.HasPrefix(line, "PDF archive response: ") {
+				t.Log(line)
+			}
+		}
 	}
 	var dismissed bool
 	var edited bool

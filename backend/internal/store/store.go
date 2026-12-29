@@ -32,9 +32,10 @@ var (
 
 // Store owns a bounded connection pool and its SQL dialect.
 type Store struct {
-	db                *sql.DB
-	dialect           Dialect
-	searchEnvironment func(string) string
+	db                     *sql.DB
+	dialect                Dialect
+	searchEnvironment      func(string) string
+	webDocumentFingerprint string
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -13,7 +12,7 @@ import (
 // Whole-document work can start with no document. Its attempt phase, not
 // Job.status or the current document revision, records the durable outcome.
 func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobScope, now time.Time) (string, error) {
-	if scope.TokenID == "" || strings.HasPrefix(scope.TokenID, "web_") {
+	if !s.acceptsDocumentOwner(scope.TokenID) {
 		return "", ErrUnauthorized
 	}
 	if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter && scope.Kind != QuestionScope {
@@ -35,7 +34,7 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 		if err != nil {
 			return notFoundOrWrap("document job", err)
 		}
-		if !matchesDocumentJob(input.Raw, scope) {
+		if !matchesDocumentJob(input.Raw, scope) || !s.matchesDocumentBinding(input.Raw, scope.TokenID, scope.JobID) {
 			return ErrNotFound
 		}
 		return nil
@@ -51,7 +50,7 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 // receipt never authorizes issuing a replacement command.
 func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobScope, key string, now time.Time) (DocumentStartResult, error) {
 	var result DocumentStartResult
-	if scope.TokenID == "" || strings.HasPrefix(scope.TokenID, "web_") {
+	if !s.acceptsDocumentOwner(scope.TokenID) {
 		return result, ErrUnauthorized
 	}
 	digest, err := domain.CanonicalMobileJSONHash([]string{"document-ai", scope.TokenID, key})
@@ -77,7 +76,7 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 			return notFoundOrWrap("document receipt", err)
 		}
 		var saved documentJobInput
-		if !matchesDocumentJob(raw.Raw, scope) || json.Unmarshal(raw.Raw, &saved) != nil || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID {
+		if !matchesDocumentJob(raw.Raw, scope) || json.Unmarshal(raw.Raw, &saved) != nil || saved.WebBinding != s.webDocumentBinding(scope.TokenID, id) || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID {
 			return ErrNotFound
 		}
 		request := DocumentStartRequest{Scope: scope, Operation: "generate", IdempotencyKey: key,
@@ -129,6 +128,13 @@ func documentAIPhase(phase string) string {
 	default:
 		return "UNKNOWN"
 	}
+}
+
+func (s *Store) matchesDocumentBinding(raw []byte, token, job string) bool {
+	var input struct {
+		WebBinding string `json:"webBinding"`
+	}
+	return json.Unmarshal(raw, &input) == nil && input.WebBinding == s.webDocumentBinding(token, job)
 }
 
 // Match documentScope's strict keys, including the required nullable original.

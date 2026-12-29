@@ -24,6 +24,10 @@ func (s *Server) documentLookupReady() bool {
 	return s.config.Standalone && s.config.DocumentAILookup && s.documentAIAllowed(http.MethodGet)
 }
 
+func (s *Server) documentClientAllowed(identity domain.Identity) bool {
+	return !identity.Web || s.config.WebDocumentAI && s.config.FlutterDir != "" && s.documentLookupReady()
+}
+
 type documentAIInput struct {
 	Operation                   string          `json:"operation"`
 	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
@@ -62,7 +66,7 @@ type documentAIStatus struct {
 }
 
 func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
-	if !s.documentAIAllowed(r.Method) || identityFrom(r).Web {
+	if !s.documentAIAllowed(r.Method) || !s.documentClientAllowed(identityFrom(r)) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}

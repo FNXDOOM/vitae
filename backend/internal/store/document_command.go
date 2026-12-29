@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/randomid"
 )
@@ -39,6 +40,29 @@ type DocumentStartResult struct {
 }
 
 var ErrDocumentReplayExpired = errors.New("document job expired")
+
+// Distinguish paused browser work before applying the queue limit. Authorization
+// still requires the receipt, session and binding for this specific job.
+const webDocumentJobPrefix = "job_web_"
+
+// Use the same scoped store for HTTP requests and workers. Neither a session
+// cookie nor the password fingerprint itself belongs in a durable job.
+func (s *Store) WithWebDocumentAI(fingerprint string) *Store {
+	scoped := *s
+	scoped.webDocumentFingerprint = fingerprint
+	return &scoped
+}
+
+func (s *Store) acceptsDocumentOwner(id string) bool {
+	return id != "" && (!strings.HasPrefix(id, "web_") || s.webDocumentFingerprint != "")
+}
+
+func (s *Store) webDocumentBinding(token, job string) string {
+	if !strings.HasPrefix(token, "web_") {
+		return ""
+	}
+	return auth.HashToken("web-document:" + s.webDocumentFingerprint + ":" + token + ":" + job)
+}
 
 func (request DocumentStartRequest) operationHash() (string, error) {
 	hash, err := domain.CanonicalMobileJSONHash(documentCommandInput{
@@ -80,7 +104,7 @@ func (request DocumentStartRequest) matchesReceipt(binding string) bool {
 func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartRequest) (DocumentStartResult, error) {
 	var result DocumentStartResult
 	request.Request = documentTrim(request.Request)
-	if strings.HasPrefix(request.Scope.TokenID, "web_") {
+	if !s.acceptsDocumentOwner(request.Scope.TokenID) {
 		return result, ErrUnauthorized
 	}
 	if err := validateDocumentStart(request); err != nil {
@@ -188,7 +212,11 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		if err != nil {
 			return err
 		}
-		jobID, err := randomid.New("job_")
+		prefix := "job_"
+		if strings.HasPrefix(request.Scope.TokenID, "web_") {
+			prefix = webDocumentJobPrefix
+		}
+		jobID, err := randomid.New(prefix)
 		if err != nil {
 			return err
 		}
@@ -198,6 +226,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			ExpectedRevision: request.ExpectedRevision, Original: request.Original,
 		}
 		input := documentJobInput{
+			WebBinding:    s.webDocumentBinding(request.Scope.TokenID, jobID),
 			ApplicationID: request.Scope.ApplicationID,
 			Source:        documentSource{ProfileID: request.Scope.ProfileID, Revision: documentRevisionUTC(appUpdated.Time)},
 			MobileScope:   mobile,
@@ -301,6 +330,7 @@ type documentJobInput struct {
 	Mode          string              `json:"mode,omitempty"`
 	MessageID     string              `json:"messageId,omitempty"`
 	HistoryHash   string              `json:"historyHash,omitempty"`
+	WebBinding    string              `json:"webBinding,omitempty"`
 }
 
 func documentRevisionUTC(value time.Time) string {

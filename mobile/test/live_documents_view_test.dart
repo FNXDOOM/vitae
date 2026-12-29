@@ -587,6 +587,65 @@ void main() {
     },
   );
 
+  test(
+    'browser recovery records stay with the original session and application',
+    () async {
+      var session = 'web_0123456789abcdef0123456789abcdef';
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/browser/v1/session');
+          return reply({'id': session});
+        }),
+      );
+      addTearDown(api.close);
+      final original = await api.browserSession();
+      final store = RegenerationAttemptStore(queue: regenerationQueue);
+      RegenerationAttemptStore saved(
+        Device device, [
+        String profile = 'p1',
+        String application = 'app-1',
+      ]) => store.forDocuments(
+        device: device,
+        profile: profile,
+        application: application,
+      );
+      final record = RegenerationAttemptRecord(
+        scope: RegenerationAttemptScope.fromDevice(
+          original,
+          'p1',
+          'app-1',
+          RegenerationKind.resume,
+          'generate',
+        ),
+        expectedDocumentRevision: '2026-12-19T13:34:56.123Z',
+        idempotencyKey: 'browser-request-00001',
+        jobId: null,
+        phase: RegenerationAttemptPhase.starting,
+      );
+      await saved(original).create(record);
+      expect(await saved(original, 'p2').readAll(), isEmpty);
+      expect(await saved(original, 'p1', 'app-2').readAll(), isEmpty);
+      expect(await store.forDocuments().readAll(), isEmpty);
+      session = 'web_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      expect(await saved(await api.browserSession()).readAll(), isEmpty);
+      await expectLater(
+        saved(
+          original,
+        ).rejectDocumentStart(record, const LiveError('Unavailable', 503)),
+        throwsStateError,
+      );
+      expect(
+        (await saved(original).readAll()).single.sameAttempt(record),
+        isTrue,
+      );
+      await saved(
+        original,
+      ).rejectDocumentStart(record, const LiveError('Stale', 409));
+      expect(await saved(original).readAll(), isEmpty);
+    },
+  );
+
   testWidgets('Ask recovers only the original job after viewer restart', (
     tester,
   ) async {

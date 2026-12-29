@@ -1,0 +1,103 @@
+// Exercise a lost response on a disposable loopback server with a local provider.
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const origin = process.argv[2];
+if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error("Expected local Go fixture");
+const browser = await chromium.launch();
+try {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  const errors = [];
+  let starts = 0, status, key, scope;
+  const question = "/api/mobile/v1/applications/app-sent/document-chat/questions";
+  page.on("pageerror", error => errors.push(error.message));
+  await context.route("**/*", async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) {
+      errors.push("External request");
+      return route.abort();
+    }
+    if (url.pathname !== question) return route.continue();
+    const headers = req.headers();
+    if (headers.authorization || !headers["x-vitae-web-session"] || !headers["idempotency-key"]) {
+      errors.push("Missing browser request scope");
+      return route.abort();
+    }
+    if (req.method() === "POST") {
+      if (++starts !== 1) return route.abort();
+      key = headers["idempotency-key"];
+      scope = headers["x-vitae-web-session"];
+      const response = await route.fetch({ maxRedirects: 0 });
+      status = response.status();
+      return route.abort();
+    }
+    if (req.method() !== "GET" || req.postData() || key !== headers["idempotency-key"] || scope !== headers["x-vitae-web-session"]) {
+      errors.push("Recovery changed the original key or session");
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const click = name => button(name).click({ timeout: 10000 });
+  const open = async tab => {
+    await tab.locator("flt-semantics-placeholder").evaluate(node => node.click());
+    await tab.getByRole("tab", { name: "Docs", exact: true }).click({ timeout: 10000 });
+    await tab.getByRole("button", { name: /Review documents for Forma Studio/ }).click({ timeout: 10000 });
+  };
+  await page.goto(origin);
+  await page.getByLabel("Password").fill(readFileSync(0, "utf8"));
+  await click("Sign in");
+  await open(page);
+  // In a restricted browser, failure to reserve local storage must stop a
+  // fresh request before POST. Restore normal browser APIs by reloading.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "locks", { value: undefined });
+  });
+  await click("Ask about this job");
+  await page.getByRole("textbox", { name: /Your question/ }).fill("Do not send without a lock.", { timeout: 10000 });
+  await click("Ask");
+  await page.getByText(/Could not save the request\. Nothing was sent/).waitFor({ timeout: 10000 });
+  if (starts || await button("Find request").count()) throw Error("Unreserved request escaped");
+  await page.reload();
+  await open(page);
+  const other = await context.newPage();
+  other.on("pageerror", error => errors.push(error.message));
+  await other.setViewportSize({ width: 390, height: 844 });
+  await other.goto(origin);
+  await open(other);
+  await other.getByRole("button", { name: "Ask about this job", exact: true }).click({ timeout: 10000 });
+  await other.getByRole("textbox", { name: /Your question/ }).fill("Do not submit this stale tab.", { timeout: 10000 });
+  await page.bringToFront();
+  await click("Ask about this job");
+  await page.getByRole("textbox", { name: /Your question/ }).fill("What should I ask at interview?", { timeout: 10000 });
+  await click("Ask");
+  await button("Find request").waitFor({ timeout: 10000 });
+  if (status !== 202) throw Error(`Expected an accepted question, received ${status}`);
+  await other.bringToFront();
+  await other.getByRole("button", { name: "Ask", exact: true }).press("Enter", { timeout: 10000 });
+  await other.getByRole("button", { name: "Find request", exact: true }).waitFor({ timeout: 10000 });
+  await other.close();
+  await page.reload();
+  await open(page);
+  const [lookup] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === question, { timeout: 12000 }),
+    click("Find request"),
+  ]);
+  if (lookup.status() !== 200) throw Error(`Lookup failed: ${lookup.status()}`);
+  if ((await lookup.json()).status !== "DONE") await click("Check status");
+  await page.getByText("Answer saved in Document conversation.").waitFor({ timeout: 10000 });
+  const [chat] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === question.replace("/questions", ""), { timeout: 10000 }),
+    click("Document conversation"),
+  ]);
+  if (chat.status() !== 200 || !(await chat.json()).items.some(item => item.role === "AI" && item.text === "Ask about team size.")) {
+    throw Error(`Missing answer in conversation: ${chat.status()}`);
+  }
+  await page.getByText("Latest messages first").waitFor({ timeout: 10000 });
+  await page.getByRole("group", { name: /^Vitae.*Ask about team size\.$/s }).waitFor({ timeout: 10000 });
+  if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
+} finally {
+  await browser.close();
+}
