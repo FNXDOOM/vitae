@@ -144,7 +144,8 @@ map(detail, "restoreUnit", next, "documents/{kind}/changes", "live_documents_vie
 map(detail, "addLetterParagraph leaveOutUnit moveUnit putBackTrimmed", next, "documents/{kind}/changes", "live_documents_view", "TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place)");
 map(detail, "followBaseSections setApplicationSections", next, "applications/{id}/draft-sections", "resume_sections", "TestStandaloneDraftSections (unsent drafts only)");
 map(detail, "setApplicationTheme setFollowThemeLayout setShowPhoto", next, "applications/{id}/draft-appearance", "draft_appearance", "TestStandaloneDraftAppearance (unsent drafts only)");
-map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage undoMessage setInterviewDate", next);
+map(detail, "undoMessage", next, "document-chat", "document_chat", "TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions)");
+map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage setInterviewDate", next);
 map(`${app}applications/[id]/part-actions`, "addEntryFromProfile addPartToProfile addResumeEntry addResumeSection", next);
 map(`${app}jobs/actions`, "acceptArbeitsagenturNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}jobs/actions`, "addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go, "workspace", "workspace_postings", "TestWorkspaceRecords (stored results; explicit filtered IDs)");

@@ -44,6 +44,14 @@ With document writes enabled, set `DOSSIER_GO_DRAFT_PARTS=true` to advertise `do
 
 Refresh both application and document revisions after writes. A change to an unsent document invalidates an earlier first-send approval, including a manual edit, version restore, unit regeneration, generation or refinement. Read the latest draft before approving it again.
 
+### Read a document conversation and undo a reply
+
+`DOSSIER_GO_DOCUMENT_CHAT=true` enables **Docs → Document conversation** (`documents.chat`) in standalone mode. The conversation shows saved questions, replies and target labels, with up to 50 messages per page. Read-only devices can browse without receiving undo controls. This requires no AI worker. Starting a conversation with a provider is a separate workflow.
+
+With `DOSSIER_GO_DOCUMENT_WRITES=true`, writable sessions can select **Undo reply** (`documents.undoMessage`). Confirm the affected documents and any change in letter tone. The server compares the saved reply with the current text and verification notes, checks for competing writers, saves any missing history baselines and restores all affected units in one transaction. The original reply stays visible as undone. A stale confirmation, malformed edits, later active tone change or previously undone reply cannot overwrite the current documents. No mail is sent.
+
+`GET /api/mobile/v1/applications/{id}/document-chat?profileId=…` returns an optional `before` cursor and session-bound undo revisions. The POST to the same path accepts the message ID, revision and explicit confirmation with an `Idempotency-Key`. After a lost response, use **Retry undo** before leaving, or reopen the conversation to check the result. To roll back, disable the chat flag, restart and serve matching assets. Keep message, receipt and version rows.
+
 ### Restore related versions
 
 With standalone document writes enabled, `DOSSIER_GO_DOCUMENT_RESTORE=true` adds **Document history** under **Docs** for writable sessions (`documents.restoreGroup`). **Go back to this** restores the listed résumé, cover letter or email versions together. **Undo latest change** is available when each affected document has a previous version. Check the version numbers before confirming. The list uses the legacy grouping rule: adjacent saves within three seconds with the same cause and detail, at most one version per document. A grouped restore records its changes at one time even when the originals have different dates. This view covers document versions; questions and replies without a version are separate.

@@ -413,11 +413,15 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.GoDocumentWrites = true
 	e.server.config.DraftParts = true
 	e.server.config.DocumentRestore = true
+	e.server.config.DocumentChat = true
 	seedCustomSections(t, e)
 	e.database.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"createdAt","updatedAt")
 		VALUES ('web-style','profile-1','Designer','Paper Works','Designer','DRAFT',?,?)`, decisionStamp, decisionStamp)
 	e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
 		VALUES ('web-resume','web-style','RESUME','[{"id":"summary","label":"Summary","text":"Draft proof"},{"id":"custom-entry:custom-item-original","label":"Award","text":"Previous wording"}]',?)`, decisionStamp)
+	e.database.Exec(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"createdAt")
+		VALUES ('web-reply','web-style','AI','Changed the introduction.',`+e.database.JSONPlaceholder()+`,?)`,
+		`[{"document":"RESUME","unitId":"summary","text":"Draft proof","previousText":"Earlier introduction"}]`, decisionStamp)
 	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
 		renderer, err := pdf.NewChromium(executable, 25*time.Second)
 		if err != nil {
@@ -450,10 +454,12 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	var dismissed bool
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=6
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=7
+		AND EXISTS(SELECT 1 FROM "ChatMessage" WHERE id='web-reply' AND undone=true)
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'undoMessage:%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'document-restore:%')=2
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-resume' AND operation LIKE 'document-change:%')=2
-		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND trimmed IS NULL AND CAST(units AS TEXT) LIKE '%Draft proof%')
+		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND trimmed IS NULL AND CAST(units AS TEXT) LIKE '%Earlier introduction%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'customFormat:%')=1`).Scan(&formatted); err != nil || !formatted {
 		t.Fatal("browser document changes and two restores did not commit once each with history", err)
 	}

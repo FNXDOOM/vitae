@@ -98,6 +98,8 @@ Widget viewerApp(
   bool parts = false,
   bool undoRewrite = false,
   bool restoreGroup = false,
+  bool chat = false,
+  bool undoMessage = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -134,6 +136,8 @@ Widget viewerApp(
           parts: parts,
           undoRewrite: undoRewrite,
           restoreGroup: restoreGroup,
+          chat: chat,
+          undoMessage: undoMessage,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -753,6 +757,101 @@ void main() {
         ],
       });
       expect(reads, 3);
+    },
+  );
+
+  testWidgets(
+    'document conversation pages, confirms tone and retries the same undo',
+    (tester) async {
+      final posts = <http.Request>[];
+      final replyData = {
+        'id': 'reply',
+        'role': 'AI',
+        'text': 'Reworded the opening.',
+        'undone': false,
+        'createdAt': '2026-12-20T09:30:00Z',
+        'undoRevision': 'a' * 64,
+        'documents': ['RESUME', 'COVER_LETTER'],
+        'tone': 'FORMAL',
+        'previousTone': 'WARM',
+      };
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            posts.add(r);
+            return posts.length == 1 ? reply({}, 408) : http.Response('', 204);
+          }
+          if (r.url.path.endsWith('/documents')) {
+            return reply({
+              'items': [documentSummary()],
+            });
+          }
+          expect(r.url.path, '/api/mobile/v1/applications/app-1/document-chat');
+          if (r.url.queryParameters['before'] == 'reply') {
+            return reply({
+              'items': [
+                {
+                  'id': 'user',
+                  'text': 'Change the opening.',
+                  'role': 'USER',
+                  'createdAt': '2026-12-20T09:29:00Z',
+                  'undone': false,
+                },
+              ],
+            });
+          }
+          return reply({
+            'items': [replyData],
+            'before': 'reply',
+          });
+        }),
+      );
+      addTearDown(api.close);
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(viewerApp(api, chat: true));
+      await tester.pumpAndSettle();
+      await tap('Document conversation');
+      expect(find.text('Undo reply'), findsNothing);
+      await tap('Older messages');
+      expect(find.text('Change the opening.'), findsOneWidget);
+      await tap('Newer messages');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        viewerApp(
+          api,
+          chat: true,
+          undoMessage: true,
+          writeRevision: '2026-12-21T09:00:00Z',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap('Document conversation');
+      await tap('Undo reply');
+      expect(find.textContaining('FORMAL → WARM'), findsOneWidget);
+      await tap('Cancel');
+      expect(posts, isEmpty);
+      await tap('Undo reply');
+      await tap('Confirm undo');
+      await tap('Retry undo');
+      expect(posts, hasLength(2));
+      expect(posts.first.bodyBytes, posts.last.bodyBytes);
+      expect(jsonDecode(posts.first.body), {
+        'messageId': 'reply',
+        'revision': 'a' * 64,
+        'confirm': true,
+      });
+      expect(posts.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        posts.first.headers['Idempotency-Key'],
+        posts.last.headers['Idempotency-Key'],
+      );
+      expect(find.text('Resume'), findsOneWidget);
     },
   );
 

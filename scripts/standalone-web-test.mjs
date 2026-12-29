@@ -220,6 +220,21 @@ try {
     }
     await page.getByRole("button", { name: new RegExp(`Resume.*${count + 1} versions`, "s") }).waitFor({ timeout: 10000 });
   }
+  await click("Document conversation");
+  await click("Undo reply");
+  await click("Cancel");
+  await click("Undo reply");
+  const [undo] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/document-chat?") && res.request().method() === "POST"),
+    synced(),
+    click("Confirm undo"),
+  ]);
+  const undoBody = JSON.parse(undo.request().postData());
+  if (undo.status() !== 204 || undoBody.messageId !== "web-reply" || !undoBody.confirm ||
+      !undo.request().headers()["idempotency-key"] || !undo.request().headers()["x-vitae-web-session"]) {
+    throw Error(`Reply undo failed: ${undo.status()}`);
+  }
+  await page.getByRole("button", { name: /Resume.*7 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

@@ -273,6 +273,43 @@ enum DocumentKind {
   }
 }
 
+@immutable
+class DocumentMessage {
+  DocumentMessage.fromJson(Json data)
+    : id = data['id'] as String,
+      role = data['role'] as String,
+      text = data['text'] as String,
+      target = data['target'] as String?,
+      createdAt = DateTime.parse(data['createdAt'] as String).toLocal(),
+      undone = data['undone'] as bool,
+      revision = data['undoRevision'] as String?,
+      tone = data['tone'] as String?,
+      previousTone = data['previousTone'] as String?,
+      documents = List.unmodifiable([
+        for (final name in (data['documents'] as List? ?? const []))
+          DocumentKind.fromWireName(name as String),
+      ]) {
+    if (id.isEmpty ||
+        !const {'USER', 'AI'}.contains(role) ||
+        revision != null &&
+            (role != 'AI' ||
+                undone ||
+                documents.isEmpty ||
+                documents.toSet().length != documents.length ||
+                !RegExp(r'^[0-9a-f]{64}$').hasMatch(revision!)) ||
+        (tone == null) != (previousTone == null)) {
+      throw const FormatException('Invalid document message.');
+    }
+  }
+  final String id, role, text;
+  final DateTime createdAt;
+  final bool undone;
+  final String? target, revision, tone, previousTone;
+  final List<DocumentKind> documents;
+}
+
+typedef DocumentChatPage = ({List<DocumentMessage> items, String? before});
+
 enum RegenerationKind {
   resume('RESUME'),
   coverLetter('COVER_LETTER');
@@ -2804,6 +2841,54 @@ class LiveApi {
     );
     if (result.jobId != jobId) throw const FormatException('Job changed.');
     return result;
+  }
+
+  Future<DocumentChatPage> documentMessages(
+    Device device,
+    String profile,
+    String applicationId,
+    String? before,
+  ) async {
+    final data = await _request(
+      'GET',
+      'applications/${Uri.encodeComponent(applicationId)}/document-chat',
+      device: device,
+      query: {'profileId': profile, 'before': ?before},
+    );
+    final items = _decodeRequiredList<DocumentMessage>(
+      data['items'],
+      (v) => DocumentMessage.fromJson(v as Json),
+    );
+    final next = data['before'] as String?;
+    if (items.length > 50 ||
+        items.map((m) => m.id).toSet().length != items.length ||
+        next != null &&
+            (items.isEmpty || next != items.last.id || next == before)) {
+      throw const FormatException('Invalid chat page.');
+    }
+    return (items: items, before: next);
+  }
+
+  Future<void> undoMessage(
+    Device device,
+    String profile,
+    String applicationId,
+    String key,
+    DocumentMessage message,
+  ) async {
+    await _request(
+      'POST',
+      'applications/${Uri.encodeComponent(applicationId)}/document-chat',
+      device: device,
+      query: {'profileId': profile},
+      headers: {'Idempotency-Key': key},
+      body: {
+        'messageId': message.id,
+        'revision': message.revision!,
+        'confirm': true,
+      },
+      expectedStatuses: const {204},
+    );
   }
 
   Future<void> restoreDocuments(

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'pdf_proof.dart';
 import 'draft_appearance.dart';
 import 'document_history.dart';
+import 'document_chat.dart';
 import 'resume_sections.dart';
 
 import '../data/demo_data.dart';
@@ -26,6 +27,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.parts = false,
     this.undoRewrite = false,
     this.restoreGroup = false,
+    this.chat = false,
+    this.undoMessage = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -55,6 +58,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool parts;
   final bool undoRewrite;
   final bool restoreGroup;
+  final bool chat, undoMessage;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -159,6 +163,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.parts != widget.parts ||
         oldWidget.undoRewrite != widget.undoRewrite ||
         oldWidget.restoreGroup != widget.restoreGroup ||
+        oldWidget.chat != widget.chat ||
+        oldWidget.undoMessage != widget.undoMessage ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -1096,6 +1102,50 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
   }
 
+  Future<void> _chat() async {
+    final scope = widget;
+    final generation = _scopeGeneration;
+    bool current() =>
+        mounted &&
+        generation == _scopeGeneration &&
+        widget.chat &&
+        scope.isScopeCurrent?.call() != false;
+    bool writable() =>
+        current() &&
+        widget.undoMessage &&
+        _canChange &&
+        _manual == null &&
+        !_reading;
+    if (!current() || _reading) return;
+    var attempted = false;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => DocumentChatScreen(
+          current: current,
+          writable: writable,
+          load: (before) => scope.api.documentMessages(
+            scope.device,
+            scope.profile,
+            scope.applicationId,
+            before,
+          ),
+          undo: (key, message) {
+            attempted = true;
+            return scope.api.undoMessage(
+              scope.device,
+              scope.profile,
+              scope.applicationId,
+              key,
+              message,
+            );
+          },
+        ),
+      ),
+    );
+    if (attempted && current()) _refreshAllDocuments();
+  }
+
   Future<void> _history(List<DocumentSummary> documents) async {
     final generation = _scopeGeneration;
     final scope = widget;
@@ -1137,6 +1187,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ),
     );
     if (!attempted || !current()) return;
+    _refreshAllDocuments();
+  }
+
+  void _refreshAllDocuments() {
     _invalidatePreview();
     setState(() {
       _regenerationStates.removeWhere(
@@ -1470,6 +1524,12 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         const SizedBox(height: 12),
         if (_wholeMessage != null) Text(_wholeMessage!),
         if (_reading) const LinearProgressIndicator(),
+        if (widget.chat)
+          TextButton.icon(
+            icon: const Icon(Icons.forum_outlined),
+            onPressed: _reading || _manual != null ? null : _chat,
+            label: const Text('Document conversation'),
+          ),
         if (widget.gmail || widget.calendar)
           Wrap(
             children: [

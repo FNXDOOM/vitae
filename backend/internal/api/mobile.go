@@ -507,6 +507,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 			}
 		}
 	}
+	if s.config.Standalone && s.config.DocumentChat {
+		allowed["documents.chat"] = true
+		if s.config.GoDocumentWrites && !identity.ReadOnly {
+			allowed["documents.undoMessage"] = true
+		}
+	}
 	if s.documentWritesReady() && !identity.ReadOnly {
 		allowed["documents.change"] = true
 		if s.config.Standalone && s.config.DocumentRestore {

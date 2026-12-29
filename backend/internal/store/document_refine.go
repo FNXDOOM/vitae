@@ -40,11 +40,13 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	}
 	var leftAlone []string
 	appliedReferences := make([]refinedReference, 0, len(answer.Edits))
-	appliedEdits := make([]DocumentEdit, 0, len(answer.Edits))
+	appliedEdits := make([]savedChatEdit, 0, len(answer.Edits))
+	seen := map[string]bool{}
 	for _, edit := range answer.Edits {
-		if edit.Document != execution.Scope.Kind {
+		if edit.Document != execution.Scope.Kind || seen[edit.UnitID] {
 			return ErrConflict
 		}
+		seen[edit.UnitID] = true
 		found := -1
 		for index := range units {
 			if units[index].ID == edit.UnitID {
@@ -60,25 +62,17 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			continue
 		}
 		appliedReferences = append(appliedReferences, refinedReference{Document: edit.Document, UnitID: edit.UnitID})
-		edit.PreviousUnverified = units[found].Unverified
-		appliedEdits = append(appliedEdits, edit)
+		unit := &units[found]
+		edit.PreviousUnverified = unit.Unverified
+		lines := &chatLineHistory{Before: unit.Serves}
+		updateServesAfterEdit(unit, edit.Text, edit.Serves)
+		lines.After = unit.Serves
+		unit.Text, unit.Unverified = edit.Text, edit.Unverified
+		appliedEdits = append(appliedEdits, savedChatEdit{DocumentEdit: edit, Lines: lines})
 	}
-	answer.Edits = appliedEdits
 	note := ""
 	if len(leftAlone) > 0 {
 		note = " I left " + humanSeries(leftAlone) + " as " + map[bool]string{true: "it is: it", false: "they are: they"}[len(leftAlone) == 1] + " changed while I was working."
-	}
-	for _, edit := range answer.Edits {
-		for index := range units {
-			if units[index].ID != edit.UnitID || units[index].Text != edit.PreviousText {
-				continue
-			}
-			unit := &units[index]
-			updateServesAfterEdit(unit, edit.Text, edit.Serves)
-			unit.Text = edit.Text
-			unit.Unverified = edit.Unverified
-			break
-		}
 	}
 	after, err := json.Marshal(units)
 	if err != nil {
@@ -127,12 +121,12 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			return err
 		}
 	}
-	editsJSON, err := json.Marshal(answer.Edits)
+	editsJSON, err := json.Marshal(appliedEdits)
 	if err != nil {
 		return err
 	}
 	var editPayload any
-	if len(answer.Edits) > 0 {
+	if len(appliedEdits) > 0 {
 		editPayload = string(editsJSON)
 	}
 	messageID, err := randomid.New("chat_")

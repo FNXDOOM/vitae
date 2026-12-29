@@ -39,6 +39,7 @@ class _Transport extends http.BaseClient {
     final change =
         request.method == 'POST' &&
         (request.url.path.endsWith('/changes') ||
+            request.url.path.endsWith('/document-chat') ||
             request.url.path.endsWith('/document-restore'));
     final decision =
         request.method == 'POST' && request.url.path.contains('/agent-drafts/');
@@ -62,7 +63,9 @@ class _Transport extends http.BaseClient {
       await response.stream.drain<void>();
       throw http.ClientException('Lost decision acknowledgement');
     }
-    if (change && loseNextEdit && response.statusCode == 200) {
+    if (change &&
+        loseNextEdit &&
+        (response.statusCode == 200 || response.statusCode == 204)) {
       loseNextEdit = false;
       await response.stream.drain<void>();
       throw http.ClientException('Lost document acknowledgement');
@@ -388,6 +391,17 @@ void main() {
         expect(transport.attempts[4], transport.attempts[5]);
         await tap(t, find.text('Resume'));
         await wait(t, find.text(replacement));
+        await tap(t, find.text('Document conversation'));
+        await tap(t, find.text('Undo reply'));
+        transport.loseNextEdit = true;
+        await tap(t, find.text('Confirm undo'));
+        await tap(t, find.text('Retry undo'));
+        await wait(t, find.text('Resume'));
+        expect(transport.attempts, hasLength(8));
+        expect(transport.attempts[6], transport.attempts[7]);
+        await tap(t, find.text('Document conversation'));
+        await wait(t, find.text('Changes undone'));
+        expect(find.text('Undo reply'), findsNothing);
       },
     );
     return;

@@ -252,6 +252,8 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 			return !s.config.Standalone || !s.config.DraftSections
 		case "document-restore":
 			return !s.config.Standalone || !s.config.GoDocumentWrites || !s.config.DocumentRestore
+		case "document-chat":
+			return !s.config.Standalone || !s.config.DocumentChat || method != http.MethodGet && !s.config.GoDocumentWrites
 		case "gmail":
 			return !s.savedMailReady()
 		case "calendar":

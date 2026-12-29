@@ -551,6 +551,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _capabilities['documents.parts'] == true,
       undoRewrite: !kIsWeb && _capabilities['documents.undoRewrite'] == true,
       restoreGroup: _capabilities['documents.restoreGroup'] == true,
+      chat: _capabilities['documents.chat'] == true,
+      undoMessage: _capabilities['documents.undoMessage'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
@@ -614,6 +616,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.parts == next.parts &&
         open.undoRewrite == next.undoRewrite &&
         open.restoreGroup == next.restoreGroup &&
+        open.chat == next.chat &&
+        open.undoMessage == next.undoMessage &&
         (!(next.appearance || next.sections) ||
             open.application.revision == next.application.revision) &&
         open.gmail == next.gmail &&
@@ -738,6 +742,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       parts: scope.parts,
       undoRewrite: scope.undoRewrite,
       restoreGroup: scope.restoreGroup,
+      chat: scope.chat,
+      undoMessage: scope.undoMessage,
       generateRevision: scope.generate ? item.revision : null,
       pdf: scope.pdf,
       styles: proof && scope.styles,
@@ -2236,6 +2242,8 @@ class _LiveDetailsScope {
     required this.parts,
     required this.undoRewrite,
     required this.restoreGroup,
+    required this.chat,
+    required this.undoMessage,
     required this.generate,
     required this.pdf,
     required this.styles,
@@ -2269,6 +2277,7 @@ class _LiveDetailsScope {
   final bool parts;
   final bool undoRewrite;
   final bool restoreGroup;
+  final bool chat, undoMessage;
   final bool generate;
   final bool pdf;
   final bool styles;

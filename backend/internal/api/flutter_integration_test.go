@@ -39,6 +39,10 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.GoDocumentWrites = true
 	e.server.config.UndoRewrite = true
 	e.server.config.DocumentRestore = true
+	e.server.config.DocumentChat = true
+	e.database.Exec(`INSERT INTO "ChatMessage"(id,"applicationId",role,text,edits,"createdAt")
+		VALUES ('native-reply','app-sent','AI','Shortened the subject.',`+e.database.JSONPlaceholder()+`,?)`,
+		`[{"document":"EMAIL","unitId":"subject","text":"Hello","previousText":"Earlier subject"}]`, e.database.Now)
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
 	token := e.issueToken(t, false)
@@ -83,6 +87,13 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)
 	}
 	var receipts int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'undoMessage:%' AND "resourceId"='app-sent'`).Scan(&receipts); err != nil || receipts != 1 {
+		t.Fatal("lost message undo receipt", receipts, err)
+	}
+	email, err := db.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindEmail)
+	if err != nil || len(email.Units) != 1 || email.Units[0].Text != "Earlier subject" || email.VersionCount != 2 {
+		t.Fatal("message undo readback", err)
+	}
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-restore:%'`).Scan(&receipts); err != nil || receipts != 1 {
 		t.Fatal("lost group restore receipt", receipts, err)
 	}

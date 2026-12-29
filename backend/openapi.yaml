@@ -2672,6 +2672,88 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/mobile/v1/applications/{id}/document-chat:
+    get:
+      tags: [Mobile]
+      summary: Read saved document conversations, newest first
+      description: Requires documents.chat. Use the returned before value as the next page cursor. Private edit payloads and job input are never returned.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - name: before
+          in: query
+          schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
+      responses:
+        '200':
+          description: One page. An undo revision is scoped to the viewer and must be rechecked on submission.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  before: { type: string }
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, role, text, createdAt, undone]
+                      properties:
+                        id: { type: string }
+                        role: { type: string, enum: [USER, AI] }
+                        text: { type: string }
+                        target: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        undone: { type: boolean }
+                        undoRevision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                        documents:
+                          type: array
+                          uniqueItems: true
+                          maxItems: 3
+                          items: { $ref: '#/components/schemas/DocumentKind' }
+                        tone: { type: string }
+                        previousTone: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      tags: [Mobile]
+      summary: Undo all changes in one saved AI reply
+      description: Requires documents.undoMessage and explicit confirmation. A changed unit, tone revision, or document head cancels the entire undo. Use the original request key and body after an uncertain response.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [messageId, revision, confirm]
+              properties:
+                messageId: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                confirm: { type: boolean, enum: [true] }
+      responses:
+        '204':
+          description: Undone or previously undone by this request. Refresh the application and documents.
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/document-restore:
     post:
       tags: [Mobile]
@@ -4516,6 +4598,8 @@ components:
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
         documents.parts: { type: boolean, default: false, description: Manage saved draft parts and letter paragraphs. }
         documents.restoreGroup: { type: boolean, default: false, description: Restore a group of document versions atomically. }
+        documents.chat: { type: boolean, default: false, description: Read saved conversations for visible applications. }
+        documents.undoMessage: { type: boolean, default: false, description: Confirm an atomic undo of a saved AI reply. }
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }

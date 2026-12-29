@@ -4,6 +4,7 @@ package store_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -143,6 +144,17 @@ func checkRefine(t *testing.T, draft bool) {
 	// overwrite it, and a stale request does not expose job result content.
 	if _, err := e.Store.CompleteDocument(t.Context(), execution, store.DocumentAnswer{Reply: "late", PromptVersion: "late"}, e.Now.Add(4*time.Second)); err == nil {
 		t.Fatal("stale completion was accepted")
+	}
+	messages, err := e.Store.DocumentMessages(t.Context(), "document-token", "profile-1", "app-sent", "", e.Now.Add(5*time.Second), true)
+	if err != nil || len(messages.Items) != 2 || messages.Items[0].UndoRevision == "" || messages.Items[0].ID != outcome.MessageID {
+		t.Fatal("missing undo for committed refinement", err)
+	}
+	if _, err := e.Store.UndoMessage(t.Context(), "document-token", "profile-1", "app-sent", "undo-real-refinement", outcome.MessageID, messages.Items[0].UndoRevision, e.Now.Add(6*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
+	if err != nil || !reflect.DeepEqual(restored.Units, doc.Units) || !reflect.DeepEqual(restored.Trimmed, doc.Trimmed) {
+		t.Fatal("reply undo lost verification notes, line mappings or omissions", err)
 	}
 }
 

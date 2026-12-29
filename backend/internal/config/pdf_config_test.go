@@ -97,6 +97,16 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("group restore without writes")
 	}
 	delete(env, "DOSSIER_GO_DOCUMENT_RESTORE")
+	env["DOSSIER_GO_DOCUMENT_CHAT"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DocumentChat || cfg.GoDocumentWrites || cfg.IndependentDocumentAI {
+		t.Fatal("chat history must work without writes or a provider", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("chat in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	delete(env, "DOSSIER_GO_DOCUMENT_CHAT")
 	env["DOSSIER_GO_CUSTOM_SECTION_FORMAT"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("format without custom section access")
