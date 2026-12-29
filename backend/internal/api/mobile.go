@@ -473,6 +473,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		allowed["documents.aiLookup"] = true
 	}
 	allowed["documents.refine"] = allowed["documents.generate"]
+	if s.emailRefinementReady() && documentClient {
+		allowed["documents.emailAIStatus"] = true
+		if allowed["documents.refine"] {
+			allowed["documents.refineEmail"] = true
+		}
+	}
 	if s.config.Standalone && s.config.DocumentChat && s.config.TargetedRefinement && allowed["documents.refine"] {
 		allowed["documents.refineUnit"] = true
 	}

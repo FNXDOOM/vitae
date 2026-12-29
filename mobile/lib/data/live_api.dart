@@ -313,6 +313,7 @@ typedef DocumentChatPage = ({List<DocumentMessage> items, String? before});
 enum RegenerationKind {
   resume('RESUME'),
   coverLetter('COVER_LETTER'),
+  email('EMAIL'),
   question('QUESTION');
 
   const RegenerationKind(this.wireName);
@@ -336,7 +337,7 @@ enum RegenerationKind {
   bool allowsUnit(String unitId) {
     if (unitId.isEmpty || unitId.length > 200) return false;
     return switch (this) {
-      RegenerationKind.question => false,
+      RegenerationKind.question || RegenerationKind.email => false,
       RegenerationKind.resume => !const [
         'publication:',
         'certification:',
@@ -353,13 +354,14 @@ enum RegenerationKind {
   }
 }
 
-bool canRefineUnit(DocumentKind kind, String id) =>
-    RegenerationKind.fromDocumentKind(kind)?.allowsUnit(id) == true &&
-    !id.startsWith('custom-') &&
-    !id.startsWith('publication:') &&
-    !id.startsWith('certification:') &&
-    !const {'date', 'sender', 'signature'}.contains(id) &&
-    !id.contains('\u0000');
+bool canRefineUnit(DocumentKind kind, String id) => kind == DocumentKind.email
+    ? id == 'subject' || id == 'body'
+    : RegenerationKind.fromDocumentKind(kind)?.allowsUnit(id) == true &&
+          !id.startsWith('custom-') &&
+          !id.startsWith('publication:') &&
+          !id.startsWith('certification:') &&
+          !const {'date', 'sender', 'signature'}.contains(id) &&
+          !id.contains('\u0000');
 
 enum VersionCause {
   written('WRITTEN'),
@@ -2838,7 +2840,7 @@ class LiveApi {
     String? instruction,
     String? targetUnitId,
   }) async {
-    if (kind == DocumentKind.email ||
+    if (kind == DocumentKind.email && original == null ||
         targetUnitId != null &&
             (original?.units?.any((u) => u.id == targetUnitId) != true ||
                 !canRefineUnit(kind, targetUnitId)) ||
@@ -2878,8 +2880,7 @@ class LiveApi {
     DocumentKind kind,
     String key,
   ) async {
-    if (kind == DocumentKind.email ||
-        !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
+    if (!RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
       throw const FormatException('Invalid document receipt.');
     }
     return DocumentAIResult(

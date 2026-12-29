@@ -575,6 +575,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       changeInterview: _capabilities['calendar.change'] == true,
       refine: _capabilities['documents.refine'] == true,
       refineUnit: _capabilities['documents.refineUnit'] == true,
+      refineEmail:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.refineEmail'] == true,
+      emailAIStatus: _capabilities['documents.emailAIStatus'] == true,
       writeRevision: _capabilities['documents.change'] == true
           ? item.revision
           : null,
@@ -659,6 +664,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             open.application.revision == next.application.revision) &&
         open.refine == next.refine &&
         open.refineUnit == next.refineUnit &&
+        open.refineEmail == next.refineEmail &&
+        open.emailAIStatus == next.emailAIStatus &&
         open.regenerationStatusEnabled == next.regenerationStatusEnabled &&
         open.regenerationEnabled == next.regenerationEnabled) {
       return;
@@ -783,6 +790,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       calendar: !proof && scope.calendar,
       refineRevision: scope.refine ? item.revision : null,
       refineUnit: scope.refineUnit,
+      refineEmail: scope.refineEmail,
+      emailAIStatus: scope.emailAIStatus,
       onRestore: () => unawaited(_run(_sync)),
       regenerationEnabled: scope.regenerationEnabled,
       regenerationStatusEnabled: scope.regenerationStatusEnabled,
@@ -2363,6 +2372,8 @@ class _LiveDetailsScope {
     required this.changeInterview,
     required this.refine,
     required this.refineUnit,
+    required this.refineEmail,
+    required this.emailAIStatus,
   });
 
   final LiveApi api;
@@ -2400,6 +2411,8 @@ class _LiveDetailsScope {
   final bool changeInterview;
   final bool refine;
   final bool refineUnit;
+  final bool refineEmail;
+  final bool emailAIStatus;
 }
 
 class _DraftDialog extends StatefulWidget {

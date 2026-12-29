@@ -99,9 +99,8 @@ func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time, units, documen
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id,j.status FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId" WHERE j.status='RUNNING'
 		AND ((? AND j.type='regenerate-unit') OR (? AND j.type IN ('write-document','refine')))
-		AND (? OR substr(j.id,1,?)<>?)
-		AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id AND a."supersededAt" IS NULL)`),
-		units, documents, s.webDocumentFingerprint != "", len(webDocumentJobPrefix), webDocumentJobPrefix)
+		`+enabledDocumentJobs+` AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id AND a."supersededAt" IS NULL)`),
+		units, documents, s.webDocumentFingerprint != "", s.emailRefinement)
 	if err != nil {
 		return err
 	}

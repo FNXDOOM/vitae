@@ -486,6 +486,28 @@ void main() {
         expect(await whole.readAll(), isEmpty);
         await tap(t, find.text('Document conversation'));
         await wait(t, find.text('Ask about team size.'));
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.byTooltip('Close documents'));
+        await tap(t, find.text('Tile Workshop'));
+        await tap(t, find.text('Email'));
+        await wait(t, find.text('Original subject'));
+        expect(find.text('Refine this part'), findsNWidgets(2));
+        await tap(t, find.text('Refine this part').first);
+        await t.enterText(
+          find.byType(TextField).last,
+          'Shorten the application subject',
+        );
+        transport.loseNextDocumentStart = true;
+        await tap(t, find.text('Start'));
+        await tap(t, find.text('Find request'));
+        expect(transport.lookupKey, transport.lostStartKey);
+        if (find.text('Check status').evaluate().isNotEmpty) {
+          await tap(t, find.text('Check status'));
+        }
+        await wait(t, find.text('New subject'));
+        expect(find.text('Original body'), findsOneWidget);
+        expect(await whole.readAll(), isEmpty);
       },
     );
     return;

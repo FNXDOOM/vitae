@@ -15,7 +15,11 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 	if !s.acceptsDocumentOwner(scope.TokenID) {
 		return "", ErrUnauthorized
 	}
-	if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter && scope.Kind != QuestionScope {
+	if scope.Kind == domain.DocumentKindEmail {
+		if !s.emailRefinement || !emailJob(scope.JobID) {
+			return "", ErrNotFound
+		}
+	} else if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter && scope.Kind != QuestionScope {
 		return "", ErrNotFound
 	}
 	var phase sql.NullString
@@ -76,6 +80,9 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 			return notFoundOrWrap("document receipt", err)
 		}
 		var saved documentJobInput
+		if scope.Kind == domain.DocumentKindEmail && (!s.emailRefinement || !emailJob(id)) {
+			return ErrNotFound
+		}
 		if !matchesDocumentJob(raw.Raw, scope) || json.Unmarshal(raw.Raw, &saved) != nil || saved.WebBinding != s.webDocumentBinding(scope.TokenID, id) || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID {
 			return ErrNotFound
 		}

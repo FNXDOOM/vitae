@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -34,8 +35,13 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		return err
 	}
 	units := rewriteUnits(source.units.Raw)
-	if units == nil {
+	original := rewriteUnits(execution.OriginalUnits)
+	if units == nil || original == nil {
 		return ErrConflict
+	}
+	claimed := make(map[string]domain.DocumentUnit, len(original))
+	for _, u := range original {
+		claimed[u.ID] = u
 	}
 	before, err := json.Marshal(units)
 	if err != nil {
@@ -69,7 +75,12 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		if !validBasicText(edit.Text, 50000) {
 			return ErrValidation
 		}
-		if units[found].Text != edit.PreviousText {
+		if edit.Document == domain.DocumentKindEmail && !validEmailEdit(edit.UnitID, edit.Text) {
+			return ErrValidation
+		}
+		// A verification or line-mapping change is also a concurrent edit,
+		// even if an older writer left the document timestamp untouched.
+		if units[found].Text != edit.PreviousText || !reflect.DeepEqual(units[found], claimed[edit.UnitID]) {
 			leftAlone = append(leftAlone, unitName(units[found]))
 			continue
 		}
@@ -93,8 +104,16 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	changed := string(before) != string(after)
 	if changed {
 		revision := nextEntryRevision(now, docRevision.Time)
-		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Document" SET units=`+s.jsonPlaceholder()+`,"updatedAt"=?
-			WHERE id=? AND "updatedAt"=?`), string(after), timestampArg(s.dialect, revision), execution.Original.ID, timestampArg(s.dialect, docRevision.Time))); err != nil {
+		// CompleteDocument already holds the SQLite writer lock when
+		// checkDocumentSource compares the decoded revision. A text predicate
+		// here would reject equivalent Z, offset and Unix millisecond rows.
+		query := `UPDATE "Document" SET units=` + s.jsonPlaceholder() + `,"updatedAt"=? WHERE id=? AND "applicationId"=? AND kind=?`
+		args := []any{string(after), timestampArg(s.dialect, revision), execution.Original.ID, execution.Scope.ApplicationID, string(execution.Scope.Kind)}
+		if s.dialect == DialectPostgres {
+			query += ` AND "updatedAt"=?`
+			args = append(args, docRevision.Time)
+		}
+		if err := oneRow(tx.ExecContext(ctx, s.rebind(query), args...)); err != nil {
 			return err
 		}
 		state := map[string]any{"trimmed": nil}
@@ -108,6 +127,11 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		stateJSON, err := json.Marshal(state)
 		if err != nil {
 			return err
+		}
+		if execution.Scope.Kind == domain.DocumentKindEmail {
+			if err := s.preserveEmailDraft(ctx, tx, execution.Original.ID, rewriteUnits(before), state, revision); err != nil {
+				return err
+			}
 		}
 		versionID, err := randomid.New("ver_")
 		if err != nil {
@@ -144,7 +168,11 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		}
 		editPayload = string(editsJSON)
 	}
-	messageID, err := randomid.New("chat_")
+	prefix := "chat_"
+	if execution.Scope.Kind == domain.DocumentKindEmail {
+		prefix = emailReplyPrefix
+	}
+	messageID, err := randomid.New(prefix)
 	if err != nil {
 		return err
 	}

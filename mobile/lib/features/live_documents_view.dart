@@ -30,6 +30,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.chat = false,
     this.undoMessage = false,
     this.refineUnit = false,
+    this.refineEmail = false,
+    this.emailAIStatus = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -64,6 +66,8 @@ class LiveDocumentsView extends StatefulWidget {
   final bool restoreGroup;
   final bool chat, undoMessage;
   final bool refineUnit;
+  final bool refineEmail;
+  final bool emailAIStatus;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -109,6 +113,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   final _versionsFutures = <DocumentKind, Future<List<VersionSummary>>>{};
   final _versionFutures = <String, Future<VersionDetail>>{};
   final _expandedDocuments = <DocumentKind>{};
+  DocumentKind? _refreshedByAI;
   final _expandedVersions = <DocumentKind, Set<String>>{};
   final _regenerationStates = <String, _RegenerationState>{};
   final _savedPending = <String, RegenerationAttemptRecord>{};
@@ -173,6 +178,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.chat != widget.chat ||
         oldWidget.undoMessage != widget.undoMessage ||
         oldWidget.refineUnit != widget.refineUnit ||
+        oldWidget.refineEmail != widget.refineEmail ||
+        oldWidget.emailAIStatus != widget.emailAIStatus ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -184,6 +191,19 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             widget.regenerationStatusEnabled ||
         oldWidget.regenerationEnabled != widget.regenerationEnabled;
     if (!scopeChanged) return;
+    // A successful draft change also advances the application revision.
+    // Keep the open document visible, but discard all old content and edits.
+    final refreshed = _refreshedByAI;
+    _refreshedByAI = null;
+    final reopen =
+        refreshed != null &&
+        _expandedDocuments.contains(refreshed) &&
+        widget.enabled &&
+        identical(oldWidget.api, widget.api) &&
+        identical(oldWidget.device, widget.device) &&
+        oldWidget.profile == widget.profile &&
+        oldWidget.applicationId == widget.applicationId &&
+        oldWidget.refineRevision != widget.refineRevision;
     _cancelRegeneration();
     _regenerationStoreBlocked = false;
     final documents = widget.enabled
@@ -195,6 +215,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       _versionFutures.clear();
       _expandedDocuments.clear();
       _expandedVersions.clear();
+      if (reopen) {
+        _expandedDocuments.add(refreshed);
+        _ensureDetail(refreshed);
+      }
       _documentsFuture = documents;
     });
     if (widget.enabled) {
@@ -320,6 +344,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       'Questions have no document.',
     ),
     RegenerationKind.resume => DocumentKind.resume,
+    RegenerationKind.email => DocumentKind.email,
     RegenerationKind.coverLetter => DocumentKind.coverLetter,
   };
 
@@ -966,6 +991,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       widget.documentAIStatusEnabled &&
+      (saved.scope.kind != RegenerationKind.email || widget.emailAIStatus) &&
       (saved.scope.kind != RegenerationKind.question ||
           widget.documentAILookup) &&
       (saved.phase == RegenerationAttemptPhase.pending ||
@@ -979,6 +1005,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     RegenerationAttemptRecord? saved,
   }) async {
     final ask = kind == null;
+    if (kind == DocumentKind.email &&
+        saved == null &&
+        (detail == null || !_canRefineEmail(detail))) {
+      return;
+    }
     if (ask &&
         (detail != null ||
             target != null ||
@@ -1053,7 +1084,13 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                       const Text(
                         "Your AI provider will receive this part, your profile and job details. Only this part can change.",
                       ),
-                    if (!ask && target == null)
+                    if (kind == DocumentKind.email)
+                      Text(
+                        target == null
+                            ? 'Your provider will receive the subject, message, profile, job details and instructions. The recipient stays unchanged. No email will be sent.'
+                            : 'The recipient stays unchanged. No email will be sent.',
+                      ),
+                    if (!ask && target == null && kind != DocumentKind.email)
                       const Text(
                         'Your provider will receive the document, profile, job details and instructions to revise this draft.',
                       ),
@@ -1104,6 +1141,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             application,
             kind == null
                 ? RegenerationKind.question
+                : kind == DocumentKind.email
+                ? RegenerationKind.email
                 : RegenerationKind.fromDocumentKind(kind)!,
             ask
                 ? 'ask'
@@ -1181,7 +1220,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           );
         }
       } on LiveError catch (error) {
-        if (saved != null || !ask && !device.browser) rethrow;
+        if (saved != null ||
+            !ask && !device.browser && kind != DocumentKind.email) {
+          rethrow;
+        }
         await store.rejectDocumentStart(record, error);
         if (current()) {
           setState(() {
@@ -1216,6 +1258,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           );
         } else {
           _refreshDocument(kind);
+          _refreshedByAI = kind;
           widget.onRestore?.call();
         }
       }
@@ -1826,8 +1869,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               'Check whether your answer is ready.',
             RegenerationAttemptPhase.starting when _canCheckDocument(record) =>
               'Check whether Vitae received your request. This will not send it again.',
-            RegenerationAttemptPhase.pending
-                when !widget.documentAIStatusEnabled =>
+            RegenerationAttemptPhase.pending when !_canCheckDocument(record) =>
               'Status checks are disabled. Your document request is saved on this device.',
             RegenerationAttemptPhase.pending =>
               'Check whether the ${_kindLabel(_documentKind(record.scope.kind))} is ready.',
@@ -2017,7 +2059,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 10),
-        if (widget.refineRevision != null && kind != DocumentKind.email)
+        if (widget.refineRevision != null &&
+            (kind != DocumentKind.email || _canRefineEmail(detail)))
           TextButton(
             onPressed: _canStartAI
                 ? () => _documentAI(kind, detail: detail)
@@ -2292,6 +2335,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     ),
                   if (widget.refineUnit &&
                       widget.refineRevision != null &&
+                      (detail.kind != DocumentKind.email ||
+                          _canRefineEmail(detail)) &&
                       canRefineUnit(detail.kind, unit.id))
                     TextButton(
                       onPressed: _canStartAI
@@ -2313,6 +2358,17 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ],
     );
   }
+
+  bool _canRefineEmail(DocumentDetail detail) =>
+      widget.refineEmail &&
+      widget.emailAIStatus &&
+      widget.documentAILookup &&
+      detail.units?.length == 3 &&
+      detail.units!.map((u) => u.id).toSet().containsAll({
+        'to',
+        'subject',
+        'body',
+      });
 
   bool _canUndoRewrite(DocumentKind kind) =>
       widget.undoRewrite &&

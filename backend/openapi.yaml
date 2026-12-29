@@ -3080,11 +3080,11 @@ paths:
     get:
       operationId: findDocumentAIRequest
       summary: Find a document job after losing its start response
-      description: Requires documents.aiLookup. Use the original pairing or enabled Web session and request key. A missing receipt cannot establish that a request failed. This lookup never creates or retries work.
+      description: Requires documents.aiLookup, plus documents.emailAIStatus for EMAIL. Use the original pairing or enabled Web session and request key. A missing receipt cannot establish that a request failed. This lookup never creates or retries work.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
-        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/DocumentKind' }
         - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
         - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
       responses:
@@ -3094,11 +3094,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       summary: Generate a missing document or refine a saved document or selected part
-      description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a configured worker. Web clients also require DOSSIER_GO_WEB_DOCUMENT_AI and lookup. Go persists commands before waking the worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
+      description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a configured worker. Web clients also require DOSSIER_GO_WEB_DOCUMENT_AI and lookup. EMAIL requires documents.refineEmail and an existing unsent draft. Only refine and refineUnit (subject or body) are accepted for EMAIL. The recipient cannot change and nothing is sent. Go persists commands before waking the worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
-        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/DocumentKind' }
         - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
         - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
       requestBody:
@@ -3163,11 +3163,11 @@ paths:
   /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}:
     get:
       summary: Check a whole-document job owned by this device
-      description: Standalone requires documents.aiStatus. The original pairing or enabled Web session may check its saved generation or refinement. A missing or unresolved attempt on an owned job returns UNKNOWN.
+      description: Standalone requires documents.aiStatus, plus documents.emailAIStatus for EMAIL. The original pairing or enabled Web session may check its saved generation or refinement. A missing or unresolved attempt on an owned job returns UNKNOWN.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
-        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/DocumentKind' }
         - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
         - { $ref: '#/components/parameters/RegenerationJobID' }
       responses:
@@ -4821,7 +4821,9 @@ components:
           example: false
           description: True when a signed bridge or fully configured independent unit executor exists and a writable personal device may use it. Standalone browser-cookie callers are excluded; read-only status for their own work may remain available.
         documents.refine: { type: boolean, example: false, description: Requires executor access for this writable pairing or Web session. Status checks do not grant new work. }
-        documents.refineUnit: { type: boolean, default: false, description: Request a change to one stored part of a résumé or cover letter with an instruction. }
+        documents.refineUnit: { type: boolean, default: false, description: Request a change to one editable stored part of an enabled document. }
+        documents.refineEmail: { type: boolean, default: false, description: Refine an existing unsent application email subject and body. }
+        documents.emailAIStatus: { type: boolean, default: false, description: Recover a scoped application email refinement by job ID or original request key. }
         pdf.export: { type: boolean, example: false, description: True only when PDF export is enabled and either the signed bridge or a configured standalone Chromium renderer is available. }
         pdf.base: { type: boolean, default: false, description: Independently enabled standalone base resume export. }
         pdf.archive: { type: boolean, default: false, description: Export eligible tailored PDFs in the selected profile. }

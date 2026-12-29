@@ -156,6 +156,8 @@ class RegenerationAttemptRecord {
     }
     if (scope.kind == RegenerationKind.question
         ? scope.unitId != 'ask'
+        : scope.kind == RegenerationKind.email
+        ? scope.unitId != 'refine'
         : !scope.kind.allowsUnit(scope.unitId)) {
       throw StateError('Invalid regeneration unit identifier.');
     }
@@ -373,7 +375,8 @@ class RegenerationAttemptStore {
   Future<RegenerationAttemptRecord> create(RegenerationAttemptRecord record) =>
       _serialized(() async {
         record.validate();
-        if (!wholeDocument && record.scope.kind == RegenerationKind.question) {
+        if (!wholeDocument &&
+            !record.scope.kind.allowsUnit(record.scope.unitId)) {
           throw StateError('Wrong attempt type.');
         }
         final records = await _readAllUnlocked();
@@ -495,7 +498,8 @@ class RegenerationAttemptStore {
         throw const FormatException('Malformed regeneration attempt record.');
       }
       final record = RegenerationAttemptRecord.fromJson(value);
-      if (!wholeDocument && record.scope.kind == RegenerationKind.question) {
+      if (!wholeDocument &&
+          !record.scope.kind.allowsUnit(record.scope.unitId)) {
         throw const FormatException('Wrong attempt type.');
       }
       if (records.any((existing) => existing.scope.sameScope(record.scope))) {

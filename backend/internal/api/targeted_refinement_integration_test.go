@@ -66,6 +66,18 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "  Ask about team size.  "}, "finish_reason": "stop"}}})
 			return
 		}
+		wholeEmail := strings.Contains(string(raw), "Revise the application email")
+		if wholeEmail || strings.Contains(string(raw), "Shorten the application subject") {
+			if err != nil || !strings.Contains(string(raw), "Original subject") || strings.Contains(string(raw), "private@example.invalid") || strings.Contains(string(raw), "Original body") != wholeEmail {
+				t.Error("email prompt exceeded target scope")
+			}
+			answer := `{"reply":"Updated the subject.","edits":[{"document":"EMAIL","unitId":"to","text":"bad@example.invalid"},{"document":"EMAIL","unitId":"subject","text":"New subject"},{"document":"EMAIL","unitId":"body","text":"Wrong body"}],"tone":"DIRECT","declined":false}`
+			if wholeEmail {
+				answer = strings.Replace(answer, "Wrong body", "Updated body", 1)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}, "finish_reason": "stop"}}})
+			return
+		}
 		if err != nil || strings.Contains(string(raw), "Led Go projects") || !strings.Contains(string(raw), "Only edit the selected unit") || !strings.Contains(string(raw), "Shorten this summary") {
 			t.Error("incorrect provider scope")
 		}

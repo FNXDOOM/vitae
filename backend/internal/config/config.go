@@ -40,6 +40,7 @@ type Config struct {
 	DocumentRestore               bool
 	DocumentChat                  bool
 	TargetedRefinement            bool
+	EmailRefinement               bool
 	DocumentQuestions             bool
 	PostingReply                  bool
 	MessageDrafts                 bool
@@ -205,6 +206,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DOCUMENT_RESTORE":        &configuration.DocumentRestore,
 		"DOSSIER_GO_DOCUMENT_CHAT":           &configuration.DocumentChat,
 		"DOSSIER_GO_TARGETED_REFINEMENT":     &configuration.TargetedRefinement,
+		"DOSSIER_GO_EMAIL_REFINEMENT":        &configuration.EmailRefinement,
 		"DOSSIER_GO_DOCUMENT_QUESTIONS":      &configuration.DocumentQuestions,
 		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_MESSAGE_DRAFTS":          &configuration.MessageDrafts,
@@ -361,6 +363,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.TargetedRefinement && (!configuration.DocumentChat || !configuration.IndependentDocumentAI) {
 		problems = append(problems, "DOSSIER_GO_TARGETED_REFINEMENT requires standalone document AI and DOSSIER_GO_DOCUMENT_CHAT")
+	}
+	if configuration.EmailRefinement && (!configuration.DocumentChat || !configuration.DocumentAILookup) {
+		problems = append(problems, "DOSSIER_GO_EMAIL_REFINEMENT requires standalone document chat and AI receipt lookup")
 	}
 	if configuration.DraftAppearance && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_APPEARANCE requires standalone mode")

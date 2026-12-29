@@ -123,7 +123,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 	if !isGenerate {
 		jobType = "refine"
 	}
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err = s.documentAITransaction(ctx, request.Scope.Kind, func(tx *sql.Tx) error {
 		if s.dialect == DialectPostgres {
 			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key); err != nil {
 				return err
@@ -182,8 +182,17 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 					return ErrConflict
 				}
 			} else {
-				if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || rewriteUnits(existingUnits.Raw) == nil {
+				parts := rewriteUnits(existingUnits.Raw)
+				if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || parts == nil {
 					return ErrConflict
+				}
+				if request.Scope.Kind == domain.DocumentKindEmail {
+					if err := s.checkEmailDraft(ctx, tx, request.Scope); err != nil {
+						return err
+					}
+					if !editableEmail(parts) {
+						return ErrConflict
+					}
 				}
 				originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)
 				if !existingRevision.Valid || existingRevision.Time.UnixMilli() != originalRevision.UnixMilli() {
@@ -212,11 +221,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		if err != nil {
 			return err
 		}
-		prefix := "job_"
-		if strings.HasPrefix(request.Scope.TokenID, "web_") {
-			prefix = webDocumentJobPrefix
-		}
-		jobID, err := randomid.New(prefix)
+		jobID, err := randomid.New(documentJobPrefix(request.Scope))
 		if err != nil {
 			return err
 		}
@@ -346,6 +351,10 @@ func validateDocumentStart(r DocumentStartRequest) error {
 	}
 	if r.Operation == "ask" {
 		if r.Scope.Kind != QuestionScope || r.TargetUnitID != "" || r.Original != nil || documentTrim(r.Request) == "" || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
+			return ErrValidation
+		}
+	} else if r.Scope.Kind == domain.DocumentKindEmail {
+		if r.Operation != "refine" || r.TargetUnitID != "" && !emailPart(r.TargetUnitID) {
 			return ErrValidation
 		}
 	} else if r.Scope.Kind != domain.DocumentKindResume && r.Scope.Kind != domain.DocumentKindCoverLetter {

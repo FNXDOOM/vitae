@@ -36,6 +36,7 @@ type Store struct {
 	dialect                Dialect
 	searchEnvironment      func(string) string
 	webDocumentFingerprint string
+	emailRefinement        bool
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.
@@ -133,19 +134,25 @@ func (s *Store) rebind(query string) string {
 }
 
 func (s *Store) inTransaction(ctx context.Context, operation func(*sql.Tx) error) error {
-	return s.runTransaction(ctx, nil, operation)
+	return s.runTransaction(ctx, nil, nil, operation)
 }
 
 // A send assembles one frozen copy across many queries. On PostgreSQL an
 // advisory lock can wait past the transaction's snapshot, so restart only
 // transactions known to have aborted, never an uncertain commit.
 func (s *Store) inApplicationTransaction(ctx context.Context, operation func(*sql.Tx) error) error {
+	return s.applicationTransactionWithLocks(ctx, nil, operation)
+}
+
+type transactionLocks func(context.Context, *sql.Tx) error
+
+func (s *Store) applicationTransactionWithLocks(ctx context.Context, locks transactionLocks, operation func(*sql.Tx) error) error {
 	if s.dialect != DialectPostgres {
-		return s.inTransaction(ctx, operation)
+		return s.runTransaction(ctx, nil, locks, operation)
 	}
 	options := &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
 	for attempt := 1; ; attempt++ {
-		err := s.runTransaction(ctx, options, operation)
+		err := s.runTransaction(ctx, options, locks, operation)
 		var state interface{ SQLState() string }
 		if !errors.As(err, &state) || state.SQLState() != "40001" {
 			return err
@@ -156,7 +163,7 @@ func (s *Store) inApplicationTransaction(ctx context.Context, operation func(*sq
 	}
 }
 
-func (s *Store) runTransaction(ctx context.Context, options *sql.TxOptions, operation func(*sql.Tx) error) (err error) {
+func (s *Store) runTransaction(ctx context.Context, options *sql.TxOptions, locks transactionLocks, operation func(*sql.Tx) error) (err error) {
 	transaction, err := s.db.BeginTx(ctx, options)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
@@ -177,6 +184,13 @@ func (s *Store) runTransaction(ctx context.Context, options *sql.TxOptions, oper
 		}
 		err = errors.Join(err, wrapped)
 	}()
+	// Only acquire table locks here. The lease query establishes the
+	// PostgreSQL repeatable-read snapshot, so later locks would be too late.
+	if locks != nil {
+		if err := locks(ctx, transaction); err != nil {
+			return err
+		}
+	}
 	if lease, ok := ctx.Value(workerLeaseKey{}).(workerLease); ok {
 		if err := s.checkWorkerLease(ctx, transaction, lease); err != nil {
 			return err

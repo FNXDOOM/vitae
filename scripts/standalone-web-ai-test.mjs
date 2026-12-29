@@ -97,6 +97,23 @@ try {
   }
   await page.getByText("Latest messages first").waitFor({ timeout: 10000 });
   await page.getByRole("group", { name: /^Vitae.*Ask about team size\.$/s }).waitFor({ timeout: 10000 });
+  await click("Back");
+  await click("Close documents");
+  await page.getByRole("button", { name: /Review documents for Tile Workshop/ }).click({ timeout: 10000 });
+  await page.getByRole("button", { name: /Email.*versions/s }).click({ timeout: 10000 });
+  await click("Refine with AI");
+  await page.getByRole("textbox", { name: /What should change/ }).fill("Revise the application email", { timeout: 10000 });
+  const [email] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai?") && r.request().method() === "POST"),
+    click("Start"),
+  ]);
+  if (email.status() !== 202 || email.request().postData().includes("private@example.invalid")) throw Error("Invalid email request");
+  const [result] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai/")),
+    click("Check status"),
+  ]);
+  if ((await result.json()).status !== "DONE") await click("Check status");
+  await button("Refine with AI").waitFor({ timeout: 10000 });
   if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
 } finally {
   await browser.close();

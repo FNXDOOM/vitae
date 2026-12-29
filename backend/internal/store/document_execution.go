@@ -83,8 +83,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 		WHERE j.type IN ('write-document','refine') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		AND (? OR substr(j.id,1,?)<>?)
-		ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", len(webDocumentJobPrefix), webDocumentJobPrefix, limit)
+		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +103,9 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 // construction and final-version comparison. No provider is constructed here.
 func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) (DocumentExecution, bool, error) {
 	var execution DocumentExecution
+	if emailJob(jobID) && !s.emailRefinement {
+		return execution, false, ErrUnauthorized
+	}
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
 		execution = DocumentExecution{}
 		var raw jsonColumn
@@ -131,6 +133,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return ErrUnauthorized
 		}
 		if strings.HasPrefix(jobID, webDocumentJobPrefix) != strings.HasPrefix(execution.Scope.TokenID, "web_") ||
+			emailJob(jobID) != (execution.Scope.Kind == domain.DocumentKindEmail) ||
 			input.WebBinding != s.webDocumentBinding(execution.Scope.TokenID, jobID) {
 			return errors.Join(ErrLegacyExecution, ErrUnauthorized)
 		}
@@ -145,6 +148,9 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		}
 		execution.ExpectedRevision = input.MobileScope.ExpectedRevision
 		execution.Original = input.MobileScope.Original
+		if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
+			return fmt.Errorf("%w: email job shape", ErrLegacyExecution)
+		}
 		if execution.Scope.Kind == QuestionScope {
 			if jobType != "refine" || input.Mode != "ask" || input.Target != nil || input.Viewing != "" || input.Kind != "" || execution.Original != nil ||
 				!validStoredID(input.MessageID, 100) || documentTrim(input.Request) == "" || utf16Units(input.Request) > 2000 || containsNUL(input.Request) {

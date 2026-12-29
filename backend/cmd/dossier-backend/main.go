@@ -82,6 +82,9 @@ func run() (err error) {
 		if configuration.WebDocumentAI {
 			database = database.WithWebDocumentAI(authenticator.Fingerprint())
 		}
+		if configuration.EmailRefinement {
+			database = database.WithEmailRefinement()
+		}
 	}
 	if err := database.Migrate(startupContext, time.Now().UTC()); err != nil {
 		return fmt.Errorf("migrate database: %w", err)

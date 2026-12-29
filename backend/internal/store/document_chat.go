@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
@@ -122,7 +123,11 @@ func parseChatEdits(raw []byte) []savedChatEdit {
 	seen := map[refinedReference]bool{}
 	for i, e := range edits {
 		ref := refinedReference{Document: e.Document, UnitID: e.UnitID}
-		if _, err := domain.ParseDocumentKind(string(e.Document)); err != nil || seen[ref] || !validStoredID(e.UnitID, 200) || !validBasicText(e.PreviousText, 10000) {
+		limit := 10000
+		if e.Document == domain.DocumentKindEmail && e.UnitID == "body" {
+			limit = 20000
+		}
+		if _, err := domain.ParseDocumentKind(string(e.Document)); err != nil || seen[ref] || !validStoredID(e.UnitID, 200) || !validBasicText(e.PreviousText, limit) {
 			return nil
 		}
 		seen[ref] = true
@@ -238,7 +243,12 @@ func (s *Store) UndoMessage(ctx context.Context, token, profile, app, key, messa
 		return false, err
 	}
 	var replay bool
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	var locks transactionLocks
+	emailReply := strings.HasPrefix(message, emailReplyPrefix)
+	if emailReply {
+		locks = s.lockEmailWriters
+	}
+	err = s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
 		scope, err := s.chatScopeTx(ctx, tx, token, profile, app, now, true)
 		if err != nil {
 			return err
@@ -257,6 +267,16 @@ func (s *Store) UndoMessage(ctx context.Context, token, profile, app, key, messa
 		}
 		if edits == nil || revision != m.UndoRevision {
 			return ErrConflict
+		}
+		if emailReply {
+			if err := s.checkEmailDraft(ctx, tx, domain.DocumentJobScope{ApplicationID: app, ProfileID: profile}); err != nil {
+				return err
+			}
+			for _, edit := range edits {
+				if edit.Document != domain.DocumentKindEmail || !validEmailEdit(edit.UnitID, edit.PreviousText) {
+					return ErrConflict
+				}
+			}
 		}
 		writes := make([]documentWrite, 0, len(m.Documents))
 		baseline := now.Truncate(time.Millisecond)

@@ -23,8 +23,8 @@ type refinementAnswer struct {
 }
 
 type RefinementInput struct {
-	Viewing        domain.DocumentKind
-	Resume, Letter []domain.DocumentUnit
+	Viewing               domain.DocumentKind
+	Resume, Letter, Email []domain.DocumentUnit
 }
 
 func refineComplete(ctx context.Context, provider Provider, input RefinementInput, profile *Profile, execution DocumentExecution, job documentJob, options TaskOptions) (DocumentAnswer, error) {
@@ -44,6 +44,17 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		servesRule, guidanceForTask("refine-chat", options), "Current letter tone: "+toneLabel(execution.Tone)+".", truthfulness(options.Strict),
 		candidateFacts(profile, execution.Facts), creativityRule(options), languageRule(options.Language), untrustedPostingRule, guidanceFor("house-style", options),
 	)
+	var emailPrompt string
+	if input.Viewing == domain.DocumentKindEmail {
+		looking = "the application email"
+		instructions = joinPrompt(instructions, "Only revise the supplied EMAIL subject or body. The subject must be one line. Never change the recipient or letter tone. No email will be sent.")
+		// Do not send recipient fields, labels or private verification metadata.
+		parts := make([]map[string]string, 0, len(input.Email))
+		for _, unit := range input.Email {
+			parts = append(parts, map[string]string{"id": unit.ID, "text": unit.Text})
+		}
+		emailPrompt = "The email's units:\n" + marshalIndent(parts)
+	}
 	if execution.TargetUnitID != "" {
 		instructions = joinPrompt(instructions, "Only edit the selected unit. Leave tone null. If the request needs another unit, decline and explain why.")
 		looking += " unit " + execution.TargetUnitID
@@ -53,6 +64,7 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		"The job:\n" + job.forResume(),
 		"The resume's units:\n" + marshalIndent(input.Resume),
 		"The cover letter's units:\n" + marshalIndent(input.Letter),
+		emailPrompt,
 		applicationFacts(execution.Facts),
 		"(I'm looking at " + looking + ".) " + execution.Request,
 	}
@@ -85,7 +97,7 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		if kind != input.Viewing || !store.EditableRefinementUnit(raw.UnitID) || execution.TargetUnitID != "" && raw.UnitID != execution.TargetUnitID {
 			continue
 		}
-		if unit, found := currentRefineUnit(kind, raw.UnitID, input.Resume, input.Letter); found {
+		if unit, found := input.currentUnit(raw.UnitID); found {
 			text := trim(raw.Text)
 			if text == "" || text == unit.Text || englishClosing && raw.UnitID == "sign-off" {
 				continue
@@ -108,13 +120,13 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	// synthesize a missing unit or replace a localized closing with English.
 	if englishClosing {
 		text := toneSignOff(output.Tone)
-		if unit, ok := currentRefineUnit(input.Viewing, "sign-off", input.Resume, input.Letter); ok && unit.Text != text {
+		if unit, ok := input.currentUnit("sign-off"); ok && unit.Text != text {
 			output.Edits = append(output.Edits, store.DocumentEdit{Document: input.Viewing, UnitID: unit.ID, Text: text, PreviousText: unit.Text, PreviousUnverified: unit.Unverified})
 		}
 	}
 	if options.Strict && len(output.Edits) > 0 {
 		// Only the units already in the approved prompt can back a claim.
-		evidence := strings.Join([]string{job.Posting, ownText(input.Resume), ownText(input.Letter)}, "\n")
+		evidence := strings.Join([]string{job.Posting, ownText(input.Resume), ownText(input.Letter), ownText(input.Email)}, "\n")
 		sources := guardSources(profile, job.extracted(), evidence, execution.Facts, time.Now().UTC())
 		for index := range output.Edits {
 			if id := output.Edits[index].UnitID; id == "sign-off" || isFrameUnit(id) {
@@ -129,12 +141,16 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	return output, nil
 }
 
-func currentRefineUnit(kind domain.DocumentKind, id string, resume, letter []domain.DocumentUnit) (domain.DocumentUnit, bool) {
-	units := resume
-	if kind == domain.DocumentKindCoverLetter {
-		units = letter
-	}
-	if kind != domain.DocumentKindResume && kind != domain.DocumentKindCoverLetter {
+func (input RefinementInput) currentUnit(id string) (domain.DocumentUnit, bool) {
+	var units []domain.DocumentUnit
+	switch input.Viewing {
+	case domain.DocumentKindResume:
+		units = input.Resume
+	case domain.DocumentKindCoverLetter:
+		units = input.Letter
+	case domain.DocumentKindEmail:
+		units = input.Email
+	default:
 		return domain.DocumentUnit{}, false
 	}
 	for _, unit := range units {

@@ -28,6 +28,10 @@ func (s *Server) documentClientAllowed(identity domain.Identity) bool {
 	return !identity.Web || s.config.WebDocumentAI && s.config.FlutterDir != "" && s.documentLookupReady()
 }
 
+func (s *Server) emailRefinementReady() bool {
+	return s.config.EmailRefinement && s.config.DocumentChat && s.documentLookupReady()
+}
+
 type documentAIInput struct {
 	Operation                   string          `json:"operation"`
 	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
@@ -76,8 +80,9 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 	if err != nil || len(query) != 1 || len(query["profileId"]) != 1 {
 		fields["profileId"] = "Choose one profile."
 	}
-	if kind != "RESUME" && kind != "COVER_LETTER" {
-		fields["kind"] = "Choose a resume or cover letter."
+	if kind == domain.DocumentKindEmail && !s.emailRefinementReady() {
+		w.WriteHeader(http.StatusNotFound)
+		return
 	}
 	command := map[string]any{"applicationId": app, "profileId": profile, "kind": kind}
 	job := r.PathValue("jobId")
@@ -101,8 +106,8 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 		command["original"] = input.Original
 		switch input.Operation {
 		case "generate":
-			if string(input.Original) != "null" || input.Request != nil {
-				fields["original"] = "Generation requires a missing document."
+			if string(input.Original) != "null" || input.Request != nil || kind == domain.DocumentKindEmail {
+				fields["original"] = "Generation requires a missing resume or cover letter."
 			}
 		case "refine", "refineUnit":
 			if input.Operation == "refineUnit" {
@@ -110,7 +115,11 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 					w.WriteHeader(http.StatusNotFound)
 					return
 				}
-				if !validRegenerationUnitID(input.TargetUnitID) || !regenerationUnitEligible(kind, input.TargetUnitID) {
+				eligible := regenerationUnitEligible(kind, input.TargetUnitID)
+				if kind == domain.DocumentKindEmail {
+					eligible = input.TargetUnitID == "subject" || input.TargetUnitID == "body"
+				}
+				if !validRegenerationUnitID(input.TargetUnitID) || !eligible {
 					fields["targetUnitId"] = "Choose one editable part."
 				}
 			}

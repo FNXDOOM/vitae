@@ -103,6 +103,7 @@ Widget viewerApp(
   String? postingRevision,
   bool undoMessage = false,
   bool refineUnit = false,
+  bool refineEmail = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -145,6 +146,8 @@ Widget viewerApp(
           postingRevision: postingRevision,
           undoMessage: undoMessage,
           refineUnit: refineUnit,
+          refineEmail: refineEmail,
+          emailAIStatus: refineEmail,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -797,6 +800,102 @@ void main() {
       isEmpty,
     );
     expect(find.textContaining('Refresh'), findsOneWidget);
+  });
+
+  testWidgets('email refinement excludes recipients and finds a lost request', (
+    tester,
+  ) async {
+    const rev = '2026-12-19T13:34:56.123Z';
+    final email = documentSummary('mail-1', 'EMAIL');
+    final pairing = Device(Uri.parse(server), 'device-token');
+    final posts = <http.Request>[];
+    var checks = 0;
+    final api = LiveApi(
+      server,
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/documents')) {
+          return reply({
+            'items': [email],
+          });
+        }
+        if (r.url.path.endsWith('/versions')) return reply({'items': []});
+        if (r.url.path.endsWith('/EMAIL/ai')) {
+          if (r.method == 'POST') {
+            posts.add(r);
+            throw http.ClientException('Lost acknowledgement');
+          }
+          checks++;
+          expect(
+            r.headers['Idempotency-Key'],
+            posts.single.headers['Idempotency-Key'],
+          );
+          return reply({'status': 'DONE', 'jobId': 'job_mail_test'});
+        }
+        return reply({
+          ...email,
+          'units': [
+            unit('private@example.invalid', 'to'),
+            unit(checks == 0 ? 'Hello' : 'Updated subject', 'subject'),
+            unit('Dear team', 'body'),
+          ],
+          'trimmed': null,
+        });
+      }),
+    );
+    addTearDown(api.close);
+    Future<void> tap(String label) async {
+      final control = find.text(label).first;
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(bool enabled) async {
+      await tester.pumpWidget(
+        viewerApp(
+          api,
+          aiRevision: rev,
+          refineUnit: true,
+          refineEmail: enabled,
+          device: pairing,
+          documentAILookup: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (find.text('Hello').evaluate().isEmpty) await tap('Email');
+    }
+
+    await open(false);
+    expect(find.text('Refine this part'), findsNothing);
+    expect(find.text('Refine with AI'), findsNothing);
+    await open(true);
+    expect(find.text('Refine this part'), findsNWidgets(2));
+    await tap('Refine with AI');
+    expect(find.textContaining('No email will be sent.'), findsOneWidget);
+    await tap('Cancel');
+    await tap('Refine this part');
+    await tester.enterText(find.byType(TextField), 'Shorten the subject');
+    await tap('Start');
+    expect(jsonDecode(posts.single.body)['targetUnitId'], 'subject');
+    expect(posts.single.body, isNot(contains('private@example.invalid')));
+    await tester.pumpWidget(const SizedBox());
+    await open(true);
+    await tap('Find request');
+    expect(checks, 1);
+    expect(posts, hasLength(1));
+    expect(find.text('Find request'), findsNothing);
+    await tester.pumpWidget(
+      viewerApp(
+        api,
+        aiRevision: '2026-12-19T14:34:56.123Z',
+        refineUnit: true,
+        refineEmail: true,
+        device: pairing,
+        documentAILookup: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Updated subject'), findsOneWidget);
   });
 
   testWidgets('targeted refinement confirms one stored part and guards scope', (

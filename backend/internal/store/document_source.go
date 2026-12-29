@@ -65,6 +65,17 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	if execution.Operation == DocumentAsk {
 		return execution.Scope.Kind != QuestionScope || execution.Original != nil || execution.TargetUnitID != "", current, nil
 	}
+	if execution.Scope.Kind == domain.DocumentKindEmail {
+		if !s.emailRefinement || execution.Operation != DocumentRefine || !emailJob(execution.Scope.JobID) {
+			return true, current, nil
+		}
+		if err := s.checkEmailDraft(ctx, tx, execution.Scope); err != nil {
+			if errors.Is(err, ErrConflict) {
+				return true, current, nil
+			}
+			return false, current, err
+		}
+	}
 	var id string
 	var units, trimmed jsonColumn
 	var revision nullTimestamp
@@ -88,8 +99,21 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	if docErr != nil {
 		return false, current, docErr
 	}
-	if execution.Original == nil || execution.Original.ID != id || rewriteUnits(units.Raw) == nil {
+	parts := rewriteUnits(units.Raw)
+	if execution.Original == nil || execution.Original.ID != id || parts == nil {
 		return true, current, nil
+	}
+	if execution.Scope.Kind == domain.DocumentKindEmail {
+		if !editableEmail(parts) {
+			return true, current, nil
+		}
+		if execution.OriginalUnits != nil {
+			currentTo, _ := findUnit(parts, "to")
+			claimedTo, found := findUnit(rewriteUnits(execution.OriginalUnits), "to")
+			if !found || !reflect.DeepEqual(currentTo, claimedTo) {
+				return true, current, nil
+			}
+		}
 	}
 	if execution.TargetUnitID != "" {
 		if _, ok := refinementTarget(units.Raw, execution.TargetUnitID); !ok {
@@ -206,7 +230,7 @@ func (s *Store) CheckDocumentSource(ctx context.Context, execution DocumentExecu
 
 func (s *Store) ReserveDocumentProvider(ctx context.Context, execution DocumentExecution, now time.Time) error {
 	var changed bool
-	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err := s.documentAITransaction(ctx, execution.Scope.Kind, func(tx *sql.Tx) error {
 		var err error
 		var source checkedDocument
 		changed, source, err = checkDocumentSource(ctx, tx, s, execution)
