@@ -227,7 +227,8 @@ func TestStandaloneDocumentPartsGroups(t *testing.T) {
 		{"id":"custom-entry:custom-item-foreign","label":"Other","text":"Other"},
 		{"id":"custom-entry:second","label":"Second","text":"Second"}
 	]' WHERE id='doc-resume'`)
-	_, parts, err := db.Store.GetDraftDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume, db.Now)
+	_, editor, err := db.Store.GetEditorDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume, store.EditorOptions{Parts: true}, db.Now)
+	parts := editor.Parts
 	if err != nil || parts == nil || len(parts.Moves) != 5 || len(parts.Moves["experience:vol"]) != 0 || len(parts.Moves["custom-entry:custom-item-foreign"]) != 0 || !slices.Equal(parts.Moves["experience:b"], []string{"earlier", "later"}) {
 		t.Fatal("incorrect editor moves", parts, err)
 	}

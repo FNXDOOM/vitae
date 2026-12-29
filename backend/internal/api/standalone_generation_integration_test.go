@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/ai"
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 )
 
@@ -156,6 +158,120 @@ func TestStandaloneUnitGenerationSurvivesCancelledClient(t *testing.T) {
 	if replay.Body.Len() == 0 || bytes.Contains(replay.Body.Bytes(), []byte("Current summary")) || bytes.Contains(replay.Body.Bytes(), []byte("Completed independently")) {
 		t.Fatal("job status exposed document text")
 	}
+	e.server.config.GoDocumentWrites = true
+	_, _, undo := resumeState(t, e)
+	undo["change"] = map[string]string{"operation": "undoRewrite", "jobId": started.JobID, "unitId": "summary"}
+	if r := postResume(t, e, token, "undo-disabled-standalone", undo); r.Code != 404 {
+		t.Fatalf("disabled undo = %d", r.Code)
+	}
+	e.server.config.UndoRewrite = true
+	checkRewriteUndo(t, e, token, other, started.JobID)
+}
+
+func checkRewriteUndo(t *testing.T, e *testAPI, token, other, job string) {
+	t.Helper()
+	reader := e.issueToken(t, true)
+	for _, identity := range []domain.Identity{{Web: true}, {ReadOnly: true}} {
+		if e.server.capabilities(identity)["documents.undoRewrite"] {
+			t.Fatal("undo exposed to ineligible session")
+		}
+	}
+	const path = "/api/mobile/v1/applications/app-sent/documents/RESUME?profileId=profile-1"
+	check := func(who, query, want string) {
+		t.Helper()
+		r := e.request(t, "GET", path+query, nil, bearer(who))
+		var d struct {
+			Undo map[string]string `json:"undoRewrites"`
+		}
+		if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &d) != nil || d.Undo["summary"] != want ||
+			(want != "" && (r.Header().Get("ETag") != "" || bytes.Contains(r.Body.Bytes(), []byte(`"previous"`)))) ||
+			(want == "" && bytes.Contains(r.Body.Bytes(), []byte(job))) {
+			t.Fatalf("unexpected undo projection: %d %v", r.Code, d.Undo)
+		}
+	}
+	check(token, "", "")
+	check(reader, "&undo=true", "")
+	check(other, "&undo=true", "")
+	check(token, "&undo=true", job)
+	original, _, body := resumeState(t, e)
+	change := map[string]string{"operation": "undoRewrite", "unitId": "summary", "jobId": job}
+	body["change"] = change
+	const key = "undo-rewrite-standalone"
+	post := func(who string, b map[string]any, want int) {
+		t.Helper()
+		if r := postResume(t, e, who, key, b); r.Code != want {
+			t.Fatalf("undo got %d, want %d: %s", r.Code, want, r.Body)
+		}
+	}
+	post(reader, body, 403)
+	post(other, body, 409)
+	change["text"] = "invented"
+	post(token, body, 400)
+	delete(change, "text")
+	change["unitId"] = "experience:1"
+	post(token, body, 409)
+	change["unitId"] = "summary"
+	e.database.Exec(`UPDATE "MobileRegenerationAttempt" SET phase='QUARANTINED' WHERE "jobId"=?`, job)
+	check(token, "&undo=true", "")
+	post(token, body, 409)
+	e.database.Exec(`UPDATE "MobileRegenerationAttempt" SET phase='SUCCEEDED' WHERE "jobId"=?`, job)
+	var receipt, result string
+	if err := e.database.DB.QueryRow(testSQLParam(`SELECT m.operation,j.result FROM "MobileRequest" m JOIN "Job" j ON j.id=m."resourceId" WHERE j.id=?`), job).Scan(&receipt, &result); err != nil {
+		t.Fatal(err)
+	}
+	e.database.Exec(`UPDATE "MobileRequest" SET operation='regenerate-unit:wrong' WHERE "resourceId"=?`, job)
+	check(token, "&undo=true", "")
+	post(token, body, 409)
+	e.database.Exec(`UPDATE "MobileRequest" SET operation=? WHERE "resourceId"=?`, receipt, job)
+	var corrupted map[string]any
+	if err := json.Unmarshal([]byte(result), &corrupted); err != nil {
+		t.Fatal(err)
+	}
+	corrupted["previous"].(map[string]any)["text"] = "Unrelated content"
+	raw, err := json.Marshal(corrupted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.database.Exec(`UPDATE "Job" SET result=? WHERE id=?`, string(raw), job)
+	check(token, "&undo=true", "")
+	post(token, body, 409)
+	e.database.Exec(`UPDATE "Job" SET result=? WHERE id=?`, result, job)
+	_, _, edit := resumeState(t, e)
+	edit["change"] = map[string]string{"operation": "edit", "unitId": "experience:1", "expected": "Led Go projects", "text": "Keep this later edit"}
+	if r := postResume(t, e, other, "edit-after-regeneration", edit); r.Code != 200 {
+		t.Fatal("unrelated edit", r.Code)
+	}
+	post(token, body, 409)
+	check(token, "&undo=true", job)
+	_, history, fresh := resumeState(t, e)
+	fresh["change"] = change
+	// A tie with the entry just before the rewrite makes the order
+	// ambiguous, even when the most recent edit has a unique timestamp.
+	e.database.Exec(`INSERT INTO "DocumentVersion" (id,"documentId",units,cause,detail,"createdAt")
+		SELECT '000-tie',"documentId",units,'BY_HAND','Ambiguous',"createdAt" FROM "DocumentVersion" WHERE id=?`, history[1].ID)
+	check(token, "&undo=true", "")
+	post(token, fresh, 409)
+	e.database.Exec(`DELETE FROM "DocumentVersion" WHERE id='000-tie'`)
+	post(token, fresh, 200)
+	if r := postResume(t, e, token, key, fresh); r.Code != 200 || r.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatal("lost undo acknowledgment", r.Code)
+	}
+	check(token, "&undo=true", "")
+	d, versions, again := resumeState(t, e)
+	if len(versions) != len(history)+1 || versions[0].Cause != domain.VersionCauseUndone || d.Units[0].Text != "Current summary" ||
+		!reflect.DeepEqual(d.Units[0].Unverified, &[]string{"Check"}) || !reflect.DeepEqual(d.Units[0].Serves, original.Units[0].Serves) ||
+		d.Units[1].Text != "Keep this later edit" || !reflect.DeepEqual(d.Trimmed, original.Trimmed) {
+		t.Fatal("undo damaged unrelated data or history", d, versions)
+	}
+	again["change"] = change
+	if r := postResume(t, e, token, "undo-rewrite-again", again); r.Code != 409 {
+		t.Fatal("repeat undo", r.Code)
+	}
+	again["change"] = map[string]string{"operation": "restore", "versionId": history[0].ID}
+	if r := postResume(t, e, token, "restore-rewritten-version", again); r.Code != 200 {
+		t.Fatal("restore after undo", r.Code, r.Body)
+	}
+	check(token, "&undo=true", "")
 }
 
 func testSQLParam(query string) string {

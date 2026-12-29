@@ -153,7 +153,7 @@ func (s *Store) StartUnitRegeneration(ctx context.Context, r UnitStartRequest) (
 		if revision.Time.UTC().Truncate(time.Millisecond).UnixMilli() != mustRevisionTime(r.ExpectedRevision).UnixMilli() {
 			return ErrConflict
 		}
-		currentUnits := domain.ParseDocumentUnits(units.Raw)
+		currentUnits := rewriteUnits(units.Raw)
 		if currentUnits == nil {
 			return ErrConflict
 		}
@@ -285,14 +285,14 @@ func copyStringsPointer(values *[]string) *[]string {
 	if values == nil {
 		return nil
 	}
-	copy := append([]string(nil), (*values)...)
+	copy := append([]string{}, (*values)...)
 	return &copy
 }
 func copyServesPointer(values *[]domain.DocumentUnitServes) *[]domain.DocumentUnitServes {
 	if values == nil {
 		return nil
 	}
-	copy := append([]domain.DocumentUnitServes(nil), (*values)...)
+	copy := append([]domain.DocumentUnitServes{}, (*values)...)
 	return &copy
 }
 

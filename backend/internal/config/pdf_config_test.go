@@ -69,6 +69,21 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	env["DOSSIER_GO_STANDALONE"] = "true"
 	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
 	delete(env, "DOSSIER_GO_DRAFT_PARTS")
+	env["DOSSIER_GO_UNDO_REWRITE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("undo without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.UndoRewrite || cfg.DraftParts || cfg.DocumentRegeneration {
+		t.Fatal("independent undo opt-in", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("undo in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	delete(env, "DOSSIER_GO_UNDO_REWRITE")
+	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
 	env["DOSSIER_GO_CUSTOM_SECTION_FORMAT"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("format without custom section access")

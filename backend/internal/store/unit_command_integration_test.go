@@ -230,6 +230,108 @@ func checkUnitCommit(t *testing.T, draft bool) {
 	}
 }
 
+func TestGoUnitConcurrentCommitsAllowIndependentUndo(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	e.Exec(`UPDATE "Application" SET status='DRAFT',"sentAt"=NULL WHERE id='app-sent'`)
+	e.Exec(`UPDATE "Document" SET units='[{"id":"summary","label":"Summary","text":"Before","serves":[],"unverified":[]},{"id":"experience:1","text":"Before","label":"Role"}]' WHERE id='doc-resume'`)
+	e.Exec(`UPDATE "DocumentVersion" SET "createdAt"=? WHERE id='ver-new'`, e.Now.Add(time.Hour))
+	jobs := map[string]string{}
+	var executions []store.UnitExecution
+	for _, id := range []string{"summary", "experience:1"} {
+		request.Scope.UnitID = id
+		request.IdempotencyKey += "x"
+		job := startUnit(t, e, request).JobID
+		jobs[id] = job
+		execution := claimUnit(t, e, job)
+		if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now.Add(2*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		execution.ProviderStarted = true
+		executions = append(executions, execution)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	now := e.Now.Add(3 * time.Second)
+	for _, execution := range executions {
+		go func() {
+			<-start
+			_, err := e.Store.CompleteUnit(t.Context(), execution, store.UnitAnswer{Text: "New " + execution.Scope.UnitID, PromptVersion: "fixture"}, now)
+			results <- err
+		}()
+	}
+	close(start)
+	for range executions {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	doc, editor, err := e.Store.GetEditorDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume, store.EditorOptions{UndoToken: "token-1", Parts: true}, now)
+	if err != nil || editor.Parts == nil || len(editor.UndoRewrites) != 2 || doc.VersionCount != 4 {
+		t.Fatal("lost one of two rewrites", editor, err)
+	}
+	for _, id := range []string{"summary", "experience:1"} {
+		if editor.UndoRewrites[id] != jobs[id] {
+			t.Fatal("wrong rewrite", editor)
+		}
+		app, err := e.Store.GetApplication(t.Context(), "app-sent", "profile-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		versions, err := e.Store.ListDocumentVersions(t.Context(), "app-sent", "profile-1", doc.Kind)
+		if err != nil || !versions[0].CreatedAt.After(versions[1].CreatedAt) {
+			t.Fatal("ambiguous versions", err)
+		}
+		undo := domain.DocumentChangeRequest{ApplicationID: "app-sent", ProfileID: "profile-1", Kind: doc.Kind, DocumentID: doc.ID,
+			ExpectedApplicationRevision: app.UpdatedAt, ExpectedDocumentRevision: doc.UpdatedAt, ExpectedLatestVersionID: &versions[0].ID,
+			IdempotencyKey: "undo-concurrent-" + id, Change: domain.DocumentChange{Operation: "undoRewrite", JobID: jobs[id], UnitID: id}}
+		if _, err := e.Store.ChangeDocument(t.Context(), "token-1", undo, now); err != nil {
+			t.Fatal(err)
+		}
+		doc, editor, err = e.Store.GetEditorDocument(t.Context(), "app-sent", "profile-1", doc.Kind, store.EditorOptions{UndoToken: "token-1"}, now)
+		if err != nil || editor.UndoRewrites[id] != "" {
+			t.Fatal("undo still available", err)
+		}
+	}
+	if doc.Units[0].Serves == nil || doc.Units[0].Unverified == nil || doc.Units[0].Text != "Before" || doc.Units[1].Text != "Before" || doc.VersionCount != 6 {
+		t.Fatal("explicit empty arrays lost", doc)
+	}
+}
+
+func TestGoUnitUnknownMetadataBlocksRewrite(t *testing.T) {
+	e, request, _ := unitFixture(t)
+	const invalid = `UPDATE "Document" SET units='[{"id":"summary","label":"Summary","text":"Current summary"},{"id":"other","label":"Role","text":"Before","unknown":true}]' WHERE id='doc-resume'`
+	const valid = `UPDATE "Document" SET units='[{"id":"summary","label":"Summary","text":"Current summary"}]' WHERE id='doc-resume'`
+	e.Exec(invalid)
+	if _, err := e.Store.StartUnitRegeneration(t.Context(), request); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("accepted lossy rewrite", err)
+	}
+	e.Exec(valid)
+	job := startUnit(t, e, request).JobID
+	e.Exec(invalid)
+	if _, claimed, err := e.Store.ClaimUnit(t.Context(), job, e.Now); claimed || !errors.Is(err, store.ErrLegacyExecution) {
+		t.Fatal("claimed lossy rewrite", err)
+	}
+	e.Exec(valid)
+	execution := claimUnit(t, e, job)
+	e.Exec(invalid)
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now); !errors.Is(err, store.ErrConflict) {
+		t.Fatal("reserved lossy rewrite", err)
+	}
+	e.Exec(valid)
+	if err := e.Store.ReserveUnitProvider(t.Context(), execution, e.Now); err != nil {
+		t.Fatal(err)
+	}
+	execution.ProviderStarted = true
+	e.Exec(invalid)
+	if _, err := e.Store.CompleteUnit(t.Context(), execution, store.UnitAnswer{Text: "New", PromptVersion: "fixture"}, e.Now); !errors.Is(err, store.ErrLegacyExecution) {
+		t.Fatal("committed lossy rewrite", err)
+	}
+	var units string
+	if err := e.DB.QueryRow(`SELECT units FROM "Document" WHERE id='doc-resume'`).Scan(&units); err != nil || !strings.Contains(units, `"unknown"`) {
+		t.Fatal("lost metadata", err)
+	}
+}
+
 func TestGoUnitChangedBeforeCommitNeverOverwrites(t *testing.T) {
 	e, request, _ := unitFixture(t)
 	started := startUnit(t, e, request)

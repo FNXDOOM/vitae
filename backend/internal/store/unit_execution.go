@@ -40,6 +40,7 @@ type UnitAnswer struct {
 
 type UnitOutcome struct {
 	Outcome          string
+	VersionID        string
 	Previous         domain.DocumentUnit
 	Unit             domain.DocumentUnit
 	DocumentRevision time.Time
@@ -148,7 +149,7 @@ func (s *Store) ClaimUnit(ctx context.Context, jobID string, now time.Time) (Uni
 			execution.Changed = true
 			return nil
 		}
-		execution.Units = domain.ParseDocumentUnits(units.Raw)
+		execution.Units = rewriteUnits(units.Raw)
 		if execution.Units == nil {
 			return fmt.Errorf("%w: invalid mobile input", ErrLegacyExecution)
 		}
@@ -221,7 +222,7 @@ func (s *Store) ReserveUnitProvider(ctx context.Context, execution UnitExecution
 		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT units FROM "Document" WHERE "applicationId"=? AND kind=?`), execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&raw); err != nil {
 			return err
 		}
-		unit, ok := findUnit(domain.ParseDocumentUnits(raw.Raw), execution.Scope.UnitID)
+		unit, ok := findUnit(rewriteUnits(raw.Raw), execution.Scope.UnitID)
 		if !ok || unit.Text != execution.From {
 			return ErrConflict
 		}
@@ -235,6 +236,12 @@ func (s *Store) ReserveUnitProvider(ctx context.Context, execution UnitExecution
 func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answer UnitAnswer, now time.Time) (UnitOutcome, error) {
 	var result UnitOutcome
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		// Serialize independent unit saves before taking shared authorization
+		// locks. Both can advance the same draft's first-send revision.
+		if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Application" SET id=id WHERE id=? AND "profileId"=?`),
+			execution.Scope.ApplicationID, execution.Scope.ProfileID); err != nil {
+			return err
+		}
 		if err := s.authorizeUnit(ctx, tx, execution.Scope, now); err != nil {
 			return err
 		}
@@ -260,7 +267,7 @@ func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answe
 			}
 			return err
 		}
-		units := domain.ParseDocumentUnits(raw.Raw)
+		units := rewriteUnits(raw.Raw)
 		if units == nil {
 			return fmt.Errorf("%w: invalid mobile input", ErrLegacyExecution)
 		}
@@ -314,9 +321,9 @@ func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answe
 		if err != nil {
 			return err
 		}
-		versionTime := nextEntryRevision(now, revision)
-		if versionTime.Equal(revision) {
-			versionTime = revision.Add(time.Millisecond)
+		versionTime, err := s.rewriteVersionTime(ctx, tx, docID, revision)
+		if err != nil {
+			return err
 		}
 		detail, _ := snapshotTruncateJSONUnits(utf16.Encode([]rune(currentUnit.Label)), 200)
 		placeholder := s.jsonPlaceholder()
@@ -334,7 +341,7 @@ func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answe
 			return err
 		}
 		updated, _ := findUnit(units, execution.Scope.UnitID)
-		result = UnitOutcome{Outcome: "rewritten", Previous: previous, Unit: updated, DocumentRevision: revision}
+		result = UnitOutcome{Outcome: "rewritten", VersionID: versionID, Previous: previous, Unit: updated, DocumentRevision: revision}
 		return completeUnitAttempt(ctx, s, tx, execution, result, now)
 	})
 	return result, err
@@ -354,11 +361,12 @@ func (s *Store) completeChangedUnit(ctx context.Context, tx *sql.Tx, execution U
 
 func completeUnitAttempt(ctx context.Context, s *Store, tx *sql.Tx, execution UnitExecution, result UnitOutcome, now time.Time) error {
 	type outcome struct {
-		Outcome  string               `json:"outcome"`
-		Previous *domain.DocumentUnit `json:"previous,omitempty"`
-		Unit     *domain.DocumentUnit `json:"unit,omitempty"`
+		Outcome   string               `json:"outcome"`
+		VersionID string               `json:"versionId,omitempty"`
+		Previous  *domain.DocumentUnit `json:"previous,omitempty"`
+		Unit      *domain.DocumentUnit `json:"unit,omitempty"`
 	}
-	payload, err := json.Marshal(outcome{Outcome: result.Outcome, Previous: &result.Previous, Unit: &result.Unit})
+	payload, err := json.Marshal(outcome{Outcome: result.Outcome, VersionID: result.VersionID, Previous: &result.Previous, Unit: &result.Unit})
 	if result.Outcome == "changed" {
 		payload = []byte(`{"outcome":"changed"}`)
 	}

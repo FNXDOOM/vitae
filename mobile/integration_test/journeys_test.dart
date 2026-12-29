@@ -287,7 +287,7 @@ void main() {
 
   if (config['journey'] == 'standalone-documents') {
     testWidgets(
-      'Standalone: check document jobs, retry a lost edit and restore',
+      'Standalone: check jobs, retry a lost edit, undo a rewrite and restore',
       (t) async {
         final attempts = RegenerationAttemptStore();
         final whole = attempts.forDocuments();
@@ -357,12 +357,18 @@ void main() {
         expect(transport.attempts, hasLength(2));
         expect(transport.attempts.first.$1, isNotEmpty);
         expect(transport.attempts.first, transport.attempts.last);
+        await wait(t, find.text('Rewritten role'));
+        await tap(t, find.text('Undo rewrite'));
+        await tap(t, find.text('Confirm change'));
+        await wait(t, find.text('Led Go projects'));
+        expect(find.text(replacement), findsOneWidget);
+        expect(find.text('Undo rewrite'), findsNothing);
         await tap(t, find.text('Written'));
         await tap(t, find.text('Restore version'));
-        expect(transport.attempts, hasLength(2));
+        expect(transport.attempts, hasLength(3));
         await tap(t, find.text('Confirm restore'));
         await wait(t, find.text('Old summary'));
-        expect(transport.attempts, hasLength(3));
+        expect(transport.attempts, hasLength(4));
         final restored = await api.document(
           device,
           profile,

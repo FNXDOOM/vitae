@@ -24,7 +24,7 @@ type documentDetailResponse struct {
 	documentSummaryResponse
 	Units   []domain.DocumentUnit `json:"units"`
 	Trimmed []domain.TrimmedEntry `json:"trimmed"`
-	Parts   *store.DraftParts     `json:"parts,omitempty"`
+	store.DocumentEditor
 }
 
 type documentListResponse struct {
@@ -76,10 +76,20 @@ func (s *Server) handleGetDocument(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	var document domain.Document
-	var parts *store.DraftParts
+	var editor store.DocumentEditor
 	var err error
-	if request.URL.Query().Get("parts") == "true" && kind != domain.DocumentKindEmail && s.capabilities(identityFrom(request))["documents.parts"] {
-		document, parts, err = s.store.GetDraftDocument(request.Context(), applicationID, profileID, kind, s.now())
+	var options store.EditorOptions
+	query := request.URL.Query()
+	if kind != domain.DocumentKindEmail && (query.Get("parts") == "true" || query.Get("undo") == "true") {
+		identity := identityFrom(request)
+		caps := s.capabilities(identity)
+		options.Parts = query.Get("parts") == "true" && caps["documents.parts"]
+		if query.Get("undo") == "true" && caps["documents.undoRewrite"] {
+			options.UndoToken = identity.ID
+		}
+	}
+	if options.Parts || options.UndoToken != "" {
+		document, editor, err = s.store.GetEditorDocument(request.Context(), applicationID, profileID, kind, options, s.now())
 	} else {
 		document, err = s.store.GetDocument(request.Context(), applicationID, profileID, kind)
 	}
@@ -88,15 +98,15 @@ func (s *Server) handleGetDocument(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	summary := newDocumentSummaryResponse(document)
-	// Frame defaults and movement depend on live data outside this document.
-	if parts == nil {
+	// Editor controls depend on live data outside this document.
+	if editor.Parts == nil && options.UndoToken == "" {
 		writer.Header().Set("ETag", `"`+summary.Revision+`"`)
 	}
 	s.writeJSON(writer, request, http.StatusOK, documentDetailResponse{
 		documentSummaryResponse: summary,
 		Units:                   document.Units,
 		Trimmed:                 document.Trimmed,
-		Parts:                   parts,
+		DocumentEditor:          editor,
 	})
 }
 

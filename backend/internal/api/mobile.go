@@ -512,6 +512,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		if s.config.Standalone && s.config.DraftParts {
 			allowed["documents.parts"] = true
 		}
+		if s.config.Standalone && s.config.UndoRewrite && !identity.Web {
+			allowed["documents.undoRewrite"] = true
+		}
 	}
 	return allowed
 }

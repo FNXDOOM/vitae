@@ -2615,6 +2615,10 @@ paths:
           in: query
           description: Request eligible draft controls and visible letter defaults. Requires documents.parts and write access.
           schema: { type: boolean, default: false }
+        - name: undo
+          in: query
+          description: Request available unit rewrite job IDs for the original writable native pairing. Requires documents.undoRewrite.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Document found. ETag is its own updatedAt revision and is omitted for responses including live draft controls.
@@ -2686,6 +2690,10 @@ paths:
         trimmed and the corresponding unit ID. move changes position by one
         within the same section or among letter paragraphs. addParagraph takes
         a paragraph ID to insert after or greeting to insert at the start.
+        With documents.undoRewrite, only the original writable native pairing
+        can undo a retained successful rewrite. Send the job ID returned for
+        that unit by the undo projection. The server restores the saved text
+        and verification notes if that unit has remained unchanged.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -2721,6 +2729,13 @@ paths:
                       properties:
                         operation: { type: string, enum: [restore] }
                         versionId: { type: string, minLength: 1, maxLength: 100 }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId, jobId]
+                      properties:
+                        operation: { type: string, enum: [undoRewrite] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        jobId: { type: string, minLength: 1, maxLength: 100 }
                     - type: object
                       additionalProperties: false
                       required: [operation, unitId]
@@ -4441,6 +4456,7 @@ components:
         documents.generate: { type: boolean, example: false, description: True when a writable personal device has either the signed bridge or the fully configured independent whole-document executor. Standalone browser-cookie and acknowledgement-only workers cannot start tasks. }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
         documents.parts: { type: boolean, default: false, description: Manage saved draft parts and letter paragraphs. }
+        documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
         documents.regenerateUnit:
@@ -4609,6 +4625,10 @@ components:
         - type: object
           required: [units, trimmed]
           properties:
+            undoRewrites:
+              type: object
+              description: Eligible unit IDs mapped to their rewrite job IDs.
+              additionalProperties: { type: string, minLength: 1, maxLength: 100 }
             parts:
               type: object
               required: [moves]

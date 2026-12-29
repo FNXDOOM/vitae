@@ -23,6 +23,7 @@ class LiveDocumentsView extends StatefulWidget {
     required this.enabled,
     this.writeRevision,
     this.parts = false,
+    this.undoRewrite = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -50,6 +51,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool enabled;
   final String? writeRevision;
   final bool parts;
+  final bool undoRewrite;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -152,6 +154,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.applicationId != widget.applicationId ||
         oldWidget.writeRevision != widget.writeRevision ||
         oldWidget.parts != widget.parts ||
+        oldWidget.undoRewrite != widget.undoRewrite ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -227,6 +230,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       widget.applicationId,
       kind,
       parts: _canArrange(kind),
+      undo: _canUndoRewrite(kind),
     ),
   );
 
@@ -1854,6 +1858,14 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     Wrap(
                       children: [
                         _changeControl(detail.kind, unit: unit),
+                        if (_canUndoRewrite(detail.kind) &&
+                            detail.undoRewrites.containsKey(unit.id))
+                          _changeControl(
+                            detail.kind,
+                            unit: unit,
+                            part: _Part.undoRewrite,
+                            job: detail.undoRewrites[unit.id],
+                          ),
                         if (_canArrange(detail.kind) &&
                             detail.partMoves != null)
                           for (final action in _partActions(detail, unit))
@@ -1874,6 +1886,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ],
     );
   }
+
+  bool _canUndoRewrite(DocumentKind kind) =>
+      widget.undoRewrite &&
+      widget.writeRevision != null &&
+      kind != DocumentKind.email;
 
   bool _canArrange(DocumentKind kind) =>
       widget.parts &&
@@ -1913,8 +1930,12 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       final cut = draft.cut;
       if (document.kind != draft.kind ||
           document.units == null ||
-          (draft.part != null &&
-              (!_canArrange(draft.kind) || document.partMoves == null)) ||
+          (draft.part == _Part.undoRewrite
+              ? (!_canUndoRewrite(draft.kind) ||
+                    draft.job == null ||
+                    document.undoRewrites[unit?.id] != draft.job)
+              : draft.part != null &&
+                    (!_canArrange(draft.kind) || document.partMoves == null)) ||
           (cut != null &&
               (document.trimmed == null ||
                   document.trimmed!.indexOf(cut) != draft.index)) ||
@@ -1944,6 +1965,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       await draft.submit!();
       if (!current()) return;
       _manual = null;
+      if (draft.part == _Part.undoRewrite) {
+        _regenerationStates.remove(_regenerationKey(draft.kind, unit!.id));
+      }
       _refreshDocument(draft.kind);
       // Ordinary edits also invalidate a draft's first-send revision.
       widget.onRestore?.call();
@@ -1956,6 +1980,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             draft.submit == null ||
             const {400, 401, 403, 404, 409, 413, 415, 422}.contains(status);
         draft.error = switch (status) {
+          409 when draft.part == _Part.undoRewrite =>
+            'This rewrite can no longer be undone. Reload to see the current text and version history.',
           409 when draft.part != null =>
             'This change is unavailable. Reload and check the part, its section and any edits in progress.',
           409 =>
@@ -1977,6 +2003,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     DocumentUnit? unit,
     VersionDetail? version,
     _Part? part,
+    String? job,
     TrimmedEntry? cut,
     int? index,
   }) {
@@ -1985,6 +2012,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         draft.kind != kind ||
         draft.unit != unit ||
         draft.part != part ||
+        draft.job != job ||
         draft.cut != cut ||
         draft.version != version) {
       final target = switch (cut) {
@@ -2005,6 +2033,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     part,
                     cut,
                     index,
+                    job,
                   ),
                 );
               },
@@ -2261,6 +2290,11 @@ enum _RegenerationPhase {
 }
 
 enum _Part {
+  undoRewrite(
+    'Undo rewrite',
+    Icons.restore,
+    'Restore the previous text and verification notes for this part? Other parts will stay as they are.',
+  ),
   leaveDefault(
     'Leave out',
     Icons.remove_circle_outline,
@@ -2297,14 +2331,21 @@ class _ManualChange {
     this.part,
     this.cut,
     this.index,
+    this.job,
   ) {
     text = initialText;
   }
   final _Part? part;
+  final String? job;
   final TrimmedEntry? cut;
   final int? index;
   String get initialText => part == null ? unit?.text ?? '' : '';
   Json get command => switch (part) {
+    _Part.undoRewrite => {
+      'operation': 'undoRewrite',
+      'unitId': unit!.id,
+      'jobId': job!,
+    },
     _Part.leaveDefault => {
       'operation': 'leaveOut',
       'unitId': unit!.id,

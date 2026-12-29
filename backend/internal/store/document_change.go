@@ -17,6 +17,29 @@ import (
 
 const baselineDetail = "Kept it as it was, with what was changed by hand until then"
 
+// A rewrite re-serializes the whole array, including unrelated units.
+func rewriteUnits(raw []byte) []domain.DocumentUnit {
+	units := domain.ParseDocumentUnits(raw)
+	if !knownDocumentData(raw, units, jsonColumn{}, nil) {
+		return nil
+	}
+	return units
+}
+
+// Multiple manual versions can leave the history clock ahead of the document.
+func (s *Store) rewriteVersionTime(ctx context.Context, tx *sql.Tx, id string, revision time.Time) (time.Time, error) {
+	var latest nullTimestamp
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT (SELECT "createdAt" FROM "DocumentVersion"
+		WHERE "documentId"=? ORDER BY "createdAt" DESC LIMIT 1)`), id).Scan(&latest)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if latest.Valid && latest.Time.After(revision) {
+		revision = latest.Time
+	}
+	return revision.Add(time.Millisecond), nil
+}
+
 // documentWrite exists for one transaction attempt only. Re-read both
 // revisions and all version state after a serialization failure.
 type documentWrite struct {
@@ -54,6 +77,8 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 			return w.edit()
 		case "restore":
 			return w.restore()
+		case "undoRewrite":
+			return w.undoRewrite(token)
 		case "leaveOut", "putBack", "move", "addParagraph":
 			return w.changePart()
 		default:
@@ -122,12 +147,12 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 	}
 	w.trimmed = domain.ParseTrimmedEntries(trimmed.Raw)
 	w.layout, w.ownLayout = validSnapshotSectionLayoutJSON(w.sections.Raw)
-	if r.Change.DraftPart() {
+	if r.Change.DraftPart() || r.Change.Operation == "undoRewrite" {
 		if !knownDocumentData(units.Raw, w.units, trimmed, w.trimmed) ||
 			r.Kind == domain.DocumentKindResume && w.sections.Valid && !snapshotRawNull(w.sections.Raw) && !w.ownLayout {
 			return false, ErrConflict
 		}
-		if !w.editableCopy() {
+		if r.Change.DraftPart() && !w.editableCopy() {
 			return false, ErrConflict
 		}
 	}

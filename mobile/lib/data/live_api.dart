@@ -501,6 +501,7 @@ class DocumentDetail extends DocumentSummary {
     required this.trimmed,
     this.frameDefaults = const [],
     this.partMoves,
+    this.undoRewrites = const {},
   });
 
   factory DocumentDetail.fromJson(Json data) {
@@ -532,6 +533,9 @@ class DocumentDetail extends DocumentSummary {
       partMoves: (parts?['moves'] as Json?)?.map(
         (id, moves) => MapEntry(id, List<String>.from(moves as List)),
       ),
+      undoRewrites: Map<String, String>.from(
+        data['undoRewrites'] as Json? ?? const {},
+      ),
     );
   }
 
@@ -539,6 +543,7 @@ class DocumentDetail extends DocumentSummary {
   final List<TrimmedEntry>? trimmed;
   final List<DocumentUnit> frameDefaults;
   final Map<String, List<String>>? partMoves;
+  final Map<String, String> undoRewrites;
 }
 
 @immutable
@@ -2219,12 +2224,17 @@ class LiveApi {
     String applicationId,
     DocumentKind kind, {
     bool parts = false,
+    bool undo = false,
   }) async => DocumentDetail.fromJson(
     await _request(
       'GET',
       _documentPath(applicationId, kind),
       device: device,
-      query: {'profileId': profile, if (parts) 'parts': 'true'},
+      query: {
+        'profileId': profile,
+        if (parts) 'parts': 'true',
+        if (undo) 'undo': 'true',
+      },
     ),
   );
 

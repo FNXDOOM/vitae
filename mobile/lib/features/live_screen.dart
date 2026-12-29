@@ -549,6 +549,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.stage == DossierStage.draft &&
           item.sentAt == null &&
           _capabilities['documents.parts'] == true,
+      undoRewrite: !kIsWeb && _capabilities['documents.undoRewrite'] == true,
       gmail: _capabilities['gmail.read'] == true,
       webApplication: _capabilities['applications.web'] != false,
       drafts: _capabilities['gmail.drafts'] == true,
@@ -610,6 +611,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.sections == next.sections &&
         open.changeSections == next.changeSections &&
         open.parts == next.parts &&
+        open.undoRewrite == next.undoRewrite &&
         (!(next.appearance || next.sections) ||
             open.application.revision == next.application.revision) &&
         open.gmail == next.gmail &&
@@ -732,6 +734,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       enabled: scope.documentsEnabled,
       writeRevision: scope.writeRevision,
       parts: scope.parts,
+      undoRewrite: scope.undoRewrite,
       generateRevision: scope.generate ? item.revision : null,
       pdf: scope.pdf,
       styles: proof && scope.styles,
@@ -2228,6 +2231,7 @@ class _LiveDetailsScope {
     required this.documentAIStatusEnabled,
     required this.writeRevision,
     required this.parts,
+    required this.undoRewrite,
     required this.generate,
     required this.pdf,
     required this.styles,
@@ -2259,6 +2263,7 @@ class _LiveDetailsScope {
   final bool documentAIStatusEnabled;
   final String? writeRevision;
   final bool parts;
+  final bool undoRewrite;
   final bool generate;
   final bool pdf;
   final bool styles;

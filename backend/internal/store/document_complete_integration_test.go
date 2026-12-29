@@ -88,6 +88,7 @@ func TestDocumentRefinePreservesUndoAndStaleInputFence(t *testing.T) {
 
 func checkRefine(t *testing.T, draft bool) {
 	e, request, doc := documentFixture(t, "app-sent")
+	e.Exec(`UPDATE "DocumentVersion" SET "createdAt"=? WHERE id='ver-new'`, e.Now.Add(time.Hour))
 	check := checkSendRevision(t, e, "app-sent", draft)
 	request.Operation = "refine"
 	request.Original = &store.DocumentOriginal{ID: doc.ID, Revision: doc.UpdatedAt.UTC().Format(time.RFC3339Nano)}
@@ -135,7 +136,7 @@ func checkRefine(t *testing.T, draft bool) {
 		t.Fatalf("undo text changed: %+v", undo)
 	}
 	historyAfter, err := e.Store.ListDocumentVersions(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(historyAfter) != len(historyBefore)+1 {
+	if err != nil || len(historyAfter) != len(historyBefore)+1 || historyAfter[0].Cause != domain.VersionCauseRefined || !historyAfter[0].CreatedAt.After(historyBefore[0].CreatedAt) {
 		t.Fatalf("history before=%d after=%d err=%v", len(historyBefore), len(historyAfter), err)
 	}
 	// After a late commit, its attempt is terminal; another completion cannot

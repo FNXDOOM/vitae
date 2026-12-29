@@ -18,6 +18,7 @@ import (
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
 // The test app runs on the same host as the ephemeral HTTPS listener. Pass
@@ -36,9 +37,31 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e := standaloneAPI(t)
 	e.database.SeedDocuments()
 	e.server.config.GoDocumentWrites = true
+	e.server.config.UndoRewrite = true
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
 	token := e.issueToken(t, false)
+	// Save a real job and its version without dispatching to an external provider.
+	db := e.database
+	scope := domain.UnitRegenerationScope{ApplicationID: "app-sent", ProfileID: "profile-1", TokenID: regenerationIntegrationTokenID(t, e, token), Kind: domain.DocumentKindResume, UnitID: "experience:1"}
+	started, err := db.Store.StartUnitRegeneration(t.Context(), store.UnitStartRequest{
+		Scope: scope, Now: db.Now, IdempotencyKey: "standalone-windows-role",
+		ExpectedRevision: regenerationIntegrationRevision(t, e, scope.ApplicationID, scope.ProfileID, scope.Kind),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution, claimed, err := db.Store.ClaimUnit(t.Context(), started.JobID, db.Now)
+	if err != nil || !claimed {
+		t.Fatal("claim role", err)
+	}
+	if err := db.Store.ReserveUnitProvider(t.Context(), execution, db.Now); err != nil {
+		t.Fatal(err)
+	}
+	execution.ProviderStarted = true
+	if _, err := db.Store.CompleteUnit(t.Context(), execution, store.UnitAnswer{Text: "Rewritten role", PromptVersion: "fixture"}, db.Now); err != nil {
+		t.Fatal(err)
+	}
 	seed := newRegenerationIntegrationStatusSeed(t, e, "saved-unit", regenerationIntegrationTokenID(t, e, token))
 	seedRegenerationIntegrationJob(t, e, seed)
 	seedDocumentAIStatus(t, e.database, "app-sent", "profile-1", seed.scope.TokenID)
@@ -51,12 +74,20 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		"documentJob": savedDocumentJob,
 	})
 	var jobs int
-	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 2 {
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "Job"`).Scan(&jobs); err != nil || jobs != 3 {
 		t.Fatal("unexpected job count", jobs, err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(doc.Units) != 1 || doc.Units[0].Text != "Old summary" || doc.VersionCount != 5 {
+	if err != nil || len(doc.Units) != 1 || doc.Units[0].Text != "Old summary" || doc.VersionCount != 6 {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)
+	}
+	var undone string
+	if err := db.DB.QueryRow(`SELECT units FROM "DocumentVersion" WHERE "documentId"='doc-resume' AND cause='UNDONE'`).Scan(&undone); err != nil {
+		t.Fatal(err)
+	}
+	units := domain.ParseDocumentUnits([]byte(undone))
+	if len(units) != 2 || units[0].Text != "Edited through standalone Go." || units[1].Text != "Led Go projects" {
+		t.Fatal("unrelated edit lost on undo")
 	}
 }
 

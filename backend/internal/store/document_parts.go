@@ -23,17 +23,43 @@ type DraftParts struct {
 	Moves    map[string][]string   `json:"moves"`
 }
 
-func (s *Store) GetDraftDocument(ctx context.Context, app, profile string, kind domain.DocumentKind, now time.Time) (domain.Document, *DraftParts, error) {
+type DocumentEditor struct {
+	Parts        *DraftParts       `json:"parts,omitempty"`
+	UndoRewrites map[string]string `json:"undoRewrites,omitempty"`
+}
+
+type EditorOptions struct {
+	Parts     bool
+	UndoToken string
+}
+
+func (s *Store) GetEditorDocument(ctx context.Context, app, profile string, kind domain.DocumentKind, options EditorOptions, now time.Time) (domain.Document, DocumentEditor, error) {
 	var doc domain.Document
-	var parts *DraftParts
+	var editor DocumentEditor
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
-		parts = nil
+		editor = DocumentEditor{}
 		var err error
 		doc, err = s.getDocument(ctx, tx, app, profile, kind)
 		if err != nil || doc.Units == nil || kind == domain.DocumentKindEmail {
 			return err
 		}
-		w := documentWrite{ctx: ctx, tx: tx, s: s, now: now, units: doc.Units, trimmed: doc.Trimmed, request: domain.DocumentChangeRequest{ApplicationID: app, ProfileID: profile, Kind: kind}}
+		w := documentWrite{ctx: ctx, tx: tx, s: s, now: now, units: doc.Units, trimmed: doc.Trimmed, request: domain.DocumentChangeRequest{ApplicationID: app, ProfileID: profile, Kind: kind, DocumentID: doc.ID}}
+		if options.UndoToken != "" {
+			if err := s.requireWritableToken(ctx, tx, options.UndoToken, now); err != nil {
+				return err
+			}
+			candidates, err := w.availableRewrites(options.UndoToken)
+			if err != nil {
+				return err
+			}
+			editor.UndoRewrites = make(map[string]string, len(candidates))
+			for id, c := range candidates {
+				editor.UndoRewrites[id] = c.job
+			}
+		}
+		if !options.Parts {
+			return nil
+		}
 		var draft bool
 		if err := w.row(`SELECT status='DRAFT' AND "sentAt" IS NULL,frozen FROM "Application" WHERE id=? AND "profileId"=?`, app, profile).Scan(&draft, &w.frozen); err != nil {
 			return err
@@ -41,7 +67,8 @@ func (s *Store) GetDraftDocument(ctx context.Context, app, profile string, kind 
 		if !draft || !w.editableCopy() {
 			return nil
 		}
-		parts = &DraftParts{Moves: map[string][]string{}}
+		parts := &DraftParts{Moves: map[string][]string{}}
+		editor.Parts = parts
 		if kind == domain.DocumentKindCoverLetter {
 			parts.Defaults, err = w.frameDefaults()
 			if err != nil {
@@ -64,7 +91,7 @@ func (s *Store) GetDraftDocument(ctx context.Context, app, profile string, kind 
 		}
 		return nil
 	})
-	return doc, parts, err
+	return doc, editor, err
 }
 
 func (w *documentWrite) editableCopy() bool {

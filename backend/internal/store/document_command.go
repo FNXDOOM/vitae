@@ -118,7 +118,8 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		}
 		var existingDoc string
 		var existingRevision nullTimestamp
-		docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt" FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision)
+		var existingUnits jsonColumn
+		docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits)
 		if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
 			return docErr
 		}
@@ -127,7 +128,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 				return ErrConflict
 			}
 		} else {
-			if request.Original == nil || docErr != nil || existingDoc != request.Original.ID {
+			if request.Original == nil || docErr != nil || existingDoc != request.Original.ID || rewriteUnits(existingUnits.Raw) == nil {
 				return ErrConflict
 			}
 			originalRevision, _ := domain.ParseDocumentRevision(request.Original.Revision)

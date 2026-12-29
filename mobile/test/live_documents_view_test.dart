@@ -96,6 +96,7 @@ Widget viewerApp(
   bool catalogOnly = false,
   String? writeRevision,
   bool parts = false,
+  bool undoRewrite = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -130,6 +131,7 @@ Widget viewerApp(
           applicationId: applicationId,
           writeRevision: writeRevision,
           parts: parts,
+          undoRewrite: undoRewrite,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -517,6 +519,7 @@ void main() {
     'Put back',
     'Leave out',
     'Leave out default',
+    'Undo rewrite',
     'Add paragraph',
     'Move down',
   ]) {
@@ -525,6 +528,7 @@ void main() {
     ) async {
       final posts = <http.Request>[];
       final implicit = action == 'Leave out default';
+      final undo = action == 'Undo rewrite';
       final letter =
           implicit || action == 'Add paragraph' || action == 'Move down';
       final heading = letter ? 'Cover letter' : 'Resume';
@@ -550,21 +554,28 @@ void main() {
               'items': [versionSummary()],
             });
           }
-          expect(request.url.queryParameters['parts'], 'true');
+          expect(request.url.queryParameters[undo ? 'undo' : 'parts'], 'true');
+          expect(request.url.queryParameters[undo ? 'parts' : 'undo'], isNull);
           return reply({
             ...summary,
-            'parts': {
-              'moves': {
-                if (letter) 'paragraph:a': ['later'],
+            if (undo && posts.length < 2) 'undoRewrites': {'summary': 'job-1'},
+            if (!undo)
+              'parts': {
+                'moves': {
+                  if (letter) 'paragraph:a': ['later'],
+                },
+                if (implicit)
+                  'defaults': [
+                    {...unit('Example Co', 'recipient'), 'label': 'Recipient'},
+                  ],
               },
-              if (implicit)
-                'defaults': [
-                  {...unit('Example Co', 'recipient'), 'label': 'Recipient'},
-                ],
-            },
             'units': letter
                 ? [unit('First', 'paragraph:a'), unit('Last', 'paragraph:b')]
-                : [unit('One')],
+                : [
+                    unit(
+                      undo && posts.length == 2 ? 'Previous summary' : 'One',
+                    ),
+                  ],
             'trimmed': [
               {
                 'kind': 'bullets',
@@ -579,7 +590,12 @@ void main() {
       addTearDown(api.close);
       const revision = '2026-12-18T11:00:00Z';
       await tester.pumpWidget(
-        viewerApp(api, writeRevision: revision, parts: true),
+        viewerApp(
+          api,
+          writeRevision: revision,
+          parts: !undo,
+          undoRewrite: undo,
+        ),
       );
       await tester.pumpAndSettle();
       Future<void> tap(String label) async {
@@ -618,7 +634,16 @@ void main() {
         posts.last.headers['Idempotency-Key'],
       );
       expect(posts.first.bodyBytes, posts.last.bodyBytes);
+      if (undo) {
+        expect(find.text('Undo rewrite'), findsNothing);
+        expect(find.text('Previous summary'), findsOneWidget);
+      }
       expect(jsonDecode(posts.first.body)['change'], switch (action) {
+        'Undo rewrite' => {
+          'operation': 'undoRewrite',
+          'unitId': 'summary',
+          'jobId': 'job-1',
+        },
         'Put back' => {'operation': 'putBack', 'index': 0, 'unitId': 'summary'},
         'Leave out' => {'operation': 'leaveOut', 'unitId': 'summary'},
         'Leave out default' => {

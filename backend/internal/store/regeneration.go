@@ -33,17 +33,10 @@ func (s *Store) verifyUnitRegeneration(ctx context.Context, q rowQueryer, scope 
 		return ErrNotFound
 	}
 
-	operationHash, err := domain.MobileOperationHash(domain.MobileOperation{
-		ProfileID:                stored.mobileScope.profileID,
-		ApplicationID:            stored.applicationID,
-		UnitID:                   stored.unitID,
-		ExpectedDocumentRevision: stored.mobileScope.documentRevision,
-		Kind:                     stored.kind,
-	})
+	operation, err := stored.operation()
 	if err != nil {
 		return fmt.Errorf("hash unit regeneration operation: %w", err)
 	}
-	operation := domain.UnitRegenerationJobType + ":" + operationHash
 	var bound int
 	err = q.QueryRowContext(ctx, s.rebind(`SELECT 1 FROM "MobileRequest"
 		WHERE "resourceId"=? AND "tokenId"=? AND operation=? LIMIT 1`),
@@ -163,7 +156,16 @@ type unitRegenerationInput struct {
 	applicationID string
 	kind          domain.DocumentKind
 	unitID        string
+	from          string
 	mobileScope   unitRegenerationMobileScope
+}
+
+func (input unitRegenerationInput) operation() (string, error) {
+	hash, err := domain.MobileOperationHash(domain.MobileOperation{
+		ProfileID: input.mobileScope.profileID, ApplicationID: input.applicationID,
+		UnitID: input.unitID, ExpectedDocumentRevision: input.mobileScope.documentRevision, Kind: input.kind,
+	})
+	return domain.UnitRegenerationJobType + ":" + hash, err
 }
 
 type unitRegenerationMobileScope struct {
@@ -177,7 +179,7 @@ func parseUnitRegenerationInput(column jsonColumn) (unitRegenerationInput, bool)
 	if !column.Valid || !utf8.Valid(column.Raw) {
 		return result, false
 	}
-	var fields map[string]json.RawMessage
+	var fields domain.JSONObject
 	if err := json.Unmarshal(column.Raw, &fields); err != nil || fields == nil {
 		return result, false
 	}
@@ -198,14 +200,15 @@ func parseUnitRegenerationInput(column jsonColumn) (unitRegenerationInput, bool)
 		return result, false
 	}
 	// The runner schema requires from to be a string, including when it is empty.
-	if _, ok := regenerationStringField(fields, "from"); !ok {
+	from, ok := regenerationStringField(fields, "from")
+	if !ok {
 		return result, false
 	}
 	mobileJSON, exists := fields["mobileScope"]
 	if !exists {
 		return result, false
 	}
-	var mobileFields map[string]json.RawMessage
+	var mobileFields domain.JSONObject
 	if err := json.Unmarshal(mobileJSON, &mobileFields); err != nil || mobileFields == nil {
 		return result, false
 	}
@@ -228,6 +231,7 @@ func parseUnitRegenerationInput(column jsonColumn) (unitRegenerationInput, bool)
 		applicationID: applicationID,
 		kind:          kind,
 		unitID:        unitID,
+		from:          from,
 		mobileScope: unitRegenerationMobileScope{
 			profileID:        profileID,
 			tokenID:          tokenID,

@@ -24,6 +24,7 @@ type DocumentChange struct {
 	VersionID string  `json:"versionId,omitempty"`
 	Index     *int    `json:"index,omitempty"`
 	Direction string  `json:"direction,omitempty"`
+	JobID     string  `json:"jobId,omitempty"`
 }
 
 func (c DocumentChange) DraftPart() bool {

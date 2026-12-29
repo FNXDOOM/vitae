@@ -83,7 +83,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	if docErr != nil {
 		return false, current, docErr
 	}
-	if execution.Original == nil || execution.Original.ID != id {
+	if execution.Original == nil || execution.Original.ID != id || rewriteUnits(units.Raw) == nil {
 		return true, current, nil
 	}
 	originalRevision, parseErr := domain.ParseDocumentRevision(execution.Original.Revision)

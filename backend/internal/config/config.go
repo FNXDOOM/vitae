@@ -34,6 +34,7 @@ type Config struct {
 	DocumentAIStatus              bool
 	GoDocumentWrites              bool
 	DraftParts                    bool
+	UndoRewrite                   bool
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
 	IndependentProfileTranslation bool
@@ -191,6 +192,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DRAFT_APPEARANCE":        &configuration.DraftAppearance,
 		"DOSSIER_GO_DRAFT_SECTIONS":          &configuration.DraftSections,
 		"DOSSIER_GO_DRAFT_PARTS":             &configuration.DraftParts,
+		"DOSSIER_GO_UNDO_REWRITE":            &configuration.UndoRewrite,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
 		"DOSSIER_GO_POSITION_UNSAVE":         &configuration.PositionUnsave,
@@ -311,6 +313,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DraftParts && (!configuration.Standalone || !configuration.GoDocumentWrites) {
 		problems = append(problems, "DOSSIER_GO_DRAFT_PARTS requires standalone mode and DOSSIER_GO_DOCUMENT_WRITES")
+	}
+	if configuration.UndoRewrite && (!configuration.Standalone || !configuration.GoDocumentWrites) {
+		problems = append(problems, "DOSSIER_GO_UNDO_REWRITE requires standalone mode and DOSSIER_GO_DOCUMENT_WRITES")
 	}
 	if configuration.DraftAppearance && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_APPEARANCE requires standalone mode")

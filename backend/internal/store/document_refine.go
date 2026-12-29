@@ -30,7 +30,7 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "ChatMessage" SET id=id WHERE id=? AND "applicationId"=? AND role='USER' AND text=?`), execution.MessageID, execution.Scope.ApplicationID, execution.Request)); err != nil {
 		return err
 	}
-	units := domain.ParseDocumentUnits(source.units.Raw)
+	units := rewriteUnits(source.units.Raw)
 	if units == nil {
 		return ErrConflict
 	}
@@ -108,8 +108,12 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			return err
 		}
 		detail, _ := snapshotTruncateJSONUnits(utf16.Encode([]rune(execution.Request)), 200)
+		versionTime, err := s.rewriteVersionTime(ctx, tx, execution.Original.ID, revision)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "DocumentVersion" (id,"documentId",units,cause,detail,state,"writtenWith","createdAt")
-			VALUES (?,?,`+s.jsonPlaceholder()+`,'REFINED',?,`+s.jsonPlaceholder()+`,?,?)`), versionID, execution.Original.ID, string(after), detail, string(stateJSON), answer.PromptVersion, timestampArg(s.dialect, nextEntryRevision(now, revision))); err != nil {
+			VALUES (?,?,`+s.jsonPlaceholder()+`,'REFINED',?,`+s.jsonPlaceholder()+`,?,?)`), versionID, execution.Original.ID, string(after), detail, string(stateJSON), answer.PromptVersion, timestampArg(s.dialect, versionTime)); err != nil {
 			return err
 		}
 	}
