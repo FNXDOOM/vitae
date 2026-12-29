@@ -54,6 +54,21 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("independent draft appearance flag", err)
 	}
 	delete(env, "DOSSIER_GO_DRAFT_APPEARANCE")
+	env["DOSSIER_GO_DRAFT_PARTS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("draft parts without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DraftParts || cfg.DraftSections {
+		t.Fatal("draft parts opt-in", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("draft parts in bridge mode")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
+	delete(env, "DOSSIER_GO_DRAFT_PARTS")
 	env["DOSSIER_GO_CUSTOM_SECTION_FORMAT"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("format without custom section access")

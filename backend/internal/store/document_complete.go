@@ -140,6 +140,9 @@ func (s *Store) completeDocumentCreate(ctx context.Context, tx *sql.Tx, executio
 	if err != nil {
 		return err
 	}
+	if err := s.advanceUnsentRevision(ctx, tx, execution.Scope.ApplicationID, execution.Scope.ProfileID, source.appRevision, now); err != nil {
+		return err
+	}
 	if err := s.commitDocumentAttempt(ctx, tx, execution, jobResult, now); err != nil {
 		return err
 	}

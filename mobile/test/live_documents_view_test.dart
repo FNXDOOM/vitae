@@ -95,6 +95,7 @@ Widget viewerApp(
   PdfOutput? output,
   bool catalogOnly = false,
   String? writeRevision,
+  bool parts = false,
   String? aiRevision,
   String profile = 'p1',
   String applicationId = 'app-1',
@@ -128,6 +129,7 @@ Widget viewerApp(
           profile: profile,
           applicationId: applicationId,
           writeRevision: writeRevision,
+          parts: parts,
           generateRevision: aiRevision,
           refineRevision: aiRevision,
           enabled: enabled,
@@ -511,6 +513,133 @@ void main() {
     },
   );
 
+  for (final action in [
+    'Put back',
+    'Leave out',
+    'Leave out default',
+    'Add paragraph',
+    'Move down',
+  ]) {
+    testWidgets('draft parts: $action preserves the exact retry', (
+      tester,
+    ) async {
+      final posts = <http.Request>[];
+      final implicit = action == 'Leave out default';
+      final letter =
+          implicit || action == 'Add paragraph' || action == 'Move down';
+      final heading = letter ? 'Cover letter' : 'Resume';
+      final summary = {
+        ...documentSummary('doc-1', letter ? 'COVER_LETTER' : 'RESUME'),
+        'trimmedCount': 1,
+      };
+      final api = LiveApi(
+        server,
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            posts.add(request);
+            if (posts.length == 1) return reply({}, 408);
+            return reply({'applied': true});
+          }
+          if (request.url.path.endsWith('/documents')) {
+            return reply({
+              'items': [summary],
+            });
+          }
+          if (request.url.path.endsWith('/versions')) {
+            return reply({
+              'items': [versionSummary()],
+            });
+          }
+          expect(request.url.queryParameters['parts'], 'true');
+          return reply({
+            ...summary,
+            'parts': {
+              'moves': {
+                if (letter) 'paragraph:a': ['later'],
+              },
+              if (implicit)
+                'defaults': [
+                  {...unit('Example Co', 'recipient'), 'label': 'Recipient'},
+                ],
+            },
+            'units': letter
+                ? [unit('First', 'paragraph:a'), unit('Last', 'paragraph:b')]
+                : [unit('One')],
+            'trimmed': [
+              {
+                'kind': 'bullets',
+                'unitId': 'summary',
+                'label': 'Summary',
+                'lines': ['Earlier'],
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(api.close);
+      const revision = '2026-12-18T11:00:00Z';
+      await tester.pumpWidget(
+        viewerApp(api, writeRevision: revision, parts: true),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = label == 'Leave out default'
+            ? find.text('Leave out').last
+            : find.text(label).first;
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(heading);
+      if (implicit) await tap('Letter defaults');
+      if (letter) expect(find.text('Move up'), findsNothing);
+      if (action == 'Put back') await tap('Left out (1)');
+      await tap(action);
+      await tap('Cancel');
+      expect(posts, isEmpty);
+      await tap(action);
+      if (action == 'Add paragraph') {
+        await tester.enterText(
+          find.byType(TextFormField),
+          'New paragraph text',
+        );
+        await tester.pump();
+        await tap('Save paragraph');
+      } else {
+        await tap('Confirm change');
+      }
+      expect(posts, hasLength(1));
+      await tap('Retry save');
+      expect(posts, hasLength(2));
+      expect(posts.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        posts.first.headers['Idempotency-Key'],
+        posts.last.headers['Idempotency-Key'],
+      );
+      expect(posts.first.bodyBytes, posts.last.bodyBytes);
+      expect(jsonDecode(posts.first.body)['change'], switch (action) {
+        'Put back' => {'operation': 'putBack', 'index': 0, 'unitId': 'summary'},
+        'Leave out' => {'operation': 'leaveOut', 'unitId': 'summary'},
+        'Leave out default' => {
+          'operation': 'leaveOut',
+          'unitId': 'recipient',
+          'expected': 'Example Co',
+        },
+        'Add paragraph' => {
+          'operation': 'addParagraph',
+          'unitId': 'greeting',
+          'text': 'New paragraph text',
+        },
+        _ => {
+          'operation': 'move',
+          'unitId': 'paragraph:a',
+          'direction': 'later',
+        },
+      });
+    });
+  }
+
   testWidgets('edits with an identical retry and confirms restore', (
     tester,
   ) async {
@@ -560,6 +689,7 @@ void main() {
     }
 
     await tap('Resume');
+    expect(find.text('Leave out'), findsNothing);
     await tap('Edit');
     await tester.enterText(find.byType(TextFormField), 'Edited 東京');
     await tester.pump();

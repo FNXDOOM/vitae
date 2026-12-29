@@ -171,7 +171,13 @@ func TestGoUnitStartGuardsIdentityFreshnessAndScope(t *testing.T) {
 }
 
 func TestGoUnitCommitWritesDocumentVersionResultAndAttemptAtomically(t *testing.T) {
+	t.Run("sent", func(t *testing.T) { checkUnitCommit(t, false) })
+	t.Run("draft", func(t *testing.T) { checkUnitCommit(t, true) })
+}
+
+func checkUnitCommit(t *testing.T, draft bool) {
 	e, request, before := unitFixture(t)
+	check := checkSendRevision(t, e, "app-sent", draft)
 	started := startUnit(t, e, request)
 	execution := claimUnit(t, e, started.JobID)
 	if execution.Changed {
@@ -193,6 +199,7 @@ func TestGoUnitCommitWritesDocumentVersionResultAndAttemptAtomically(t *testing.
 	if outcome.Outcome != "rewritten" || outcome.Previous.Text != "Current summary" || outcome.Unit.Text != answer.Text {
 		t.Fatalf("outcome = %+v", outcome)
 	}
+	check()
 	document, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
 	if err != nil {
 		t.Fatal(err)

@@ -499,10 +499,13 @@ class DocumentDetail extends DocumentSummary {
     required super.trimmedCount,
     required this.units,
     required this.trimmed,
+    this.frameDefaults = const [],
+    this.partMoves,
   });
 
   factory DocumentDetail.fromJson(Json data) {
     final summary = DocumentSummary.fromJson(data);
+    final parts = data['parts'] as Json?;
     return DocumentDetail(
       id: summary.id,
       kind: summary.kind,
@@ -520,11 +523,22 @@ class DocumentDetail extends DocumentSummary {
         data['trimmed'],
         (value) => TrimmedEntry.fromJson(value as Json),
       ),
+      frameDefaults:
+          _decodeList<DocumentUnit>(
+            parts?['defaults'],
+            (value) => DocumentUnit.fromJson(value as Json),
+          ) ??
+          const [],
+      partMoves: (parts?['moves'] as Json?)?.map(
+        (id, moves) => MapEntry(id, List<String>.from(moves as List)),
+      ),
     );
   }
 
   final List<DocumentUnit>? units;
   final List<TrimmedEntry>? trimmed;
+  final List<DocumentUnit> frameDefaults;
+  final Map<String, List<String>>? partMoves;
 }
 
 @immutable
@@ -2203,13 +2217,14 @@ class LiveApi {
     Device device,
     String profile,
     String applicationId,
-    DocumentKind kind,
-  ) async => DocumentDetail.fromJson(
+    DocumentKind kind, {
+    bool parts = false,
+  }) async => DocumentDetail.fromJson(
     await _request(
       'GET',
       _documentPath(applicationId, kind),
       device: device,
-      query: {'profileId': profile},
+      query: {'profileId': profile, if (parts) 'parts': 'true'},
     ),
   );
 

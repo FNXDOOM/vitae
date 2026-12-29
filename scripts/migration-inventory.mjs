@@ -66,19 +66,19 @@ map(detail, "addMatchSkill", go, "activity", "live_match", "TestActivitySkill");
 map(detail, "markKnownGap forgetKnownGap", go, "activity", "live_match", "TestActivityMatch");
 map(detail, "addNote updateNote updateInterview addInterviewRound", go, "activity", "live_activity", "TestActivityJourney");
 map(detail, "saveOffer", go, "activity", "live_offer", "TestActivityOffer");
-map(detail, "saveUnit restoreVersion", next, "documents/{kind}/changes", "live_documents_view", "TestDocumentChangeFullStackHTTPS");
+map(detail, "saveUnit restoreVersion", next, "documents/{kind}/changes", "live_documents_view", "TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS");
 map(detail, "listVersions", go, "documents/{kind}/versions", "live_documents_view", "TestDocumentHTTPScopeAndReadOnly");
 map(detail, "loadVersion", go, "documents/{kind}/versions/{versionId}", "live_documents_view", "TestDocumentHTTPScopeAndReadOnly");
-map(detail, "startRegenerating", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
-map(detail, "startWritingDocument rewriteLetter", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
+map(detail, "startRegenerating", next, "documents/{kind}/regenerations", "live_documents_view", "TestStandaloneUnitGenerationSurvivesCancelledClient + TestRegenerationFullStackHTTPSAndStartup");
+map(detail, "startWritingDocument rewriteLetter", next, "documents/{kind}/ai", "live_documents_view", "TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options)");
 map(`${app}jobs/actions`, "loadLibraryPage", go, "workspace", "workspace_postings", "TestWorkspaceRecords (bounded library, selected and best coverage)");
 map(`${app}jobs/actions`, "savePostingForLater", go, "positions/{id}/save", "live_positions", "TestPositionsJourney");
 map(`${app}jobs/actions`, "unsavePosting", go, "positions/{id}/unsave", "live_positions", "TestUnsavePosition");
 map(`${app}jobs/actions`, "startApplicationFrom", go, "applications", "live_positions", "TestPositionsJourney");
-map(`${app}jobs/actions`, "runJobSearch", next, "positions/search", "portal_search", full);
-map(`${app}jobs/actions`, "startScoringPosting", next, "positions/{id}/score", "live_screen", "score-posting.db.test.ts");
+map(`${app}jobs/actions`, "runJobSearch", next, "positions/search", "portal_search", "TestStandalonePortalCompletesAndReplaysAfterCancellation (FREEHIRE only)");
+map(`${app}jobs/actions`, "startScoringPosting", next, "positions/{id}/score", "live_screen", "TestStandaloneMobileScoreSurvivesClientDisconnect (native device)");
 map(`${app}agent/actions`, "prepareAgentDraft", next, "agent-candidates/{id}/prepare", "agent_review", "draft.db.test.ts");
-map(`${app}agent/actions`, "approveAgentDraft", next, "agent-drafts/{id}", "agent_review", "TestAgentReviewQueue");
+map(`${app}agent/actions`, "approveAgentDraft", next, "agent-drafts/{id}", "agent_review", "TestStandaloneAgentDecision + TestStandaloneAgentRace (approval leaves an unsent draft)");
 map("lib/google/actions", "linkEmail markHandled dismissEmail", go, "inbox/messages", "saved_mail", full);
 map("lib/google/actions", "saveReplyDraft", next, "gmail/draft", "reply_editor", "google.db.test.ts");
 map("lib/google/actions", "sendReplyEmail", next, "gmail/reply", "reply_editor", "TestGmailReply");
@@ -130,22 +130,24 @@ map("lib/application-actions", "setArchived deleteApplication", go, "workspace",
 map(`${app}new/actions`, "startReadingPosting startWritingApplication startScoringPosting", next);
 map(`${app}startups/actions`, "startScoringStartup", next);
 map(`${app}actions`, "writeDailyNoteAction", next);
-map(`${app}settings/actions`, "startZippingPdfs", next);
+map(`${app}settings/actions`, "startZippingPdfs", next, "profile/documents.zip", "live_screen", "TestStandalonePDFArchive (bounded synchronous profile export)");
 // Shared persistent preferences and library edits can move independently.
 // Keep writer groups that share external reservations or rendering together.
 map(`${app}actions`, "rememberDashboardPeriod rememberQuietDays hideDailyNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}actions`, "chooseUsagePing", next);
 map(`${app}agent/actions`, "deleteRecurringSearch moveRecurringSearch saveAgentSettings saveRecurringSearch setRecurringSearchEnabled", go, "workspace", "workspace_agent", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}agent/actions`, "runAgentNow restoreAgentCandidate", next);
-map(`${app}agent/actions`, "dismissAgentCandidate", next, "agent-drafts/{id}", "agent_review", "TestAgentReviewQueue");
-map(detail, "addApplicationSection addLetterParagraph editEntryDetails editResumeHeader goBackTo leaveOutUnit moveUnit putBackTrimmed restoreUnit updateFromProfile undoEmailRewrite", next);
+map(`${app}agent/actions`, "dismissAgentCandidate", next, "agent-drafts/{id}", "agent_review", "TestStandaloneAgentDecision (prepared drafts only)");
+map(detail, "addApplicationSection editEntryDetails editResumeHeader goBackTo restoreUnit updateFromProfile undoEmailRewrite", next);
+map(detail, "addLetterParagraph leaveOutUnit moveUnit putBackTrimmed", next, "documents/{kind}/changes", "live_documents_view", "TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place)");
 map(detail, "followBaseSections setApplicationSections", next, "applications/{id}/draft-sections", "resume_sections", "TestStandaloneDraftSections (unsent drafts only)");
 map(detail, "setApplicationTheme setFollowThemeLayout setShowPhoto", next, "applications/{id}/draft-appearance", "draft_appearance", "TestStandaloneDraftAppearance (unsent drafts only)");
 map(detail, "discardMessageDraft markMessageSent saveMessageDraft sendMessage undoMessage setInterviewDate", next);
 map(`${app}applications/[id]/part-actions`, "addEntryFromProfile addPartToProfile addResumeEntry addResumeSection", next);
 map(`${app}jobs/actions`, "acceptArbeitsagenturNote", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
 map(`${app}jobs/actions`, "addPositionByHand dismissFoundPosting markAllPostingsSeen markPostingsSeen moveBackPostings removeAllArchived removeArchivedPostings removeJobSearch restorePosting saveDismissReason splitSameJob", go, "workspace", "workspace_postings", "TestWorkspaceRecords (stored results; explicit filtered IDs)");
-map(`${app}jobs/actions`, "loadFullText retryPortalSearch showMorePostings", next);
+map(`${app}jobs/actions`, "loadFullText retryPortalSearch", next);
+map(`${app}jobs/actions`, "showMorePostings", next, "positions/search", "portal_search", "TestStandalonePortalCompletesAndReplaysAfterCancellation (FREEHIRE continuation only)");
 map(`${app}new/actions`, "addGapSkill", go, "workspace", "workspace_preferences", "TestWorkspaceRecords");
 map(`${app}new/actions`, "savePostingForLater", go, "workspace", "workspace_postings", "TestWorkspaceRecords (pasted text; AI reading stays in Next.js)");
 map(`${app}new/actions`, "fetchPostingText handOffToClaude", next);
@@ -239,7 +241,7 @@ Generated from production TypeScript modules with a top-level use-server directi
 
 Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. \`rememberListView\` and \`reorderBoard\` also have web-only opt-in Go handlers, but their Next.js server actions remain the web entry points; these optional handlers are not a full cutover. Review the transaction owner separately before switching callers.
 
-Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
+The proposed split records the original planning boundary. Standalone Go and Flutter now cover some retained workflows independently. See [standalone configuration and rollback](STANDALONE.md) and the test leads for scope limits. The original callers still need review before retirement. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
 All ${counts.Migrate} targets have direct mappings. Two application preferences remain web-only delegations covered by \`TestWebApplicationPreferences\`. The eight [workspace areas](WORKSPACE.md) include Undo for the latest unambiguous status transition. See the [31-operation review](MIGRATION_PARITY.md) for behavioral differences. Standalone supports confirmed custom section format changes and paired-device translation. Profile file import still uses Next.js. Confirm usage of the three version actions without static callers before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 

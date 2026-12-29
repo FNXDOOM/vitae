@@ -2611,9 +2611,13 @@ paths:
         - { $ref: '#/components/parameters/ApplicationID' }
         - { $ref: '#/components/parameters/DocumentKind' }
         - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - name: parts
+          in: query
+          description: Request eligible draft controls and visible letter defaults. Requires documents.parts and write access.
+          schema: { type: boolean, default: false }
       responses:
         '200':
-          description: Document found. ETag is its own updatedAt revision, not the application's revision.
+          description: Document found. ETag is its own updatedAt revision and is omitted for responses including live draft controls.
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
@@ -2667,7 +2671,7 @@ paths:
   /api/mobile/v1/applications/{id}/documents/{kind}/changes:
     post:
       tags: [Mobile]
-      summary: Edit one persisted unit or restore a retained version
+      summary: Edit a document, arrange draft parts or restore a retained version
       description: |
         Requires documents.change. Send the application updatedAt and document revision
         from the open viewer and the newest version ID (explicit null for no history).
@@ -2676,6 +2680,12 @@ paths:
         identity, scope, key and payload. Standalone and bridge writers share
         native device receipts. Browser sessions are scoped separately.
         A receipt acknowledges that commit; reload current content and history.
+        Standalone documents.parts additionally enables leaveOut, putBack, move
+        and addParagraph on unsent draft résumés and cover letters. Reload the
+        application revision as well. putBack uses the zero-based position in
+        trimmed and the corresponding unit ID. move changes position by one
+        within the same section or among letter paragraphs. addParagraph takes
+        a paragraph ID to insert after or greeting to insert at the start.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/ApplicationID' }
@@ -2711,6 +2721,34 @@ paths:
                       properties:
                         operation: { type: string, enum: [restore] }
                         versionId: { type: string, minLength: 1, maxLength: 100 }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId]
+                      properties:
+                        operation: { type: string, enum: [leaveOut] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        expected: { type: string, maxLength: 2000, description: Required only for a displayed letter default. Exact text in the parts response. }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId, index]
+                      properties:
+                        operation: { type: string, enum: [putBack] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        index: { type: integer, minimum: 0 }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId, direction]
+                      properties:
+                        operation: { type: string, enum: [move] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        direction: { type: string, enum: [earlier, later] }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, unitId, text]
+                      properties:
+                        operation: { type: string, enum: [addParagraph] }
+                        unitId: { type: string, minLength: 1, maxLength: 200 }
+                        text: { type: string, minLength: 1, maxLength: 5000 }
       responses:
         '200':
           description: Applied or previously applied by this device.
@@ -4402,6 +4440,7 @@ components:
         documents.read: { type: boolean, example: true, description: 'Scoped persisted units, trimming data, and version history; not a rendered preview.' }
         documents.generate: { type: boolean, example: false, description: True when a writable personal device has either the signed bridge or the fully configured independent whole-document executor. Standalone browser-cookie and acknowledgement-only workers cannot start tasks. }
         documents.change: { type: boolean, example: false, description: Manual unit edits and version restoration. Missing means disabled. }
+        documents.parts: { type: boolean, default: false, description: Manage saved draft parts and letter paragraphs. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
         documents.regenerateUnit:
@@ -4570,6 +4609,20 @@ components:
         - type: object
           required: [units, trimmed]
           properties:
+            parts:
+              type: object
+              required: [moves]
+              properties:
+                defaults:
+                  type: array
+                  maxItems: 6
+                  items: { $ref: '#/components/schemas/DocumentUnit' }
+                moves:
+                  type: object
+                  description: Available directions by saved unit ID, resolved again on save.
+                  additionalProperties:
+                    type: array
+                    items: { type: string, enum: [earlier, later] }
             units:
               type: array
               nullable: true

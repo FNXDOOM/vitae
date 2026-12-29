@@ -108,7 +108,8 @@ try {
   ]);
   if (formatResult.status() !== 204 || !formatResult.request().headers()["idempotency-key"] ||
       !JSON.parse(formatResult.request().postData()).confirmDrafts) throw Error("Custom format change failed");
-  await page.getByRole("button", { name: /Edit section.*Inline/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Edit section.*Inline/s, disabled: false }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "All sections", disabled: false }).waitFor({ timeout: 10000 });
   await click("All sections");
   await Promise.all([synced(), click("Back")]);
   if (process.env.DOSSIER_TEST_CHROMIUM) {
@@ -185,7 +186,25 @@ try {
   await click("Use base résumé layout");
   await editDraft("FOLLOW", () => click("Follow base"));
   await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
-  await click("Back");
+  await Promise.all([synced(), click("Back")]);
+  const changePart = async (operation, versionCount) => {
+    await page.getByRole("button", { name: new RegExp(`Resume.*${versionCount} versions`, "s") }).click({ timeout: 10000 });
+    if (operation === "putBack") await page.getByRole("button", {name: /Left out \(1\)/}).click({timeout: 10000});
+    await click(operation === "putBack" ? "Put back Summary" : "Leave out Summary");
+    const refreshed = synced().catch(() => null);
+    const [saved] = await Promise.all([
+      page.waitForResponse(res => res.url().includes("/web-style/documents/RESUME/changes?")),
+      click("Confirm change"),
+    ]);
+    const body = JSON.parse(saved.request().postData());
+    if (saved.status() !== 200 || !saved.request().headers()["idempotency-key"] ||
+        body.change.operation !== operation || body.change.unitId !== "summary") {
+      throw Error(`Draft ${operation}: HTTP ${saved.status()}, ${body.change.operation}, ${body.change.unitId}, key: ${Boolean(saved.request().headers()["idempotency-key"])}`);
+    }
+    if (!await refreshed) throw Error("Application revision did not refresh");
+  };
+  await changePart("leaveOut", 2);
+  await changePart("putBack", 3);
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

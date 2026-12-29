@@ -84,13 +84,17 @@ func (s *Store) GetDocument(
 	profileID string,
 	kind domain.DocumentKind,
 ) (domain.Document, error) {
+	return s.getDocument(ctx, s.db, applicationID, profileID, kind)
+}
+
+func (s *Store) getDocument(ctx context.Context, q rowQueryer, applicationID, profileID string, kind domain.DocumentKind) (domain.Document, error) {
 	if applicationID == "" || profileID == "" {
 		return domain.Document{}, fmt.Errorf("%w: application and profile are required", ErrValidation)
 	}
 	if _, err := domain.ParseDocumentKind(string(kind)); err != nil {
 		return domain.Document{}, fmt.Errorf("%w: %v", ErrValidation, err)
 	}
-	row, err := scanDocumentRow(s.db.QueryRowContext(ctx, s.rebind(`SELECT `+documentSelect+`
+	row, err := scanDocumentRow(q.QueryRowContext(ctx, s.rebind(`SELECT `+documentSelect+`
 		FROM "Application" a
 		JOIN "Document" d ON d."applicationId" = a."id"
 		WHERE a."id" = ? AND a."profileId" = ? AND d."kind" = ?

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
 type documentSummaryResponse struct {
@@ -23,6 +24,7 @@ type documentDetailResponse struct {
 	documentSummaryResponse
 	Units   []domain.DocumentUnit `json:"units"`
 	Trimmed []domain.TrimmedEntry `json:"trimmed"`
+	Parts   *store.DraftParts     `json:"parts,omitempty"`
 }
 
 type documentListResponse struct {
@@ -73,17 +75,28 @@ func (s *Server) handleGetDocument(writer http.ResponseWriter, request *http.Req
 		s.writeValidationError(writer, request, fields)
 		return
 	}
-	document, err := s.store.GetDocument(request.Context(), applicationID, profileID, kind)
+	var document domain.Document
+	var parts *store.DraftParts
+	var err error
+	if request.URL.Query().Get("parts") == "true" && kind != domain.DocumentKindEmail && s.capabilities(identityFrom(request))["documents.parts"] {
+		document, parts, err = s.store.GetDraftDocument(request.Context(), applicationID, profileID, kind, s.now())
+	} else {
+		document, err = s.store.GetDocument(request.Context(), applicationID, profileID, kind)
+	}
 	if err != nil {
 		s.storeError(writer, request, err)
 		return
 	}
 	summary := newDocumentSummaryResponse(document)
-	writer.Header().Set("ETag", `"`+summary.Revision+`"`)
+	// Frame defaults and movement depend on live data outside this document.
+	if parts == nil {
+		writer.Header().Set("ETag", `"`+summary.Revision+`"`)
+	}
 	s.writeJSON(writer, request, http.StatusOK, documentDetailResponse{
 		documentSummaryResponse: summary,
 		Units:                   document.Units,
 		Trimmed:                 document.Trimmed,
+		Parts:                   parts,
 	})
 }
 

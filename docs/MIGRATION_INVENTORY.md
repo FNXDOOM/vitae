@@ -6,7 +6,7 @@ Generated from production TypeScript modules with a top-level use-server directi
 
 Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. `rememberListView` and `reorderBoard` also have web-only opt-in Go handlers, but their Next.js server actions remain the web entry points; these optional handlers are not a full cutover. Review the transaction owner separately before switching callers.
 
-Proposed split: move scoped record operations, library edits, recurring search definitions and independent preferences to Go. Keep browser authentication, desktop and OAuth protocols, provider credentials, external calls, agent execution, document mutations, rendering, import/export and installation administration in Next for this phase. Keeping an entry point allows its underlying data service to move later. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
+The proposed split records the original planning boundary. Standalone Go and Flutter now cover some retained workflows independently. See [standalone configuration and rollback](STANDALONE.md) and the test leads for scope limits. The original callers still need review before retirement. Mixed settings and destructive resets need a coordinated transaction before splitting. New exports default to Decide.
 
 All 122 targets have direct mappings. Two application preferences remain web-only delegations covered by `TestWebApplicationPreferences`. The eight [workspace areas](WORKSPACE.md) include Undo for the latest unambiguous status transition. See the [31-operation review](MIGRATION_PARITY.md) for behavioral differences. Standalone supports confirmed custom section format changes and paired-device translation. Profile file import still uses Next.js. Confirm usage of the three version actions without static callers before retirement. A single example per multiplexed RPC is shown; see the [backend guide](BACKEND.md#optional-mobile-services-in-080) for the other operations.
 
@@ -28,9 +28,9 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| approveAgentDraft | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
+| approveAgentDraft | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestStandaloneAgentDecision + TestStandaloneAgentRace (approval leaves an unsent draft) |
 | deleteRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
-| dismissAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestAgentReviewQueue |
+| dismissAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestStandaloneAgentDecision (prepared drafts only) |
 | moveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
 | prepareAgentDraft | `app/(app)/agent/agent-screen.tsx`<br>`app/(app)/jobs/agent-draft.tsx` | Retain | agent-candidates/{id}/prepare | agent_review | draft.db.test.ts |
 | restoreAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
@@ -45,7 +45,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 |---|---|---|---|---|---|
 | addApplicationSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | addInterviewRound | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
-| addLetterParagraph | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addLetterParagraph | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | addMatchSkill | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivitySkill |
 | addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
@@ -55,20 +55,20 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
 | goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| leaveOutUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| leaveOutUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | listVersions | Trace manually | Migrate | documents/{kind}/versions | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
 | loadVersion | Trace manually | Migrate | documents/{kind}/versions/{versionId} | live_documents_view | TestDocumentHTTPScopeAndReadOnly |
 | markKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
 | markMessageSent | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
-| moveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| putBackTrimmed | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| moveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
+| putBackTrimmed | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | restoreNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | restoreUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| restoreVersion | Trace manually | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
-| rewriteLetter | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
+| restoreVersion | Trace manually | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
+| rewriteLetter | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
 | saveMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | — | — | Gap |
 | saveOffer | `app/(app)/applications/[id]/offer-panel.tsx` | Migrate | activity | live_offer | TestActivityOffer |
-| saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestDocumentChangeFullStackHTTPS |
+| saveUnit | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentBoundaries + TestStandaloneDocumentRestoreState + TestDocumentChangeFullStackHTTPS |
 | sendMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | setApplicationSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | setApplicationTheme | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
@@ -77,8 +77,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | startCheckingRequirements | `app/(app)/applications/[id]/fit-summary.tsx` | Retain | — | — | Gap |
 | startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestRegenerationFullStackHTTPSAndStartup |
-| startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestDocumentAIFullStackHTTPS |
+| startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestStandaloneUnitGenerationSurvivesCancelledClient + TestRegenerationFullStackHTTPSAndStartup |
+| startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
 | startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | stopWritingApplication | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
@@ -122,13 +122,13 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | removeJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | restorePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | retryPortalSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
-| runJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | positions/search | portal_search | TestApplicationReadFullStackHTTPS |
+| runJobSearch | `app/(app)/jobs/jobs-screen.tsx` | Retain | positions/search | portal_search | TestStandalonePortalCompletesAndReplaysAfterCancellation (FREEHIRE only) |
 | saveDismissReason | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | savePostingForLater | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/save | live_positions | TestPositionsJourney |
-| showMorePostings | `app/(app)/jobs/jobs-screen.tsx` | Retain | — | — | Gap |
+| showMorePostings | `app/(app)/jobs/jobs-screen.tsx` | Retain | positions/search | portal_search | TestStandalonePortalCompletesAndReplaysAfterCancellation (FREEHIRE continuation only) |
 | splitSameJob | `app/(app)/jobs/posting-results.tsx` | Migrate | workspace | workspace_postings | TestWorkspaceRecords (stored results; explicit filtered IDs) |
 | startApplicationFrom | `app/(app)/jobs/use-start-application.ts` | Migrate | applications | live_positions | TestPositionsJourney |
-| startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | score-posting.db.test.ts |
+| startScoringPosting | `app/(app)/jobs/posting-results.tsx` | Retain | positions/{id}/score | live_screen | TestStandaloneMobileScoreSurvivesClientDisconnect (native device) |
 | unsavePosting | `app/(app)/jobs/posting-results.tsx` | Migrate | positions/{id}/unsave | live_positions | TestUnsavePosition |
 
 ## [`src/app/(app)/jump/actions.ts`](<../src/app/(app)/jump/actions.ts>)
@@ -277,7 +277,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveScoringKey | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
 | setConnector | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
 | setPortalOn | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
-| startZippingPdfs | `app/(app)/settings/data-section.tsx` | Retain | — | — | Gap |
+| startZippingPdfs | `app/(app)/settings/data-section.tsx` | Retain | profile/documents.zip | live_screen | TestStandalonePDFArchive (bounded synchronous profile export) |
 | testAiConnection | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | testPortal | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
 | testScoringAiConnection | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |

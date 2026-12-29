@@ -36,6 +36,16 @@ Enable `DOSSIER_GO_DOCUMENT_WRITES=true` to advertise `documents.change` to writ
 
 For a missing acknowledgement, including a timeout or a 408 or 429 response, use **Retry save** in the same session. Keep the original key and body. A conflict requires reloading and comparing the saved result before submitting another edit. Browser receipts belong to one session. Only native bearer retries can cross to the signed bridge.
 
+### Saved draft parts
+
+With document writes enabled, set `DOSSIER_GO_DRAFT_PARTS=true` to advertise `documents.parts` to writers. Under **Docs**, expand an unsent draft résumé or cover letter. **Leave out** keeps the saved part in the document's **Left out** list. **Put back** restores a part or omitted bullets. Restore the parent entry before restoring its bullets. **Move up** and **Move down** move one place among entries of the same section or among letter paragraphs. The editor requests `parts=true` on document detail. Go resolves available moves from the application profile, including volunteering and custom items, and checks membership again on save.
+
+**Add paragraph** inserts up to 5,000 UTF-16 code units after a saved letter paragraph or at the start of the letter body. **Letter defaults** shows unsaved frame parts up to 2,000 UTF-16 code units using the same values as the PDF. Omitting one checks its exact displayed text again; putting it back saves that text even if the profile has since changed. Sent, archived and pending-review applications, frozen sent copies and email documents are excluded. A competing writer, unreadable omission data or a changed version blocks the operation.
+
+Refresh both application and document revisions after writes. A change to an unsent document invalidates an earlier first-send approval, including a manual edit, version restore, unit regeneration, generation or refinement. Read the latest draft before approving it again.
+
+Disable the parts flag and restart to roll back. Keep the existing document, trimmed parts, versions and receipts. Resolve uncertain writes in the original session before switching writers. The bridge accepts only the original edit and restore commands.
+
 ## Document style catalog
 
 `DOSSIER_GO_PDF_STYLES=true` enables `pdf.styles` for authenticated clients, including read-only pairings. The catalog lists theme and font IDs and names for a visible application. Custom theme names are shared across the installation. Normal startup leaves existing themes untouched. Earlier Go pilot databases without themes still return an empty theme list. Do not rerun `init-db` to populate an existing installation.

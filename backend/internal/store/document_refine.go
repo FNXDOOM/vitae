@@ -118,6 +118,11 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			return err
 		}
 	}
+	if changed || (answer.Tone != "" && answer.Tone != previousTone) {
+		if err := s.advanceUnsentRevision(ctx, tx, execution.Scope.ApplicationID, execution.Scope.ProfileID, source.appRevision, now); err != nil {
+			return err
+		}
+	}
 	editsJSON, err := json.Marshal(answer.Edits)
 	if err != nil {
 		return err

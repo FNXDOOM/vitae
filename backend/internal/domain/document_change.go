@@ -22,6 +22,16 @@ type DocumentChange struct {
 	Expected  *string `json:"expected,omitempty"`
 	Operation string  `json:"operation"`
 	VersionID string  `json:"versionId,omitempty"`
+	Index     *int    `json:"index,omitempty"`
+	Direction string  `json:"direction,omitempty"`
+}
+
+func (c DocumentChange) DraftPart() bool {
+	switch c.Operation {
+	case "leaveOut", "putBack", "move", "addParagraph":
+		return true
+	}
+	return false
 }
 
 // Receipt binds the authenticated identity separately from all client input.

@@ -22,6 +22,7 @@ class LiveDocumentsView extends StatefulWidget {
     required this.applicationId,
     required this.enabled,
     this.writeRevision,
+    this.parts = false,
     this.generateRevision,
     this.pdf = false,
     this.styles = false,
@@ -48,6 +49,7 @@ class LiveDocumentsView extends StatefulWidget {
   final String applicationId;
   final bool enabled;
   final String? writeRevision;
+  final bool parts;
   final String? generateRevision;
   final bool pdf;
   final bool styles;
@@ -149,6 +151,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.profile != widget.profile ||
         oldWidget.applicationId != widget.applicationId ||
         oldWidget.writeRevision != widget.writeRevision ||
+        oldWidget.parts != widget.parts ||
         oldWidget.generateRevision != widget.generateRevision ||
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
@@ -223,6 +226,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       widget.profile,
       widget.applicationId,
       kind,
+      parts: _canArrange(kind),
     ),
   );
 
@@ -260,7 +264,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   }
 
   void _retryDetail(DocumentKind kind) {
-    if (_manual?.kind != kind || _manual?.unit == null) {
+    if (_manual?.kind != kind || _manual?.version != null) {
       _detailFutures[kind] = _loadDetail(kind);
     }
     _versionsFutures[kind] = _loadVersions(kind);
@@ -841,6 +845,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       }
     });
     _refreshDocument(kind);
+    if (!changed && widget.writeRevision != null) widget.onRestore?.call();
   }
 
   void _refreshDocument(DocumentKind kind) {
@@ -892,8 +897,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   }
 
   Future<bool> _confirmDiscard(_ManualChange draft) async {
-    if (draft.error == null &&
-        (draft.unit == null || draft.unit!.text == draft.text)) {
+    if (draft.error == null && draft.text == draft.initialText) {
       return true;
     }
     return await showDialog<bool>(
@@ -1634,7 +1638,43 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               ),
             ],
           ),
+        if (_canArrange(kind) &&
+            detail.partMoves != null &&
+            kind == DocumentKind.coverLetter &&
+            detail.units != null &&
+            !detail.units!.any((u) => u.id == 'greeting'))
+          _changeControl(kind, part: _Part.add),
         _units(detail.units, detail: detail),
+        if (_canArrange(kind) &&
+            detail.partMoves != null &&
+            kind == DocumentKind.coverLetter &&
+            detail.frameDefaults.isNotEmpty)
+          ExpansionTile(
+            title: const Text('Letter defaults'),
+            subtitle: const Text(
+              'These parts appear in the PDF. Putting one back saves the text shown here.',
+            ),
+            children: [
+              for (final unit in detail.frameDefaults)
+                PaperCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        unit.label,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      SelectableText(unit.text),
+                      _changeControl(
+                        kind,
+                        unit: unit,
+                        part: _Part.leaveDefault,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         if (detail.trimmed != null && detail.trimmed!.isNotEmpty) ...[
           const SizedBox(height: 12),
           Material(
@@ -1642,7 +1682,18 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             child: ExpansionTile(
               title: Text('Left out (${detail.trimmed!.length})'),
               children: [
-                for (final entry in detail.trimmed!) _trimmedTile(entry),
+                for (final (index, entry) in detail.trimmed!.indexed) ...[
+                  _trimmedTile(entry),
+                  if (_canArrange(kind) &&
+                      detail.partMoves != null &&
+                      detail.units != null)
+                    _changeControl(
+                      kind,
+                      part: _Part.putBack,
+                      cut: entry,
+                      index: index,
+                    ),
+                ],
               ],
             ),
           ),
@@ -1800,7 +1851,19 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                 if (detail != null) ...[
                   const SizedBox(height: 10),
                   if (widget.writeRevision != null)
-                    _changeControl(detail.kind, unit: unit),
+                    Wrap(
+                      children: [
+                        _changeControl(detail.kind, unit: unit),
+                        if (_canArrange(detail.kind) &&
+                            detail.partMoves != null)
+                          for (final action in _partActions(detail, unit))
+                            _changeControl(
+                              detail.kind,
+                              unit: unit,
+                              part: action,
+                            ),
+                      ],
+                    ),
                   _regenerationControl(detail, unit),
                 ],
               ],
@@ -1810,6 +1873,22 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         ],
       ],
     );
+  }
+
+  bool _canArrange(DocumentKind kind) =>
+      widget.parts &&
+      widget.writeRevision != null &&
+      kind != DocumentKind.email;
+
+  Iterable<_Part> _partActions(DocumentDetail doc, DocumentUnit unit) sync* {
+    yield _Part.leaveOut;
+    if (doc.kind == DocumentKind.coverLetter &&
+        (unit.id.startsWith('paragraph:') || unit.id == 'greeting')) {
+      yield _Part.add;
+    }
+    final moves = doc.partMoves?[unit.id];
+    if (moves?.contains('earlier') == true) yield _Part.earlier;
+    if (moves?.contains('later') == true) yield _Part.later;
   }
 
   bool get _canChange =>
@@ -1831,45 +1910,54 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       if (!current()) return;
       final unit = draft.unit;
       final version = draft.version;
+      final cut = draft.cut;
       if (document.kind != draft.kind ||
           document.units == null ||
+          (draft.part != null &&
+              (!_canArrange(draft.kind) || document.partMoves == null)) ||
+          (cut != null &&
+              (document.trimmed == null ||
+                  document.trimmed!.indexOf(cut) != draft.index)) ||
           document.versionCount != versions.length ||
-          (unit != null && !document.units!.contains(unit)) ||
+          (unit != null &&
+              !(draft.part == _Part.leaveDefault
+                      ? document.frameDefaults
+                      : document.units!)
+                  .contains(unit)) ||
           (version != null &&
               (version.documentId != document.id ||
                   !versions.any((entry) => entry.id == version.id)))) {
         throw const LiveError('Reload the document before saving.', 409);
       }
-      draft.submit ??= () => widget.api.changeDocument(
-        widget.device,
-        widget.profile,
-        widget.applicationId,
+      final scope = widget;
+      final change = draft.command;
+      draft.submit ??= () => scope.api.changeDocument(
+        scope.device,
+        scope.profile,
+        scope.applicationId,
         document,
-        applicationRevision: widget.writeRevision!,
+        applicationRevision: scope.writeRevision!,
         latestVersionId: versions.firstOrNull?.id,
         idempotencyKey: draft.key,
-        change: unit != null
-            ? {
-                'operation': 'edit',
-                'unitId': unit.id,
-                'expected': unit.text,
-                'text': draft.text,
-              }
-            : {'operation': 'restore', 'versionId': version!.id},
+        change: change,
       );
       await draft.submit!();
       if (!current()) return;
       _manual = null;
       _refreshDocument(draft.kind);
-      if (version != null) widget.onRestore?.call();
+      // Ordinary edits also invalidate a draft's first-send revision.
+      widget.onRestore?.call();
     } catch (error) {
       if (!current()) return;
       final status = error is LiveError ? error.status : 0;
       setState(() {
         draft.saving = false;
         draft.rejected =
-            draft.submit == null || (status >= 400 && status < 500);
+            draft.submit == null ||
+            const {400, 401, 403, 404, 409, 413, 415, 422}.contains(status);
         draft.error = switch (status) {
+          409 when draft.part != null =>
+            'This change is unavailable. Reload and check the part, its section and any edits in progress.',
           409 =>
             'The document changed or this version is already current. Copy any edits, then refresh the application.',
           413 =>
@@ -1888,46 +1976,78 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     DocumentKind kind, {
     DocumentUnit? unit,
     VersionDetail? version,
+    _Part? part,
+    TrimmedEntry? cut,
+    int? index,
   }) {
     final draft = _manual;
     if (draft == null ||
         draft.kind != kind ||
         draft.unit != unit ||
+        draft.part != part ||
+        draft.cut != cut ||
         draft.version != version) {
+      final target = switch (cut) {
+        TrimmedUnit(:final unit) => unit.label,
+        TrimmedBullets(:final label) => '$label bullets',
+        null => unit?.label,
+      };
       return TextButton.icon(
         onPressed: !_canChange || draft != null
             ? null
             : () {
                 if (!_canChange || _manual != null) return;
-                setState(() => _manual = _ManualChange(kind, unit, version));
+                setState(
+                  () => _manual = _ManualChange(
+                    kind,
+                    unit,
+                    version,
+                    part,
+                    cut,
+                    index,
+                  ),
+                );
               },
         icon: Icon(
-          unit != null ? Icons.edit_outlined : Icons.restore,
+          part?.icon ?? (unit != null ? Icons.edit_outlined : Icons.restore),
           size: 18,
         ),
-        label: Text(unit != null ? 'Edit' : 'Restore version'),
+        label: Text(
+          part?.label ?? (unit != null ? 'Edit' : 'Restore version'),
+          semanticsLabel: part == null || target == null
+              ? null
+              : part == _Part.add
+              ? 'Add paragraph after $target'
+              : '${part.label} $target',
+        ),
       );
     }
-    final invalid =
-        unit != null &&
-        (draft.text == unit.text ||
-            draft.text.length > 10000 ||
-            (draft.text.trim().isEmpty &&
-                !(kind.wireName == 'EMAIL' && unit.id == 'to')));
+    final adding = part == _Part.add;
+    final limit = adding ? 5000 : 10000;
+    final invalid = adding
+        ? draft.text.trim().isEmpty || draft.text.length > limit
+        : part == null &&
+              unit != null &&
+              (draft.text == unit.text ||
+                  draft.text.length > 10000 ||
+                  (draft.text.trim().isEmpty &&
+                      !(kind.wireName == 'EMAIL' && unit.id == 'to')));
     return Column(
       key: ValueKey(draft.key),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (unit != null)
+        if (adding || (part == null && unit != null))
           TextFormField(
             initialValue: draft.text,
             readOnly: draft.saving || draft.submit != null || draft.rejected,
             minLines: 2,
             maxLines: 8,
             decoration: InputDecoration(
-              labelText: unit.label,
-              errorText: draft.text.length > 10000
-                  ? 'Limit: 10,000 characters.'
+              labelText: adding ? 'New paragraph' : unit!.label,
+              errorText: draft.text.length > limit
+                  ? (adding
+                        ? 'Limit: 5,000 characters.'
+                        : 'Limit: 10,000 characters.')
                   : null,
             ),
             onChanged: (value) {
@@ -1936,6 +2056,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               }
             },
           )
+        else if (part != null)
+          Text(part.prompt)
         else
           const Text(
             'Replace the current document with this version? This can also restore omitted parts, resume details and skill selections.',
@@ -1971,6 +2093,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                       ? 'Saving…'
                       : draft.error != null
                       ? 'Retry save'
+                      : part != null
+                      ? (adding ? 'Save paragraph' : 'Confirm change')
                       : unit != null
                       ? 'Save'
                       : 'Confirm restore',
@@ -2136,13 +2260,90 @@ enum _RegenerationPhase {
   ambiguous,
 }
 
+enum _Part {
+  leaveDefault(
+    'Leave out',
+    Icons.remove_circle_outline,
+    'Leave this default out of the letter? Putting it back will use this exact text.',
+  ),
+  leaveOut(
+    'Leave out',
+    Icons.remove_circle_outline,
+    'Leave this part out of the draft? You can put it back later.',
+  ),
+  putBack('Put back', Icons.restore, 'Put this content back in the draft?'),
+  earlier(
+    'Move up',
+    Icons.arrow_upward,
+    'Move this part up one place within its section?',
+  ),
+  later(
+    'Move down',
+    Icons.arrow_downward,
+    'Move this part down one place within its section?',
+  ),
+  add('Add paragraph', Icons.add, '');
+
+  const _Part(this.label, this.icon, this.prompt);
+  final String label, prompt;
+  final IconData icon;
+}
+
 class _ManualChange {
-  _ManualChange(this.kind, this.unit, this.version) : text = unit?.text ?? '';
+  _ManualChange(
+    this.kind,
+    this.unit,
+    this.version,
+    this.part,
+    this.cut,
+    this.index,
+  ) {
+    text = initialText;
+  }
+  final _Part? part;
+  final TrimmedEntry? cut;
+  final int? index;
+  String get initialText => part == null ? unit?.text ?? '' : '';
+  Json get command => switch (part) {
+    _Part.leaveDefault => {
+      'operation': 'leaveOut',
+      'unitId': unit!.id,
+      'expected': unit!.text,
+    },
+    _Part.leaveOut => {'operation': 'leaveOut', 'unitId': unit!.id},
+    _Part.putBack => {
+      'operation': 'putBack',
+      'unitId': switch (cut!) {
+        TrimmedUnit(:final unit) => unit.id,
+        TrimmedBullets(:final unitId) => unitId,
+      },
+      'index': index,
+    },
+    _Part.earlier || _Part.later => {
+      'operation': 'move',
+      'unitId': unit!.id,
+      'direction': part!.name,
+    },
+    _Part.add => {
+      'operation': 'addParagraph',
+      'unitId': unit?.id ?? 'greeting',
+      'text': text,
+    },
+    null =>
+      unit != null
+          ? {
+              'operation': 'edit',
+              'unitId': unit!.id,
+              'expected': unit!.text,
+              'text': text,
+            }
+          : {'operation': 'restore', 'versionId': version!.id},
+  };
   final DocumentKind kind;
   final DocumentUnit? unit;
   final VersionDetail? version;
   final key = draftKey();
-  String text;
+  late String text;
   String? error;
   bool saving = false;
   bool rejected = false;

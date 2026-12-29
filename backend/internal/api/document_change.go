@@ -42,6 +42,17 @@ func parseDocumentChange(raw json.RawMessage) (documentChange, bool) {
 			validRegenerationUnitID(change.UnitID) && validUnitString(*change.Text, 10000) && !strings.ContainsRune(*change.Text, 0)
 	case "restore":
 		return change, fields.exact("operation", "versionId") && validID(change.VersionID)
+	case "leaveOut":
+		return change, validRegenerationUnitID(change.UnitID) && (fields.exact("operation", "unitId") ||
+			fields.exact("operation", "unitId", "expected") && validUnitString(*change.Expected, 2000) && !strings.ContainsRune(*change.Expected, 0))
+	case "putBack":
+		return change, fields.exact("operation", "unitId", "index") && validRegenerationUnitID(change.UnitID) && *change.Index >= 0
+	case "move":
+		return change, fields.exact("operation", "unitId", "direction") && validRegenerationUnitID(change.UnitID) &&
+			(change.Direction == "earlier" || change.Direction == "later")
+	case "addParagraph":
+		return change, fields.exact("operation", "unitId", "text") && validRegenerationUnitID(change.UnitID) &&
+			validUnitString(*change.Text, 5000) && strings.TrimSpace(*change.Text) != "" && !strings.ContainsRune(*change.Text, 0)
 	}
 	return change, false
 }
@@ -90,8 +101,18 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 		fields["idempotencyKey"] = "Choose one valid idempotency key."
 	}
 	change, ok := parseDocumentChange(input.Change)
+	if change.DraftPart() {
+		if !s.config.Standalone || !s.config.DraftParts {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if kind == domain.DocumentKindEmail || ((change.Operation == "addParagraph" || change.Expected != nil) && kind != domain.DocumentKindCoverLetter) ||
+			strings.ContainsRune(change.UnitID, 0) {
+			ok = false
+		}
+	}
 	if !ok {
-		fields["change"] = "Send one unit edit or version restore."
+		fields["change"] = "Send one complete, supported document change."
 	}
 	if len(fields) != 0 {
 		s.writeValidationError(w, r, fields)
@@ -110,7 +131,7 @@ func (s *Server) handleDocumentChange(w http.ResponseWriter, r *http.Request) {
 	}
 	var replayed bool
 	if s.config.Standalone {
-		replayed, err = s.store.ChangeDocument(r.Context(), identityFrom(r).ID, command, s.now().UTC())
+		replayed, err = s.store.ChangeDocument(r.Context(), identityFrom(r).ID, command, s.now())
 		if err != nil {
 			s.storeError(w, r, err)
 			return

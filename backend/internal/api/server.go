@@ -104,6 +104,7 @@ type Store interface {
 	ChangeApplicationStatus(ctx context.Context, input domain.StatusChangeInput) (domain.Application, error)
 	ListDocuments(ctx context.Context, applicationID, profileID string) ([]domain.Document, error)
 	GetDocument(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) (domain.Document, error)
+	GetDraftDocument(context.Context, string, string, domain.DocumentKind, time.Time) (domain.Document, *store.DraftParts, error)
 	ListDocumentVersions(ctx context.Context, applicationID, profileID string, kind domain.DocumentKind) ([]domain.DocumentVersion, error)
 	GetDocumentVersion(ctx context.Context, scope domain.DocumentVersionScope) (domain.DocumentVersion, error)
 	ChangeDocument(context.Context, string, domain.DocumentChangeRequest, time.Time) (bool, error)

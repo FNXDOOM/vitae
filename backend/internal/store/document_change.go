@@ -54,6 +54,8 @@ func (s *Store) ChangeDocument(ctx context.Context, token string, r domain.Docum
 			return w.edit()
 		case "restore":
 			return w.restore()
+		case "leaveOut", "putBack", "move", "addParagraph":
+			return w.changePart()
 		default:
 			return ErrValidation
 		}
@@ -83,8 +85,12 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 			return false, err
 		}
 	}
-	err := w.row(`SELECT "updatedAt",sections,frozen FROM "Application"
-		WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`+lock,
+	scope := `SELECT "updatedAt",sections,frozen FROM "Application"
+		WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`
+	if r.Change.DraftPart() {
+		scope += ` AND status='DRAFT' AND "sentAt" IS NULL`
+	}
+	err := w.row(scope+lock,
 		r.ApplicationID, r.ProfileID).Scan(&w.appRevision, &w.sections, &w.frozen)
 	if err != nil {
 		return false, notFoundOrWrap("application", err)
@@ -116,6 +122,15 @@ func (w *documentWrite) guard(token, key, operation string) (bool, error) {
 	}
 	w.trimmed = domain.ParseTrimmedEntries(trimmed.Raw)
 	w.layout, w.ownLayout = validSnapshotSectionLayoutJSON(w.sections.Raw)
+	if r.Change.DraftPart() {
+		if !knownDocumentData(units.Raw, w.units, trimmed, w.trimmed) ||
+			r.Kind == domain.DocumentKindResume && w.sections.Valid && !snapshotRawNull(w.sections.Raw) && !w.ownLayout {
+			return false, ErrConflict
+		}
+		if !w.editableCopy() {
+			return false, ErrConflict
+		}
+	}
 	return false, w.readLatest()
 }
 
@@ -254,7 +269,18 @@ func (w *documentWrite) save(cause domain.VersionCause, detail string, state map
 	return err
 }
 
+// First-send approval binds the application revision. Use the revision read
+// under the application lock, even if a restore has already advanced it.
+func (s *Store) advanceUnsentRevision(ctx context.Context, tx *sql.Tx, app, profile string, previous, now time.Time) error {
+	_, err := tx.ExecContext(ctx, s.rebind(`UPDATE "Application" SET "updatedAt"=? WHERE id=? AND "profileId"=? AND "sentAt" IS NULL`),
+		timestampArg(s.dialect, nextEntryRevision(now, previous)), app, profile)
+	return err
+}
+
 func (w *documentWrite) finish(cause domain.VersionCause, detail string, state map[string]any, unitsChanged, trimChanged bool) error {
+	if err := w.s.advanceUnsentRevision(w.ctx, w.tx, w.request.ApplicationID, w.request.ProfileID, w.appRevision.Time, w.now); err != nil {
+		return err
+	}
 	j := w.s.jsonPlaceholder()
 	query := `UPDATE "Document" SET "updatedAt"=?`
 	args := []any{timestampArg(w.s.dialect, nextEntryRevision(w.now, w.docRevision.Time))}

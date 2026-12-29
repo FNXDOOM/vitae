@@ -12,9 +12,10 @@ import (
 )
 
 type checkedDocument struct {
-	units    jsonColumn
-	trimmed  jsonColumn
-	sections jsonColumn
+	appRevision time.Time
+	units       jsonColumn
+	trimmed     jsonColumn
+	sections    jsonColumn
 }
 
 func lockDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution DocumentExecution) error {
@@ -56,6 +57,7 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	if appUpdated.Time.UTC().Truncate(time.Millisecond).UnixMilli() != expected.UnixMilli() || !profile.Valid || profile.String != execution.Scope.ProfileID {
 		return true, current, nil
 	}
+	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
 	var id string

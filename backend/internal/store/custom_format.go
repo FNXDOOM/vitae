@@ -1,11 +1,9 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
-	"reflect"
 	"strings"
 	"time"
 
@@ -48,13 +46,6 @@ type formatDraft struct {
 	first int
 	other []domain.DocumentUnit
 	cuts  []domain.TrimmedEntry
-}
-
-// Refuse to drop fields from a newer document schema during a bulk rewrite.
-func knownFormatData(raw []byte, value any) bool {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode(value) == nil
 }
 
 func (d *formatDraft) selectParts(ids map[string]bool) bool {
@@ -126,8 +117,7 @@ func (s *Store) formatDrafts(ctx context.Context, tx *sql.Tx, profile string, se
 		if !d.selectParts(ids) {
 			continue
 		}
-		if len(drafts) >= 100 || !knownFormatData(units.Raw, &[]domain.DocumentUnit{}) ||
-			trimmed.Valid && !knownFormatData(trimmed.Raw, &[]domain.TrimmedEntry{}) {
+		if len(drafts) >= 100 || !knownDocumentData(units.Raw, w.units, trimmed, w.trimmed) {
 			return nil, "", ErrConflict
 		}
 		w.layout, w.ownLayout = validSnapshotSectionLayoutJSON(w.sections.Raw)
@@ -216,23 +206,11 @@ func (s *Store) ChangeCustomFormat(ctx context.Context, token, profile, key stri
 
 func (d *formatDraft) apply(parts []domain.DocumentUnit) error {
 	w := &d.write
-	if err := w.s.checkDraftWriters(w.ctx, w.tx, w.request.ApplicationID); err != nil {
-		return err
-	}
-	// First-send approval binds the application clock, not the document clock.
-	// Advance both in this transaction so a stale review cannot freeze new text.
-	if err := oneRow(w.exec(`UPDATE "Application" SET "updatedAt"=? WHERE id=? AND "profileId"=?`,
-		timestampArg(w.s.dialect, nextEntryRevision(w.now, w.appRevision.Time)), w.request.ApplicationID, w.request.ProfileID)); err != nil {
-		return err
-	}
 	if err := w.readLatest(); err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(w.latestUnits, w.units) || !w.latestState.hasTrimmed || !reflect.DeepEqual(w.latestState.trimmed, w.trimmed) ||
-		!w.latestState.hasSkills || !reflect.DeepEqual(w.latestState.skills, w.layout.SkillsOf) {
-		if err := w.save(domain.VersionCauseByHand, baselineDetail, w.state()); err != nil {
-			return err
-		}
+	if err := w.beginDraftParts(); err != nil {
+		return err
 	}
 	if d.first >= 0 {
 		updated := make([]domain.DocumentUnit, 0, len(d.other)+len(parts))

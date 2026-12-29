@@ -250,11 +250,11 @@ func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answe
 		}
 		var docID string
 		var raw, trimmed jsonColumn
-		var documentRevision timestamp
+		var documentRevision, appRevision timestamp
 		var sections jsonColumn
-		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT d.id,d.units,d.trimmed,d."updatedAt",a.sections
+		if err := tx.QueryRowContext(ctx, s.rebind(`SELECT d.id,d.units,d.trimmed,d."updatedAt",a.sections,a."updatedAt"
 			FROM "Document" d JOIN "Application" a ON a.id=d."applicationId"
-			WHERE a.id=? AND d.kind=?`), execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&docID, &raw, &trimmed, &documentRevision, &sections); err != nil {
+			WHERE a.id=? AND d.kind=?`), execution.Scope.ApplicationID, string(execution.Scope.Kind)).Scan(&docID, &raw, &trimmed, &documentRevision, &sections, &appRevision); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return s.completeChangedUnit(ctx, tx, execution, current, &result, now)
 			}
@@ -328,6 +328,9 @@ func (s *Store) CompleteUnit(ctx context.Context, execution UnitExecution, answe
 		}
 		if _, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM "DocumentVersion" WHERE "documentId"=? AND id NOT IN
 			(SELECT id FROM "DocumentVersion" WHERE "documentId"=? ORDER BY "createdAt" DESC,id DESC LIMIT 50)`), docID, docID); err != nil {
+			return err
+		}
+		if err := s.advanceUnsentRevision(ctx, tx, execution.Scope.ApplicationID, execution.Scope.ProfileID, appRevision.Time, now); err != nil {
 			return err
 		}
 		updated, _ := findUnit(units, execution.Scope.UnitID)

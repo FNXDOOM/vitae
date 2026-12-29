@@ -18,8 +18,27 @@ func startDocumentAt(t *testing.T, e *storetest.Env, request store.DocumentStart
 	return e.Store.StartDocumentJob(t.Context(), request)
 }
 
+func checkSendRevision(t *testing.T, e *storetest.Env, app string, draft bool) func() {
+	t.Helper()
+	if draft {
+		e.Exec(`UPDATE "Application" SET status='DRAFT',"sentAt"=NULL WHERE id=?`, app)
+	}
+	before, err := e.Store.GetApplication(t.Context(), app, "profile-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		after, err := e.Store.GetApplication(t.Context(), app, "profile-1")
+		if err != nil || (draft && !after.UpdatedAt.After(before.UpdatedAt)) || (!draft && !after.UpdatedAt.Equal(before.UpdatedAt)) {
+			t.Fatalf("unexpected application revision after generated content (draft %t): %v", draft, err)
+		}
+	}
+}
+
 func TestDocumentCommitCreatesHistoryResultAndTerminalAttempt(t *testing.T) {
 	e, request, _ := documentFixture(t, "app-empty")
+	check := checkSendRevision(t, e, "app-empty", true)
 	started, err := startDocumentAt(t, e, request, e.Now.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +61,7 @@ func TestDocumentCommitCreatesHistoryResultAndTerminalAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	check()
 	document, err := e.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
 	if err != nil || document.ID != outcome.DocumentID || document.Units[0].Text != "Generated summary" || *document.WrittenWith != answer.PromptVersion {
 		t.Fatalf("saved document = %+v %v", document, err)
@@ -62,7 +82,13 @@ func TestDocumentCommitCreatesHistoryResultAndTerminalAttempt(t *testing.T) {
 }
 
 func TestDocumentRefinePreservesUndoAndStaleInputFence(t *testing.T) {
+	t.Run("sent", func(t *testing.T) { checkRefine(t, false) })
+	t.Run("draft", func(t *testing.T) { checkRefine(t, true) })
+}
+
+func checkRefine(t *testing.T, draft bool) {
 	e, request, doc := documentFixture(t, "app-sent")
+	check := checkSendRevision(t, e, "app-sent", draft)
 	request.Operation = "refine"
 	request.Original = &store.DocumentOriginal{ID: doc.ID, Revision: doc.UpdatedAt.UTC().Format(time.RFC3339Nano)}
 	request.Request = "Improve the summary"
@@ -92,6 +118,7 @@ func TestDocumentRefinePreservesUndoAndStaleInputFence(t *testing.T) {
 	if err != nil || outcome.MessageID == "" || outcome.Edited != 1 {
 		t.Fatalf("result = %+v %v", outcome, err)
 	}
+	check()
 	changed, err := e.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
 	if err != nil || changed.Units[0].Text != "Refined summary" {
 		t.Fatalf("saved refinement = %+v %v", changed, err)
