@@ -138,37 +138,11 @@ func visibleCustomItem(format string, item CustomItem) bool {
 }
 
 func customSectionUnits(section CustomSection) []domain.DocumentUnit {
-	units := []domain.DocumentUnit{}
-	if section.Format == "INLINE" {
-		lines := []string{}
-		for _, item := range section.Items {
-			if !item.OnResumes {
-				continue
-			}
-			if trim(item.Title) != "" {
-				lines = append(lines, trim(item.Title))
-			}
-		}
-		if len(lines) == 0 {
-			return units
-		}
-		return append(units, domain.DocumentUnit{ID: "custom-inline:" + section.ID, Label: trim(section.Title), Text: strings.Join(lines, "\n")})
-	}
+	source := domain.CustomSection{CustomHeading: domain.CustomHeading{ID: section.ID, Title: section.Title, Format: section.Format}}
 	for _, item := range section.Items {
-		if !visibleCustomItem(section.Format, item) {
-			continue
-		}
-		label, text, prefix := store.CitationExcerpt(item.Title), trim(item.Title), "custom-line:"
-		if section.Format == "ENTRIES" {
-			prefix = "custom-entry:"
-			label, text = trim(item.Title), trim(item.Details)
-		}
-		if label == "" {
-			label = trim(section.Title)
-		}
-		units = append(units, domain.DocumentUnit{ID: prefix + item.ID, Label: label, Text: text})
+		source.Items = append(source.Items, domain.CustomItem{ID: item.ID, Title: item.Title, Details: item.Details, OnResumes: item.OnResumes})
 	}
-	return units
+	return store.CustomSectionUnits(source)
 }
 
 func publicationLabel(citation string) string {

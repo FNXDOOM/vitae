@@ -130,6 +130,9 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 	if strings.HasPrefix(path, "/api/web/") {
 		return !s.config.WebApplications
 	}
+	if path == "/api/mobile/v1/profile/custom-section-format" {
+		return !s.config.Standalone || !s.config.ProfileCustomSections || !s.config.CustomSectionFormat
+	}
 	if path == "/api/mobile/v1/profile/custom-sections" {
 		return !s.config.ProfileCustomSections
 	}

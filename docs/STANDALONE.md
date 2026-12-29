@@ -52,6 +52,16 @@ Creating, duplicating, importing or updating a theme selects it for the open pro
 
 **Export theme** saves a version 4 `.dossier-theme.json` file without local IDs. Import accepts UTF-8 files in versions 1–4 up to 16 KiB. Older files receive default style values. Unsupported versions, duplicate keys, unexpected fields, invalid colors and unavailable fonts are refused. Theme writes check the library and profile revision together. After an uncertain response, retry the same request from the editor. After a conflict, reload and save retained edits as a new theme. To roll back, disable the flag and restart. Keep the existing theme rows, document links and request receipts.
 
+## Custom section formats
+
+Enable `DOSSIER_GO_PROFILE_CUSTOM_SECTIONS=true` and `DOSSIER_GO_CUSTOM_SECTION_FORMAT=true`. Writers get `profile.customSections.format`. Under **Profile sections → Custom sections**, open a section, choose **Edit section**, change the format and save. Check the number of affected drafts before confirming. A preview contains only scope, revisions and a count. Title and scoring changes without a format switch still use the original command.
+
+The confirmed change replaces this section's units at the first original position with visible profile items in order. It removes obsolete omissions, including old bullet cuts. A draft containing only omitted parts loses those cuts without adding the section. Earlier wording is retained in version history under the usual 50-version limit. Sent, archived, pending-review and frozen copies, other profiles and non-résumé documents are excluded. Changes to the section, affected drafts or version heads invalidate the preview.
+
+The transaction scans at most 500 live draft résumés and updates at most 100. Input JSON and the combined replacement parts each have a 16 MiB budget. PostgreSQL takes non-waiting `EXCLUSIVE` table locks on custom sections, items, applications, documents and versions before the write snapshot. Regular reads continue. A competing writer or invalid batch blocks the change. Each affected application and document gets a new revision, so earlier send approvals expire. After a lost response use **Retry change** while the screen is open. Reload before repeating an uncertain operation.
+
+To roll back, turn off `DOSSIER_GO_CUSTOM_SECTION_FORMAT` and restart with matching assets. Preserve the section, documents, versions and receipts. Disabling the feature leaves saved formats in place. Changing back rebuilds parts from the profile; restoring a previous database backup is the way to recover all earlier edits together.
+
 ## Draft résumé sections
 
 Set `DOSSIER_GO_DRAFT_SECTIONS=true` to enable `documents.sections.read` and, for writers, `documents.sections.change`. Open **Draft sections** in a draft with a résumé. This works independently of the profile section editor, draft appearance and PDF export. The list reflects the sections actually present, the application language and the effective column layout. Archived, pending-review and sent copies are excluded.

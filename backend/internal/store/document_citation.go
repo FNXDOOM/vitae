@@ -1,19 +1,25 @@
 package store
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf16"
+)
 
 // CitationExcerpt is the shared inline emphasis-aware citation label.
 func CitationExcerpt(raw string) string {
-	text := strings.Join(strings.Fields(PlainCitation(raw)), " ")
-	characters := []rune(text)
+	text := strings.Join(strings.FieldsFunc(PlainCitation(raw), documentSpace), " ")
+	characters := utf16.Encode([]rune(text))
 	if len(characters) <= 40 {
 		return text
 	}
-	cut := string(characters[:40])
-	if space := strings.LastIndex(cut, " "); space > 20 {
-		cut = cut[:space]
+	cut := characters[:40]
+	for i := len(cut) - 1; i > 20; i-- {
+		if cut[i] == ' ' {
+			cut = cut[:i]
+			break
+		}
 	}
-	return strings.TrimRight(cut, " \t\r\n,;:") + "."
+	return strings.TrimRight(string(utf16.Decode(cut)), " ,;:.") + "…"
 }
 
 // PlainCitation applies the same whitespace, bold and italic recognition used

@@ -65,6 +65,7 @@ type Config struct {
 	ProfileCertifications         bool
 	ProfilePublications           bool
 	ProfileCustomSections         bool
+	CustomSectionFormat           bool
 	ProfileReferences             bool
 	ProfileEntryOrder             bool
 	ProfileAskedSkills            bool
@@ -208,6 +209,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_PROFILE_CERTIFICATIONS":  &configuration.ProfileCertifications,
 		"DOSSIER_GO_PROFILE_PUBLICATIONS":    &configuration.ProfilePublications,
 		"DOSSIER_GO_PROFILE_CUSTOM_SECTIONS": &configuration.ProfileCustomSections,
+		"DOSSIER_GO_CUSTOM_SECTION_FORMAT":   &configuration.CustomSectionFormat,
 		"DOSSIER_GO_PROFILE_REFERENCES":      &configuration.ProfileReferences,
 		"DOSSIER_GO_PROFILE_ENTRY_ORDER":     &configuration.ProfileEntryOrder,
 		"DOSSIER_GO_PROFILE_ASKED_SKILLS":    &configuration.ProfileAskedSkills,
@@ -298,6 +300,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.ThemeLibrary && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_THEME_LIBRARY requires standalone mode")
+	}
+	if configuration.CustomSectionFormat && (!configuration.Standalone || !configuration.ProfileCustomSections) {
+		problems = append(problems, "DOSSIER_GO_CUSTOM_SECTION_FORMAT requires standalone mode and DOSSIER_GO_PROFILE_CUSTOM_SECTIONS")
 	}
 	if configuration.DraftSections && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_SECTIONS requires standalone mode")

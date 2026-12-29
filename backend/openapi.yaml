@@ -414,6 +414,65 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Stale revision or conflicting request key. }
         '403': { description: Writable device required. }
+  /api/mobile/v1/profile/custom-section-format:
+    parameters:
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      - { name: sectionId, in: query, required: true, schema: { type: string, minLength: 1 } }
+    get:
+      operationId: previewCustomSectionFormat
+      summary: Count live draft résumés affected by a section format change
+      description: The section revision must match the open editor. Show the count before requesting confirmation. No draft content is returned.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Section revision and affected draft set.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, sectionId, revision, draftRevision, drafts]
+                properties:
+                  profileId: { type: string }
+                  sectionId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  draftRevision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  drafts: { type: integer, minimum: 0, maximum: 100 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invalid saved data or batch too large. }
+    post:
+      operationId: changeCustomSectionFormat
+      summary: Change a section format and rewrite the confirmed draft set atomically
+      description: Requires profile.customSections.format. Submit both preview revisions and a different format. Affected units are replaced with visible profile items and obsolete omissions are cleared. Retry uncertain changes only with the original key and body.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, draftRevision, title, format, countsAs, confirmDrafts]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                draftRevision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                title: { type: string, minLength: 1, maxLength: 100 }
+                format: { $ref: '#/components/schemas/CustomFormat' }
+                countsAs: { $ref: '#/components/schemas/CustomCategory' }
+                confirmDrafts: { type: boolean, enum: [true] }
+      responses:
+        '204': { description: Saved or exact replay. Reload the section. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Stale preview, competing writer, invalid saved data, excessive batch or conflicting receipt.' }
+        '413': { description: Request exceeds 2 KiB. }
+        '415': { description: Use application/json. }
   /api/mobile/v1/profile/custom-sections:
     parameters:
       - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
@@ -461,7 +520,7 @@ paths:
               additionalProperties: false
               required: [action]
               description: |
-                SAVE changes the title and scoring category. Change an existing format in the web app.
+                SAVE changes the title and scoring category. Use custom-section-format to change an existing format.
                 REMOVE requires the full detail and REMOVE_ITEM the unchanged item. For Undo change only the
                 action to RESTORE or RESTORE_ITEM and reuse the original device, profile, key and snapshot.
                 REORDER requires the current revision and a permutation of every item ID.
@@ -4316,6 +4375,7 @@ components:
         profile.references.change: { type: boolean }
         profile.customSections.read: { type: boolean }
         profile.customSections.change: { type: boolean }
+        profile.customSections.format: { type: boolean, default: false }
         profile.experience.change: { type: boolean }
         profile.experience.manage: { type: boolean }
         profile.experience.linkSkills: { type: boolean }

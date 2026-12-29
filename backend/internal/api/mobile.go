@@ -362,6 +362,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.ProfileCustomSections {
 		allowed["profile.customSections.read"] = true
 		allowed["profile.customSections.change"] = !identity.ReadOnly
+		if s.config.Standalone && s.config.CustomSectionFormat {
+			allowed["profile.customSections.format"] = !identity.ReadOnly
+		}
 	}
 	if s.config.ProfileCertifications {
 		allowed["profile.certifications.read"] = true

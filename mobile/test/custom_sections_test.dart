@@ -46,6 +46,8 @@ Future<void> open(
   Future<http.Response> Function(http.Request) send, {
   bool writable = true,
   bool select = true,
+  bool changeFormat = false,
+  bool Function()? current,
 }) async {
   await t.binding.setSurfaceSize(const Size(360, 760));
   addTearDown(() => t.binding.setSurfaceSize(null));
@@ -56,6 +58,8 @@ Future<void> open(
         device: Device(Uri.parse(origin), 'token'),
         profile: 'p',
         writable: writable,
+        changeFormat: changeFormat,
+        current: current,
       ),
     ),
   );
@@ -90,6 +94,99 @@ void main() {
   final title = find.byKey(const ValueKey('custom-title'));
   final menu = find.byTooltip('Manage item');
   final scope = {'sectionId': 's1', 'revision': revision};
+  for (final scenario in [
+    'retry',
+    'scope change',
+    'stale preview',
+    'conflict',
+    'bad count',
+  ]) {
+    testWidgets('format preview and confirmation: $scenario', (t) async {
+      var active = true;
+      var saved = false;
+      final writes = <http.Request>[];
+      await open(
+        t,
+        (r) async {
+          if (r.url.path.endsWith('/custom-sections')) {
+            expect(r.method, 'GET');
+            if (!r.url.queryParameters.containsKey('sectionId')) return list();
+            return data({
+              'section': {
+                ...detail([item('1')]),
+                if (saved) 'format': 'INLINE',
+              },
+            });
+          }
+          expect(r.url.path, '/api/mobile/v1/profile/custom-section-format');
+          expect(r.url.queryParameters, {'profileId': 'p', 'sectionId': 's1'});
+          if (r.method == 'GET') {
+            return data({
+              ...scope,
+              if (scenario == 'stale preview') 'revision': 'd' * 64,
+              'drafts': scenario == 'bad count' ? 101 : 2,
+              'draftRevision': 'b' * 64,
+            });
+          }
+          writes.add(r);
+          if (scenario == 'conflict') return http.Response('', 409);
+          if (writes.length == 1) return http.Response('', 503);
+          saved = true;
+          return http.Response('', 204);
+        },
+        changeFormat: true,
+        current: () => active,
+      );
+      await tap(t, find.text('Edit section'));
+      await tap(t, find.byKey(const ValueKey('custom-format')));
+      await tap(t, find.text('Inline').last);
+      await tap(t, find.text('Save'));
+      if (scenario == 'bad count' || scenario == 'stale preview') {
+        expect(find.text('Change format'), findsNothing);
+        expect(
+          find.textContaining(
+            scenario == 'bad count' ? 'Could not check' : 'section changed',
+          ),
+          findsOneWidget,
+        );
+        expect(writes, isEmpty);
+        return;
+      }
+      expect(find.textContaining('2 draft résumés'), findsOneWidget);
+      await tap(t, find.text('Keep editing'));
+      expect(writes, isEmpty);
+      await tap(t, find.text('Save'));
+      if (scenario == 'scope change') active = false;
+      await tap(t, find.text('Change format'));
+      if (!active) {
+        expect(writes, isEmpty);
+        return;
+      }
+      expect(jsonDecode(writes.single.body), {
+        'revision': revision,
+        'draftRevision': 'b' * 64,
+        'confirmDrafts': true,
+        'title': 'Awards',
+        'format': 'INLINE',
+        'countsAs': 'EDUCATION',
+      });
+      expect(find.text('View unconfirmed edit'), findsOneWidget);
+      if (scenario == 'conflict') {
+        expect(find.text('Retry change'), findsNothing);
+        expect(find.textContaining('Reload before changing'), findsOneWidget);
+        return;
+      }
+      await tap(t, find.text('Retry change'));
+      expect(writes, hasLength(2));
+      expect(writes.first.body, writes.last.body);
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.first.headers['Idempotency-Key'],
+        writes.last.headers['Idempotency-Key'],
+      );
+      expect(find.text('Inline · 1 item'), findsOneWidget);
+    });
+  }
   testWidgets('read-only users can inspect a section and its items', (t) async {
     final requests = <http.Request>[];
     await open(t, (r) async {

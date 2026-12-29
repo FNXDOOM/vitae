@@ -53,6 +53,19 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	if cfg, err := parse(); err != nil || !cfg.DraftAppearance || cfg.PDFStyles || cfg.PDFRead {
 		t.Fatal("independent draft appearance flag", err)
 	}
+	delete(env, "DOSSIER_GO_DRAFT_APPEARANCE")
+	env["DOSSIER_GO_CUSTOM_SECTION_FORMAT"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("format without custom section access")
+	}
+	env["DOSSIER_GO_PROFILE_CUSTOM_SECTIONS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.CustomSectionFormat {
+		t.Fatal("custom format opt-in", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("format outside standalone mode")
+	}
 }
 
 func TestPDFChromiumConfiguration(t *testing.T) {

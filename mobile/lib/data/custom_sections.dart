@@ -1,6 +1,8 @@
 part of 'live_api.dart';
 
 const _customPath = 'profile/custom-sections';
+const _formatPath = 'profile/custom-section-format';
+typedef FormatPreview = ({int drafts, String draftRevision});
 
 void _checkHeading(Json row, {bool detail = false}) {
   _expectProjectionFields(row, {
@@ -52,6 +54,65 @@ void _checkCustomItem(Json row) {
 }
 
 extension LiveCustomSections on LiveApi {
+  Future<FormatPreview> customFormatPreview(
+    Device device,
+    String profile,
+    String id,
+    String revision,
+  ) async {
+    final data = await _request(
+      'GET',
+      _formatPath,
+      device: device,
+      query: {'profileId': profile, 'sectionId': id},
+      expectedStatuses: {200},
+    );
+    _expectProjectionFields(data, {
+      'profileId',
+      'sectionId',
+      'revision',
+      'draftRevision',
+      'drafts',
+    });
+    final count = data['drafts'];
+    final digest = data['draftRevision'];
+    if (data['profileId'] != profile ||
+        data['sectionId'] != id ||
+        count is! int ||
+        count < 0 ||
+        count > 100 ||
+        digest is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest)) {
+      throw const FormatException('Invalid draft preview.');
+    }
+    if (data['revision'] != revision) {
+      throw const LiveError(
+        'This section changed. Reopen it before saving.',
+        409,
+      );
+    }
+    return (drafts: count, draftRevision: digest);
+  }
+
+  Future<void> changeCustomFormat(
+    Device device,
+    String profile,
+    Json request,
+    String key,
+  ) async {
+    final body = Json.of(request)..remove('action');
+    final id = body.remove('sectionId') as String;
+    await _request(
+      'POST',
+      _formatPath,
+      device: device,
+      query: {'profileId': profile, 'sectionId': id},
+      headers: {'Idempotency-Key': key},
+      body: body,
+      expectedStatuses: {204},
+    );
+  }
+
   Future<List<Json>> customSections(Device device, String profile) async {
     final data = await _request(
       'GET',

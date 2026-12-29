@@ -12,11 +12,15 @@ class CustomSectionsScreen extends StatefulWidget {
     required this.device,
     required this.profile,
     required this.writable,
+    this.changeFormat = false,
+    this.current,
   });
   final LiveApi api;
   final Device device;
   final String profile;
   final bool writable;
+  final bool changeFormat;
+  final bool Function()? current;
   @override
   State<CustomSectionsScreen> createState() => _CustomSectionsState();
 }
@@ -29,7 +33,8 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
   Widget? draft;
   bool busy = false;
   bool get ready => !busy && error == null;
-  bool get writable => ready && widget.writable;
+  bool get active => widget.current?.call() ?? true;
+  bool get writable => ready && widget.writable && active;
   List<Json> get items =>
       (section?['items'] as List?)?.cast<Json>() ?? const [];
   Json get scope => {
@@ -44,7 +49,7 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
   }
 
   Future<void> _load(String? id, {String? createdItem}) async {
-    if (busy) return;
+    if (busy || !active) return;
     setState(() {
       busy = true;
       error = null;
@@ -111,6 +116,8 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
 
   Future<void> _send(Json body, {String? key}) async {
     if (!widget.writable ||
+        !active ||
+        body['action'] == 'FORMAT' && !widget.changeFormat ||
         busy ||
         (!ready && !identical(body, pending?.body))) {
       return;
@@ -123,12 +130,21 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
     });
     String? created;
     try {
-      created = await widget.api.changeCustomSection(
-        widget.device,
-        widget.profile,
-        body,
-        request.key,
-      );
+      if (action == 'FORMAT') {
+        await widget.api.changeCustomFormat(
+          widget.device,
+          widget.profile,
+          body,
+          request.key,
+        );
+      } else {
+        created = await widget.api.changeCustomSection(
+          widget.device,
+          widget.profile,
+          body,
+          request.key,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -142,15 +158,18 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
             writable: false,
           );
         } else if (pending == null &&
-            (action == 'SAVE' || action == 'CREATE')) {
+            (action == 'SAVE' || action == 'CREATE' || action == 'FORMAT')) {
           draft = CustomSectionForm(
             section: {...?section, ...body},
             writable: false,
           );
         }
-        if (e is LiveError && e.status >= 400 && e.status < 500) {
+        if (e is LiveError &&
+            [400, 401, 403, 404, 409, 413, 415, 422].contains(e.status)) {
           pending = null;
-          error = e.message;
+          error = action == 'FORMAT' && e.status == 409
+              ? 'The section or its drafts changed, or another edit is in progress. Reload before changing the format.'
+              : e.message;
         } else {
           pending = request;
           error =
@@ -163,7 +182,10 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
     setState(() {
       busy = false;
       pending = null;
-      if (action == 'SAVE_ITEM' || action == 'SAVE' || action == 'CREATE') {
+      if (action == 'SAVE_ITEM' ||
+          action == 'SAVE' ||
+          action == 'CREATE' ||
+          action == 'FORMAT') {
         draft = null;
       }
       if (action == 'REMOVE' || action == 'REMOVE_ITEM') removed = request;
@@ -184,13 +206,47 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
   );
 
   Future<void> _editSection() async {
-    if (!ready) return;
+    if (!ready || !active) return;
+    final original = section;
     final edit = await _form(
-      CustomSectionForm(section: section, writable: widget.writable),
+      CustomSectionForm(
+        section: section,
+        writable: widget.writable,
+        preview: original == null || !widget.changeFormat || !writable
+            ? null
+            : () async {
+                if (!mounted || !writable || !identical(section, original)) {
+                  throw const LiveError(
+                    'Connection changed. Reopen the section.',
+                  );
+                }
+                final result = await widget.api.customFormatPreview(
+                  widget.device,
+                  widget.profile,
+                  original['id'] as String,
+                  original['revision'] as String,
+                );
+                if (!mounted || !writable || !identical(section, original)) {
+                  throw const LiveError(
+                    'Connection changed. Reopen the section.',
+                  );
+                }
+                return result;
+              },
+      ),
     );
-    if (!mounted || !writable || edit == null) return;
+    if (!mounted ||
+        !writable ||
+        edit == null ||
+        !identical(original, section)) {
+      return;
+    }
     if (section == null) {
       await _send({'action': 'CREATE', ...edit});
+    } else if (edit['format'] != original!['format']) {
+      if (widget.changeFormat && edit['confirmDrafts'] == true) {
+        await _send({'action': 'FORMAT', ...scope, ...edit});
+      }
     } else {
       await _send({
         'action': 'SAVE',
@@ -330,6 +386,14 @@ class _CustomSectionsState extends State<CustomSectionsScreen> {
     final detail = selected != null;
     final rows = items;
     final current = section;
+    if (!active) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Custom sections')),
+        body: const SafeArea(
+          child: Text('Connection changed. Reopen Custom sections.'),
+        ),
+      );
+    }
     return PopScope<void>(
       canPop: !busy && !detail && pending == null,
       onPopInvokedWithResult: (didPop, _) {

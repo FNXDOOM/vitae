@@ -48,3 +48,21 @@ type CustomWrite struct {
 	Now                 time.Time
 	Command             CustomCommand
 }
+
+type CustomFormatPreview struct {
+	ProfileID     string `json:"profileId"`
+	SectionID     string `json:"sectionId"`
+	Revision      string `json:"revision"`
+	DraftRevision string `json:"draftRevision"`
+	Drafts        int    `json:"drafts"`
+}
+
+type CustomFormatEdit struct {
+	SectionID     string `json:"sectionId"`
+	Revision      string `json:"revision"`
+	DraftRevision string `json:"draftRevision"`
+	Title         string `json:"title"`
+	Format        string `json:"format"`
+	CountsAs      string `json:"countsAs"`
+	ConfirmDrafts bool   `json:"confirmDrafts"`
+}

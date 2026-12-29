@@ -95,6 +95,22 @@ try {
   }
   await button("Delete theme").waitFor({ timeout: 10000 });
   await click("Back");
+  await click("Profile sections");
+  await select("Custom sections");
+  await click("Original custom section");
+  await page.getByRole("button", { name: /Edit section/ }).click({ timeout: 10000 });
+  await page.getByRole("button", { name: /How it looks on resumes/ }).click({ timeout: 10000 });
+  await page.getByLabel("Inline", { exact: true }).click({ timeout: 10000 });
+  await click("Save");
+  const [formatResult] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/profile/custom-section-format?") && res.request().method() === "POST"),
+    click("Change format"),
+  ]);
+  if (formatResult.status() !== 204 || !formatResult.request().headers()["idempotency-key"] ||
+      !JSON.parse(formatResult.request().postData()).confirmDrafts) throw Error("Custom format change failed");
+  await page.getByRole("button", { name: /Edit section.*Inline/s }).waitFor({ timeout: 10000 });
+  await click("All sections");
+  await Promise.all([synced(), click("Back")]);
   if (process.env.DOSSIER_TEST_CHROMIUM) {
     const download = async (action, suffix, signature) => {
       const [file] = await Promise.all([page.waitForEvent("download"), action()]).catch(async error => {

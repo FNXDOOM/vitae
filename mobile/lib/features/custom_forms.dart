@@ -38,10 +38,12 @@ class CustomSectionForm extends StatefulWidget {
     super.key,
     required this.section,
     required this.writable,
+    this.preview,
   });
 
   final Json? section;
   final bool writable;
+  final Future<FormatPreview> Function()? preview;
 
   @override
   State<CustomSectionForm> createState() => _CustomSectionFormState();
@@ -90,16 +92,73 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
     super.dispose();
   }
 
-  void _save() {
-    if (!widget.writable ||
+  bool _checking = false;
+  String? _problem;
+  Future<void> _save() async {
+    if (_checking ||
+        _confirmingExit ||
+        !widget.writable ||
         !_hasChanges ||
         !_formKey.currentState!.validate()) {
       return;
+    }
+    FormatPreview? checked;
+    if (!_isNew && _format != _initialFormat) {
+      final preview = widget.preview;
+      if (preview == null) return;
+      setState(() {
+        _checking = true;
+        _problem = null;
+      });
+      try {
+        final result = await preview();
+        if (!mounted) return;
+        setState(() => _checking = false);
+        final count = result.drafts;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text('Switch to ${customSectionFormats[_format]}?'),
+            content: Text(
+              count == 0
+                  ? 'No draft résumés need updating. Sent copies stay unchanged.'
+                  : 'This updates $count draft ${count == 1 ? 'résumé' : 'résumés'}. It replaces edits to this section with visible profile items and clears its left-out parts. Previous text stays in version history. Sent copies stay unchanged.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Keep editing'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Change format'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+        checked = result;
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _checking = false;
+            _problem = e is LiveError
+                ? e.message
+                : 'Could not check the drafts. Try again.';
+          });
+        }
+        return;
+      }
     }
     _pop({
       'title': _titleController.text.trim(),
       'format': _format,
       'countsAs': _countsAs,
+      if (checked != null) ...{
+        'confirmDrafts': true,
+        'draftRevision': checked.draftRevision,
+      },
     });
   }
 
@@ -112,7 +171,8 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
   }
 
   Future<void> _handlePop(bool didPop) async {
-    if (didPop ||
+    if (_checking ||
+        didPop ||
         !_hasChanges ||
         !widget.writable ||
         _allowPop ||
@@ -142,7 +202,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
   }
 
   Widget _formatField() {
-    if (!_isNew) {
+    if (!_isNew && widget.preview == null) {
       return InputDecorator(
         key: const ValueKey('custom-format'),
         decoration: const InputDecoration(labelText: 'How it looks on resumes'),
@@ -158,7 +218,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
         for (final option in customSectionFormats.entries)
           DropdownMenuItem(value: option.key, child: Text(option.value)),
       ],
-      onChanged: widget.writable
+      onChanged: widget.writable && !_checking
           ? (value) {
               if (value != null) setState(() => _format = value);
             }
@@ -175,7 +235,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
       for (final option in _customCountsAs.entries)
         DropdownMenuItem(value: option.key, child: Text(option.value)),
     ],
-    onChanged: widget.writable
+    onChanged: widget.writable && !_checking
         ? (value) {
             if (value != null) setState(() => _countsAs = value);
           }
@@ -199,7 +259,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
                 TextFormField(
                   key: const ValueKey('custom-title'),
                   controller: _titleController,
-                  readOnly: !widget.writable,
+                  readOnly: !widget.writable || _checking,
                   decoration: const InputDecoration(labelText: 'Section name'),
                   onChanged: (_) => setState(() {}),
                   validator: (value) {
@@ -213,7 +273,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
                 ),
                 const SizedBox(height: 16),
                 _formatField(),
-                if (!_isNew) ...[
+                if (!_isNew && widget.preview == null) ...[
                   const SizedBox(height: 8),
                   const Text(
                     'Change the format in the web app. Switching formats updates drafts.',
@@ -221,13 +281,15 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
                 ],
                 const SizedBox(height: 16),
                 _countsAsField(),
+                if (_checking) const LinearProgressIndicator(),
+                if (_problem != null) Text(_problem!),
                 if (widget.writable)
                   Align(
                     alignment: Alignment.centerRight,
                     child: Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: FilledButton(
-                        onPressed: _hasChanges ? _save : null,
+                        onPressed: _hasChanges && !_checking ? _save : null,
                         child: const Text('Save'),
                       ),
                     ),

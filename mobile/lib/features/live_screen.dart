@@ -1653,6 +1653,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final device = _device!;
     final name = _profiles[profile]!;
     final changeThemes = _capabilities['profile.themes.change'] == true;
+    final customWrite = _capabilities['profile.customSections.change'] == true;
+    final customFormat = _capabilities['profile.customSections.format'] == true;
     final changeSections =
         _capabilities['profile.resumeSections.change'] == true;
     final screens = <String, Widget>{
@@ -1793,7 +1795,17 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           api: api,
           device: device,
           profile: profile,
-          writable: _capabilities['profile.customSections.change'] == true,
+          writable: customWrite,
+          changeFormat: customFormat,
+          current: () =>
+              mounted &&
+              identical(device, _device) &&
+              profile == _profile &&
+              _capabilities['profile.customSections.read'] == true &&
+              (!customWrite ||
+                  _capabilities['profile.customSections.change'] == true) &&
+              (!customFormat ||
+                  _capabilities['profile.customSections.format'] == true),
         ),
       if (_capabilities['profile.languages.read'] == true)
         'Languages': ProfileLanguagesScreen(
@@ -1857,7 +1869,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (mounted &&
           _profile == profile &&
           _device == device &&
-          workspaceLabels.containsValue(label)) {
+          (workspaceLabels.containsValue(label) ||
+              (customFormat && label == 'Custom sections'))) {
         await _run(_sync);
       }
     }

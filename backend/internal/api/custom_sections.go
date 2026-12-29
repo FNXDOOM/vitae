@@ -63,7 +63,7 @@ func validCustomCommand(raw json.RawMessage, c *domain.CustomCommand) bool {
 	}
 	switch c.Action {
 	case "SAVE":
-		// Format changes also rewrite unsent documents and stay in Next.js.
+		// Format changes require a separate confirmed draft revision.
 		return f.exact("action", "sectionId", "revision", "title", "countsAs")
 	case "CREATE_ITEM":
 		return f.exact("action", "sectionId", "revision", "title")
@@ -82,6 +82,49 @@ func validCustomCommand(raw json.RawMessage, c *domain.CustomCommand) bool {
 	default:
 		return false
 	}
+}
+
+func (s *Server) customSectionFormat(w http.ResponseWriter, r *http.Request) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	profile, id := q.Get("profileId"), q.Get("sectionId")
+	if err != nil || len(q) != 2 || len(q["profileId"]) != 1 || len(q["sectionId"]) != 1 || !customID(profile) || !customID(id) {
+		s.writeValidationError(w, r, map[string]string{"sectionId": "Choose a profile and section."})
+		return
+	}
+	token, now := identityFrom(r).ID, s.now().UTC()
+	if r.Method == http.MethodGet {
+		data, err := s.store.CustomFormatPreview(r.Context(), token, profile, id, now)
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		s.writeJSON(w, r, http.StatusOK, data)
+		return
+	}
+	var fields domain.JSONObject
+	if e := s.decodeJSON(w, r, &fields, 2048); e != nil {
+		s.writeAPIError(w, r, *e)
+		return
+	}
+	keys := r.Header.Values("Idempotency-Key")
+	edit := domain.CustomFormatEdit{SectionID: id}
+	if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !resumeFields(fields).exact("revision", "draftRevision", "format", "title", "countsAs", "confirmDrafts") ||
+		json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) ||
+		json.Unmarshal(fields["draftRevision"], &edit.DraftRevision) != nil || !draftRevision.MatchString(edit.DraftRevision) ||
+		json.Unmarshal(fields["format"], &edit.Format) != nil || json.Unmarshal(fields["title"], &edit.Title) != nil ||
+		json.Unmarshal(fields["countsAs"], &edit.CountsAs) != nil || json.Unmarshal(fields["confirmDrafts"], &edit.ConfirmDrafts) != nil || !edit.ConfirmDrafts {
+		s.writeValidationError(w, r, map[string]string{"format": "Check the format and confirm the current draft changes."})
+		return
+	}
+	replay, err := s.store.ChangeCustomFormat(r.Context(), token, profile, keys[0], edit, now)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	if replay {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) customSections(w http.ResponseWriter, r *http.Request) {

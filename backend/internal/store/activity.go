@@ -295,6 +295,12 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			lock = `LOCK TABLE "Theme" IN SHARE ROW EXCLUSIVE MODE`
 		case "customSections", "customSectionsRestore":
 			lock = `LOCK TABLE "CustomSection", "CustomItem" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+		case "customFormat":
+			// A new draft, new version or a first send must not slip between
+			// the confirmed batch and its write snapshot. Fail fast on contention.
+			// Exclude pending FOR UPDATE readers as well: they could otherwise
+			// hold an application row while waiting to upgrade their table lock.
+			lock = `LOCK TABLE "CustomSection","CustomItem","Application","Document","DocumentVersion" IN EXCLUSIVE MODE NOWAIT`
 		case "references", "referencesRestore":
 			lock = `LOCK TABLE "Reference" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 		}
@@ -319,7 +325,7 @@ func (s *Store) applicationWrite(ctx context.Context, token, profile, app, key, 
 			namespace == "projects" || namespace == "projectsRestore" || namespace == "education" || namespace == "educationRestore" ||
 			namespace == "certifications" || namespace == "certificationsRestore" ||
 			namespace == "publications" || namespace == "publicationsRestore" ||
-			namespace == "customSections" || namespace == "customSectionsRestore" ||
+			namespace == "customSections" || namespace == "customSectionsRestore" || namespace == "customFormat" ||
 			namespace == "references" || namespace == "referencesRestore" || profileWriter
 		if app != "" || (namespace != "inbox" && !profileEdit) {
 			a, err = s.queryApplication(ctx, tx, app, profile, true)
