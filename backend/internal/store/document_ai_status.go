@@ -43,27 +43,96 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 	if err != nil {
 		return "", err
 	}
-	switch phase.String {
+	return documentAIPhase(phase.String), nil
+}
+
+// DocumentAIReceipt recovers a lost start acknowledgement. Verify the original
+// command against the saved job in the same snapshot as the attempt. A missing
+// receipt never authorizes issuing a replacement command.
+func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobScope, key string, now time.Time) (DocumentStartResult, error) {
+	var result DocumentStartResult
+	if scope.TokenID == "" || strings.HasPrefix(scope.TokenID, "web_") {
+		return result, ErrUnauthorized
+	}
+	digest, err := domain.CanonicalMobileJSONHash([]string{"document-ai", scope.TokenID, key})
+	if err != nil {
+		return result, err
+	}
+	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+		if err := s.requireActiveToken(ctx, tx, scope.TokenID, now, false); err != nil {
+			return err
+		}
+		var id, jobType, binding string
+		var raw jsonColumn
+		var phase sql.NullString
+		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.id,j.type,j.input,r.operation,m.phase
+			FROM "MobileRequest" r JOIN "Job" j ON j.id=r."resourceId"
+			JOIN "Application" a ON a.id=j."applicationId"
+			LEFT JOIN "MobileRegenerationAttempt" m ON m."jobId"=j.id AND m."applicationId"=a.id
+				AND m.kind='DOCUMENT_AI' AND m."unitId"='application'
+			WHERE r."key"=? AND r."tokenId"=? AND j.type IN ('write-document','refine')
+				AND a.id=? AND a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false`),
+			digest, scope.TokenID, scope.ApplicationID, scope.ProfileID).Scan(&id, &jobType, &raw, &binding, &phase)
+		if err != nil {
+			return notFoundOrWrap("document receipt", err)
+		}
+		var saved documentJobInput
+		if !matchesDocumentJob(raw.Raw, scope) || json.Unmarshal(raw.Raw, &saved) != nil || saved.ApplicationID != scope.ApplicationID || saved.Source.ProfileID != scope.ProfileID {
+			return ErrNotFound
+		}
+		request := DocumentStartRequest{Scope: scope, Operation: "generate", IdempotencyKey: key,
+			ExpectedRevision: saved.MobileScope.ExpectedRevision, Original: saved.MobileScope.Original, Request: saved.Request}
+		if jobType == "refine" {
+			if saved.Viewing != scope.Kind || saved.Mode != "change" {
+				return ErrNotFound
+			}
+			request.Operation = "refine"
+			if saved.Target != nil {
+				if saved.Target.Document != scope.Kind || saved.Target.UnitID == "" {
+					return ErrNotFound
+				}
+				request.TargetUnitID = saved.Target.UnitID
+			}
+		} else if saved.Kind != scope.Kind || saved.Target != nil {
+			return ErrNotFound
+		}
+		if validateDocumentStart(request) != nil {
+			return ErrNotFound
+		}
+		if !request.matchesReceipt(binding) {
+			return ErrNotFound
+		}
+		result = DocumentStartResult{JobID: id, Status: documentAIPhase(phase.String)}
+		return nil
+	})
+	if err != nil {
+		return DocumentStartResult{}, err
+	}
+	return result, nil
+}
+
+func documentAIPhase(phase string) string {
+	switch phase {
 	case "SUCCEEDED":
-		return "DONE", nil
+		return "DONE"
 	case "FAILED_PRE_PROVIDER":
-		return "FAILED", nil
+		return "FAILED"
 	case "QUEUED":
-		return "QUEUED", nil
+		return "QUEUED"
 	case "PREPARING", "PROVIDER_STARTED":
-		return "RUNNING", nil
+		return "RUNNING"
 	default:
-		return "UNKNOWN", nil
+		return "UNKNOWN"
 	}
 }
 
 // Match documentScope's strict keys, including the required nullable original.
 func matchesDocumentJob(raw []byte, scope domain.DocumentJobScope) bool {
-	var input map[string]json.RawMessage
+	var input domain.JSONObject
 	if json.Unmarshal(raw, &input) != nil {
 		return false
 	}
-	var fields map[string]json.RawMessage
+	var fields domain.JSONObject
 	if json.Unmarshal(input["mobileScope"], &fields) != nil || len(fields) != 6 {
 		return false
 	}
@@ -81,7 +150,7 @@ func matchesDocumentJob(raw []byte, scope domain.DocumentJobScope) bool {
 	if string(original) == "null" {
 		return true
 	}
-	var doc map[string]json.RawMessage
+	var doc domain.JSONObject
 	if json.Unmarshal(original, &doc) != nil || len(doc) != 2 {
 		return false
 	}

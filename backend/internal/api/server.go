@@ -114,6 +114,7 @@ type Store interface {
 	VerifyUnitRegeneration(ctx context.Context, scope domain.UnitRegenerationScope) error
 	UnitRegenerationStatus(context.Context, domain.UnitRegenerationScope, time.Time) (domain.UnitRegenerationStatus, error)
 	DocumentAIStatus(context.Context, domain.DocumentJobScope, time.Time) (string, error)
+	DocumentAIReceipt(context.Context, domain.DocumentJobScope, string, time.Time) (store.DocumentStartResult, error)
 	StartDocumentJob(context.Context, store.DocumentStartRequest) (store.DocumentStartResult, error)
 	UnitRegenerationReplayOperation(ctx context.Context, key, tokenID string) (string, error)
 	StartUnitRegeneration(context.Context, store.UnitStartRequest) (store.UnitStartResult, error)
@@ -404,6 +405,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/document-chat", s.requireDevice(s.documentChat, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/document-chat", s.requireDevice(s.documentChat, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}", s.requireDevice(s.handleDocumentAI, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/pdf-styles", s.requireDevice(s.applicationRead("styles"), false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-appearance", s.requireDevice(s.draftAppearance, false))

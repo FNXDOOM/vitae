@@ -111,10 +111,10 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	if err := s.requireWritableToken(ctx, tx, scope.TokenID, time.Now().UTC()); err != nil {
 		return err
 	}
-	binding, err := domain.CanonicalMobileJSONHash(documentCommandInput{
-		Operation: string(execution.Operation), ProfileID: scope.ProfileID, ApplicationID: scope.ApplicationID,
-		Kind: string(scope.Kind), ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
-	})
+	binding, err := (DocumentStartRequest{
+		Operation: string(execution.Operation), Scope: scope,
+		ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
+	}).operationHash()
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		kind = "refine"
 	}
 	var input jsonColumn
-	if err := tx.QueryRowContext(ctx, s.rebind(statement), scope.TokenID, "document-ai:"+binding, scope.JobID, scope.ApplicationID, kind).Scan(&input); err != nil {
+	if err := tx.QueryRowContext(ctx, s.rebind(statement), scope.TokenID, binding, scope.JobID, scope.ApplicationID, kind).Scan(&input); err != nil {
 		return notFoundOrWrap("document execution", err)
 	}
 	if !matchesDocumentJob(input.Raw, scope) {

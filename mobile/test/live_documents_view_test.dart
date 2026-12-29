@@ -108,6 +108,7 @@ Widget viewerApp(
   bool regenerationEnabled = false,
   bool regenerationStatusEnabled = true,
   bool documentAIStatusEnabled = true,
+  bool documentAILookup = false,
   Device? device,
   RegenerationAttemptStore? regenerationStore,
 }) {
@@ -146,6 +147,7 @@ Widget viewerApp(
           regenerationEnabled: regenerationEnabled,
           regenerationStatusEnabled: regenerationStatusEnabled,
           documentAIStatusEnabled: documentAIStatusEnabled,
+          documentAILookup: documentAILookup,
           regenerationStore:
               regenerationStore ??
               RegenerationAttemptStore(queue: regenerationQueue),
@@ -520,6 +522,64 @@ void main() {
       expect(posts, 1);
       expect(find.text('Resume'), findsOneWidget);
       expect(find.text('Check status'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'lost start survives restart and missing receipt without resubmission',
+    (tester) async {
+      var posts = 0, lookups = 0;
+      String? key;
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.method == 'POST') {
+            posts++;
+            key = r.headers['Idempotency-Key'];
+            throw http.ClientException('Lost response');
+          }
+          if (r.url.path.endsWith('/RESUME/ai')) {
+            expect(r.method, 'GET');
+            expect(r.headers['Idempotency-Key'], key);
+            expect(r.url.queryParameters, {'profileId': 'p1'});
+            expect(r.body, isEmpty);
+            if (++lookups == 1) return reply({}, 404);
+            return reply({'jobId': 'recovered', 'status': 'RUNNING'});
+          }
+          if (r.url.path.endsWith('/ai/recovered')) {
+            return reply({'jobId': 'recovered', 'status': 'DONE'});
+          }
+          return reply({'items': []});
+        }),
+      );
+      addTearDown(api.close);
+      final device = Device(Uri.parse(server), 'device-token');
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        viewerApp(api, device: device, aiRevision: '2026-12-18T11:00:00Z'),
+      );
+      await tester.pumpAndSettle();
+      await tap('Generate Resume');
+      await tap('Start');
+      expect(key, isNotEmpty);
+      expect(find.text('Find request'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        viewerApp(api, device: device, documentAILookup: true),
+      );
+      await tester.pumpAndSettle();
+      expect(lookups, 0);
+      await tap('Find request');
+      expect(find.textContaining('Status unavailable'), findsOneWidget);
+      await tap('Find request');
+      await tap('Check status');
+      expect(find.text('Check status'), findsNothing);
+      expect(lookups, 2);
+      expect(posts, 1);
     },
   );
 

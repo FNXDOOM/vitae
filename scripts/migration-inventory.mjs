@@ -86,7 +86,7 @@ map("lib/google/actions", "sendWithGmail reviewMessageWithGmail sendMessageWithG
 map("lib/google/actions", "confirmInterview", next, "calendar/schedule", "schedule_interview", "TestInterviewReviewAndConfirmation");
 const rpc = "app/api/internal/mobile/v1/";
 map(`${rpc}application-read/route`, "POST", next, "documents/{kind}/pdf", "pdf_proof", full);
-map(`${rpc}document-ai/route`, "POST", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS");
+map(`${rpc}document-ai/route`, "POST", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS; optional GET receipt recovery with DOSSIER_GO_DOCUMENT_AI_LOOKUP (TestStandaloneDocumentAIReceipt, TestStandaloneFlutterDocumentsHTTPS).");
 map(`${rpc}document-change/route`, "POST", next, "documents/{kind}/changes", "live_documents_view", "TestDocumentChangeFullStackHTTPS");
 map(`${rpc}unit-regeneration/route`, "POST", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
 map(`${rpc}agent-review/route`, "POST", next, "agent-drafts/{id}", "agent_review", full);

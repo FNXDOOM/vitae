@@ -7,11 +7,87 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/store"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
 
 const savedDocumentJob = "saved-document"
+
+func TestStandaloneDocumentAIReceipt(t *testing.T) {
+	e := standaloneAPI(t)
+	e.database.SeedDocuments()
+	token := e.issueToken(t, false)
+	owner := regenerationIntegrationTokenID(t, e, token)
+	app, err := e.database.Store.GetApplication(t.Context(), "app-empty", "profile-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "document-unacknowledged-1234"
+	started, err := e.database.Store.StartDocumentJob(t.Context(), store.DocumentStartRequest{
+		Scope:            domain.DocumentJobScope{ApplicationID: "app-empty", ProfileID: "profile-1", Kind: domain.DocumentKindResume, TokenID: owner},
+		ExpectedRevision: app.UpdatedAt.UTC().Format(time.RFC3339Nano), Now: e.database.Now, Operation: "generate", IdempotencyKey: key,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/mobile/v1/applications/app-empty/documents/RESUME/ai?profileId=profile-1"
+	check := func(target, token, key string, code int, status string) {
+		t.Helper()
+		var h map[string]string
+		if token != "" {
+			h = bearer(token)
+			if key != "" {
+				h["Idempotency-Key"] = key
+			}
+		}
+		r := e.request(t, "GET", target, nil, h)
+		if r.Code != code || code == 200 && strings.TrimSpace(r.Body.String()) != `{"jobId":"`+started.JobID+`","status":"`+status+`"}` {
+			t.Fatalf("receipt lookup HTTP %d want %d, %s", r.Code, code, status)
+		}
+	}
+	e.server.config.DocumentAIStatus = true
+	check(path, "", "", 404, "")
+	e.server.config.DocumentAILookup = true
+	check(path, "", "", 401, "")
+	check(path, token, "", 400, "")
+	check(path, token, "invalid", 400, "")
+	check(path, token, key+"-other", 404, "")
+	check(path, e.issueToken(t, false), key, 404, "")
+	for _, field := range []string{"app-empty", "profile-1", "RESUME"} {
+		other := "other"
+		if field == "RESUME" {
+			other = "COVER_LETTER"
+		}
+		check(strings.Replace(path, field, other, 1), token, key, 404, "")
+	}
+	check(path, token, key, 200, "QUEUED")
+	e.database.Exec(`UPDATE "PersonalToken" SET "readOnly"=true WHERE id=?`, owner)
+	caps := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, bearer(token))).Capabilities
+	if !caps["documents.aiLookup"] || caps["documents.generate"] || caps["documents.refine"] {
+		t.Fatal("unexpected lookup rights")
+	}
+	check(path, token, key, 200, "QUEUED")
+	for _, phase := range []string{"COMMITTED", "QUARANTINED"} {
+		e.database.Exec(`UPDATE "MobileRegenerationAttempt" SET phase=?,"providerStarted"=true,"providerStartedAt"=? WHERE "jobId"=?`, phase, decisionStamp, started.JobID)
+		check(path, token, key, 200, "UNKNOWN")
+	}
+	e.database.Exec(`UPDATE "MobileRegenerationAttempt" SET phase='SUCCEEDED' WHERE "jobId"=?`, started.JobID)
+	check(path, token, key, 200, "DONE")
+	e.database.Exec(`UPDATE "Application" SET "awaitingReview"=true WHERE id='app-empty'`)
+	check(path, token, key, 404, "")
+	e.database.Exec(`UPDATE "Application" SET "awaitingReview"=false WHERE id='app-empty'`)
+	e.database.Exec(`UPDATE "MobileRegenerationAttempt" SET phase='LEGACY_UNKNOWN',"attemptRevision"=NULL,"providerStarted"=NULL,"providerStartedAt"=NULL WHERE "jobId"=?`, started.JobID)
+	check(path, token, key, 200, "UNKNOWN")
+	e.database.Exec(`DELETE FROM "MobileRegenerationAttempt" WHERE "jobId"=?`, started.JobID)
+	check(path, token, key, 200, "UNKNOWN")
+	e.database.Exec(`UPDATE "MobileRequest" SET operation='document-ai:forged' WHERE "resourceId"=?`, started.JobID)
+	check(path, token, key, 404, "")
+	e.database.Exec(`DELETE FROM "PersonalToken" WHERE id=?`, owner)
+	check(path, token, key, 401, "")
+}
 
 func seedDocumentAIStatus(t *testing.T, db *storetest.Env, application, profile, token string) string {
 	t.Helper()

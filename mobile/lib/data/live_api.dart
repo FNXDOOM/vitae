@@ -2837,6 +2837,30 @@ class LiveApi {
     );
   }
 
+  Future<DocumentAIResult> documentAIReceipt(
+    Device device,
+    String profile,
+    String applicationId,
+    DocumentKind kind,
+    String key,
+  ) async {
+    if (device.browser ||
+        kind == DocumentKind.email ||
+        !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
+      throw const FormatException('Invalid document receipt.');
+    }
+    return DocumentAIResult(
+      await _request(
+        'GET',
+        '${_documentPath(applicationId, kind)}/ai',
+        device: device,
+        query: {'profileId': profile},
+        headers: {'Idempotency-Key': key},
+        expectedStatuses: const {200},
+      ),
+    );
+  }
+
   Future<DocumentAIResult> documentAIStatus(
     Device device,
     String profile,

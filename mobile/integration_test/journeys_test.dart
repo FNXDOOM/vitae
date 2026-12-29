@@ -29,6 +29,9 @@ class _Transport extends http.BaseClient {
   bool loseNextEdit = false;
   bool loseNextDecision = false;
   bool loseNextMail = false;
+  bool loseNextDocumentStart = false;
+  String? lostStartKey;
+  String? lookupKey;
   final attempts = <(String?, String)>[];
 
   @override
@@ -53,6 +56,19 @@ class _Transport extends http.BaseClient {
       ));
     }
     final response = await inner.send(request);
+    if (request.url.path.endsWith('/ai')) {
+      if (request.method == 'POST' &&
+          loseNextDocumentStart &&
+          response.statusCode == 202) {
+        loseNextDocumentStart = false;
+        lostStartKey = request.headers['Idempotency-Key'];
+        await response.stream.drain<void>();
+        throw http.ClientException('Lost document start');
+      }
+      if (request.method == 'GET') {
+        lookupKey = request.headers['Idempotency-Key'];
+      }
+    }
     if (mail && loseNextMail && response.statusCode == 204) {
       loseNextMail = false;
       await response.stream.drain<void>();
@@ -420,9 +436,16 @@ void main() {
           ),
         );
         await t.enterText(find.byType(TextField).last, 'Shorten this summary');
+        transport.loseNextDocumentStart = true;
         await tap(t, find.text('Start'));
-        await tap(t, find.text('Check status'));
+        await tap(t, find.text('Find request'));
+        expect(transport.lostStartKey, isNotEmpty);
+        expect(transport.lookupKey, transport.lostStartKey);
+        if (find.text('Check status').evaluate().isNotEmpty) {
+          await tap(t, find.text('Check status'));
+        }
         await wait(t, find.text('Short summary'));
+        expect(await whole.readAll(), isEmpty);
         expect(find.text('Led Go projects'), findsOneWidget);
         await tap(t, find.text('Document conversation'));
         await wait(t, find.text('About: Summary'));

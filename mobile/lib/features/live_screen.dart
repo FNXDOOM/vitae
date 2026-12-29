@@ -533,6 +533,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
       documentAIStatusEnabled: _capabilities['documents.aiStatus'] != false,
+      documentAILookup: !kIsWeb && _capabilities['documents.aiLookup'] == true,
       pdf: _capabilities['pdf.export'] == true,
       styles: _capabilities['pdf.styles'] == true,
       appearance:
@@ -608,6 +609,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.writeRevision == next.writeRevision &&
         open.generate == next.generate &&
         open.documentAIStatusEnabled == next.documentAIStatusEnabled &&
+        open.documentAILookup == next.documentAILookup &&
         open.pdf == next.pdf &&
         open.styles == next.styles &&
         open.appearance == next.appearance &&
@@ -762,6 +764,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       regenerationEnabled: scope.regenerationEnabled,
       regenerationStatusEnabled: scope.regenerationStatusEnabled,
       documentAIStatusEnabled: scope.documentAIStatusEnabled,
+      documentAILookup: scope.documentAILookup,
       regenerationStore: _regenerationStore,
       isScopeCurrent: () =>
           mounted &&
@@ -2241,6 +2244,7 @@ class _LiveDetailsScope {
     required this.regenerationEnabled,
     required this.regenerationStatusEnabled,
     required this.documentAIStatusEnabled,
+    required this.documentAILookup,
     required this.writeRevision,
     required this.parts,
     required this.undoRewrite,
@@ -2277,6 +2281,7 @@ class _LiveDetailsScope {
   final bool regenerationEnabled;
   final bool regenerationStatusEnabled;
   final bool documentAIStatusEnabled;
+  final bool documentAILookup;
   final String? writeRevision;
   final bool parts;
   final bool undoRewrite;

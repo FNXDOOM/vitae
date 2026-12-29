@@ -46,6 +46,7 @@ class LiveDocumentsView extends StatefulWidget {
     this.regenerationEnabled = false,
     this.regenerationStatusEnabled = true,
     this.documentAIStatusEnabled = true,
+    this.documentAILookup = false,
     this.isScopeCurrent,
     this.regenerationStore,
   });
@@ -79,6 +80,7 @@ class LiveDocumentsView extends StatefulWidget {
   // Older servers supported status reads without advertising a separate flag.
   final bool regenerationStatusEnabled;
   final bool documentAIStatusEnabled;
+  final bool documentAILookup;
 
   /// Revalidates the owning route's scope before starts and async completions.
   final bool Function()? isScopeCurrent;
@@ -172,6 +174,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.refineRevision != widget.refineRevision ||
         oldWidget.enabled != widget.enabled ||
         oldWidget.documentAIStatusEnabled != widget.documentAIStatusEnabled ||
+        oldWidget.documentAILookup != widget.documentAILookup ||
         oldWidget.regenerationStatusEnabled !=
             widget.regenerationStatusEnabled ||
         oldWidget.regenerationEnabled != widget.regenerationEnabled;
@@ -947,6 +950,13 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       _activeRegeneration == null &&
       widget.isScopeCurrent?.call() != false;
 
+  bool _canCheckDocument(RegenerationAttemptRecord saved) =>
+      widget.documentAIStatusEnabled &&
+      (saved.phase == RegenerationAttemptPhase.pending ||
+          (saved.phase == RegenerationAttemptPhase.starting &&
+              widget.documentAILookup &&
+              !widget.device.browser));
+
   Future<void> _documentAI(
     DocumentKind kind, {
     DocumentDetail? detail,
@@ -968,9 +978,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         _activeRegeneration != null ||
         (saved == null && (!_canStartAI || revision == null)) ||
         (saved != null &&
-            (!widget.documentAIStatusEnabled ||
-                !identical(saved, _whole) ||
-                saved.phase != RegenerationAttemptPhase.pending))) {
+            (!identical(saved, _whole) || !_canCheckDocument(saved)))) {
       return;
     }
     final device = widget.device;
@@ -1068,7 +1076,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           return;
         }
       } else {
-        await store.reconcilePending(saved, isCurrent: current);
+        if (saved.phase == RegenerationAttemptPhase.starting) {
+          await store.checkDocumentStart(saved, isCurrent: current);
+        } else {
+          await store.reconcilePending(saved, isCurrent: current);
+        }
         if (!current()) return;
       }
       final result = saved == null
@@ -1082,6 +1094,14 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
               original: detail,
               instruction: instruction,
               targetUnitId: target?.id,
+            )
+          : saved.phase == RegenerationAttemptPhase.starting
+          ? await widget.api.documentAIReceipt(
+              device,
+              profile,
+              application,
+              kind,
+              saved.idempotencyKey,
             )
           : await widget.api.documentAIStatus(
               device,
@@ -1574,6 +1594,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           const Text('Checking AI request…')
         else if (_whole case final record?) ...[
           Text(switch (record.phase) {
+            RegenerationAttemptPhase.starting when _canCheckDocument(record) =>
+              'Check whether Vitae received your request. This will not send it again.',
             RegenerationAttemptPhase.pending
                 when !widget.documentAIStatusEnabled =>
               'Status checks are disabled. Your document request is saved on this device.',
@@ -1584,12 +1606,15 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             _ =>
               'AI outcome unknown. Review the saved document before making another change.',
           }),
-          if (record.phase == RegenerationAttemptPhase.pending &&
-              widget.documentAIStatusEnabled)
+          if (_canCheckDocument(record))
             TextButton(
               onPressed: () =>
                   _documentAI(_documentKind(record.scope.kind), saved: record),
-              child: const Text('Check status'),
+              child: Text(
+                record.phase == RegenerationAttemptPhase.starting
+                    ? 'Find request'
+                    : 'Check status',
+              ),
             ),
         ],
         if (_regenerationStoreBlocked) ...[

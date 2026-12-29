@@ -263,6 +263,9 @@ func (s *Server) disabledApplicationService(method, path string) bool {
 	if len(parts) >= 4 && parts[1] == "documents" {
 		switch parts[3] {
 		case "ai":
+			if len(parts) == 4 && method != http.MethodPost {
+				return method != http.MethodGet || !s.documentLookupReady()
+			}
 			return !s.documentAIAllowed(method)
 		case "pdf":
 			return !s.pdfReady()

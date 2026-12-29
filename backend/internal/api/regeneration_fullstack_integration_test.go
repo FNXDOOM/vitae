@@ -1189,6 +1189,12 @@ func checkDocumentAI(t *testing.T, client *http.Client, origin string, h *regene
 		if result.Status != want {
 			t.Fatalf("job %d: got %s, want %s", i, result.Status, want)
 		}
+		lookup, err := h.database.Store.DocumentAIReceipt(t.Context(), domain.DocumentJobScope{
+			ProfileID: h.ready.ProfileID, ApplicationID: h.ready.ApplicationID, Kind: domain.DocumentKind(kind), TokenID: h.ready.TokenID,
+		}, key, time.Now().UTC())
+		if err != nil || lookup.JobID != result.JobID || lookup.Status != want {
+			t.Fatalf("standalone recovery of bridge receipt %d: %s, %v", i, lookup.Status, err)
+		}
 		replay := do("POST", path, body, key)
 		var repeated documentAIStatus
 		if replay.status != 200 || replay.header.Get("Idempotency-Replayed") != "true" || json.Unmarshal(replay.body, &repeated) != nil || repeated != result {

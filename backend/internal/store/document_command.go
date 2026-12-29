@@ -40,6 +40,41 @@ type DocumentStartResult struct {
 
 var ErrDocumentReplayExpired = errors.New("document job expired")
 
+func (request DocumentStartRequest) operationHash() (string, error) {
+	hash, err := domain.CanonicalMobileJSONHash(documentCommandInput{
+		Operation: request.Operation, ProfileID: request.Scope.ProfileID, ApplicationID: request.Scope.ApplicationID,
+		Kind: string(request.Scope.Kind), ExpectedRevision: request.ExpectedRevision, Original: request.Original,
+		Request: request.Request, TargetUnitID: request.TargetUnitID,
+	})
+	return "document-ai:" + hash, err
+}
+
+// The retained bridge serializes the parsed documentScope fields before
+// operation. Accept that exact ordering for legacy commands only. Go continues
+// writing its original ordering so existing Go workers can verify their jobs.
+func (request DocumentStartRequest) matchesReceipt(binding string) bool {
+	current, err := request.operationHash()
+	if err != nil {
+		return false
+	}
+	if current == binding {
+		return true
+	}
+	if request.TargetUnitID != "" || (request.Operation != "generate" && request.Operation != "refine") {
+		return false
+	}
+	legacy, err := domain.CanonicalMobileJSONHash(struct {
+		ProfileID        string              `json:"profileId"`
+		ApplicationID    string              `json:"applicationId"`
+		Kind             domain.DocumentKind `json:"kind"`
+		ExpectedRevision string              `json:"expectedApplicationRevision"`
+		Original         *DocumentOriginal   `json:"original"`
+		Operation        string              `json:"operation"`
+		Request          string              `json:"request,omitempty"`
+	}{request.Scope.ProfileID, request.Scope.ApplicationID, request.Scope.Kind, request.ExpectedRevision, request.Original, request.Operation, request.Request})
+	return err == nil && binding == "document-ai:"+legacy
+}
+
 // StartDocumentJob validates the command before committing its durable job,
 // request and attempt. No work starts outside this transaction.
 func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartRequest) (DocumentStartResult, error) {
@@ -52,15 +87,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		return result, err
 	}
 	isGenerate := request.Operation == "generate"
-	input := documentCommandInput{
-		Operation: request.Operation, ProfileID: request.Scope.ProfileID, ApplicationID: request.Scope.ApplicationID,
-		Kind: string(request.Scope.Kind), ExpectedRevision: request.ExpectedRevision, Original: request.Original,
-	}
-	if !isGenerate {
-		input.Request = request.Request
-		input.TargetUnitID = request.TargetUnitID
-	}
-	operation, err := domain.CanonicalMobileJSONHash(input)
+	operation, err := request.operationHash()
 	if err != nil {
 		return result, err
 	}
@@ -68,7 +95,6 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 	if err != nil {
 		return result, err
 	}
-	operation = "document-ai:" + operation
 	jobType := "write-document"
 	if !isGenerate {
 		jobType = "refine"
@@ -95,7 +121,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		var existingKey, existingJob string
 		err = tx.QueryRowContext(ctx, s.rebind(`SELECT operation,"resourceId" FROM "MobileRequest" WHERE "key"=? AND "tokenId"=?`), key, request.Scope.TokenID).Scan(&existingKey, &existingJob)
 		if err == nil {
-			if existingKey != operation {
+			if !request.matchesReceipt(existingKey) {
 				return ErrConflict
 			}
 			var present bool

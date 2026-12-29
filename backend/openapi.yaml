@@ -3013,6 +3013,21 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
   /api/mobile/v1/applications/{id}/documents/{kind}/ai:
+    get:
+      operationId: findDocumentAIRequest
+      summary: Find a document job after losing its start response
+      description: Requires documents.aiLookup. Use the original pairing and request key. A missing receipt cannot establish that a request failed. This lookup never creates or retries work.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationID' }
+        - { $ref: '#/components/parameters/RegenerationKind' }
+        - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       summary: Generate a missing document or refine a saved document or selected part
       description: Standalone requires DOSSIER_GO_STANDALONE, DOSSIER_GO_REGENERATION_ENABLED and DOSSIER_GO_DOCUMENT_AI plus a real configured worker. The native paired-device path persists its command before waking the shared Go worker and never adopts legacy queue jobs. Existing bridge behavior remains available in non-standalone mode.
@@ -4619,6 +4634,7 @@ components:
         documents.undoRewrite: { type: boolean, default: false, description: Undo this native pairing's successful unit rewrites. }
         documents.regenerationStatus: { type: boolean, description: 'Read an existing mobile unit rewrite. Earlier servers omit this flag. Explicit false disables checks without discarding pending attempts.' }
         documents.aiStatus: { type: boolean, description: 'Read a prior mobile document generation or refinement. Explicit false disables checks without discarding pending attempts.' }
+        documents.aiLookup: { type: boolean, default: false, description: Recover an unacknowledged document request using the original native pairing and Idempotency-Key. }
         documents.regenerateUnit:
           type: boolean
           example: false

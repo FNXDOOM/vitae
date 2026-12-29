@@ -45,6 +45,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		`[{"document":"EMAIL","unitId":"subject","text":"Hello","previousText":"Earlier subject"}]`, e.database.Now)
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
+	e.server.config.DocumentAILookup = true
 	token := e.issueWorkerToken(t)
 	// Save a real job and its version without dispatching to an external provider.
 	db := e.database

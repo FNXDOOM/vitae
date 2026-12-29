@@ -13,6 +13,15 @@ func (s *Server) handleStandaloneDocumentAI(w http.ResponseWriter, r *http.Reque
 	identity := identityFrom(r)
 	scope := domain.DocumentJobScope{ApplicationID: app, ProfileID: profile, Kind: kind, TokenID: identity.ID, JobID: r.PathValue("jobId")}
 	if r.Method == http.MethodGet {
+		if scope.JobID == "" {
+			result, err := s.store.DocumentAIReceipt(r.Context(), scope, r.Header.Get("Idempotency-Key"), s.now().UTC())
+			if err != nil {
+				s.storeError(w, r, err)
+				return
+			}
+			s.writeJSON(w, r, http.StatusOK, documentAIStatus{JobID: result.JobID, Status: result.Status})
+			return
+		}
 		status, err := s.store.DocumentAIStatus(r.Context(), scope, s.now().UTC())
 		if err != nil {
 			s.storeError(w, r, err)

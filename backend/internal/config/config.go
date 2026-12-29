@@ -32,6 +32,7 @@ type Config struct {
 	DocumentRegeneration          bool
 	RegenerationStatus            bool
 	DocumentAIStatus              bool
+	DocumentAILookup              bool
 	GoDocumentWrites              bool
 	DraftParts                    bool
 	UndoRewrite                   bool
@@ -209,6 +210,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_POSITION_STATUS":         &configuration.PositionStatus,
 		"DOSSIER_GO_REGENERATION_STATUS":     &configuration.RegenerationStatus,
 		"DOSSIER_GO_DOCUMENT_AI_STATUS":      &configuration.DocumentAIStatus,
+		"DOSSIER_GO_DOCUMENT_AI_LOOKUP":      &configuration.DocumentAILookup,
 		"DOSSIER_GO_ACTIVITY":                &configuration.Activity,
 		"DOSSIER_GO_NOTE_UNDO":               &configuration.NoteUndo,
 		"DOSSIER_GO_INTERVIEW_PREP":          &configuration.InterviewPrep,
@@ -295,6 +297,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentAIStatus && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_AI_STATUS requires standalone mode")
+	}
+	if configuration.DocumentAILookup && (!configuration.Standalone || !configuration.DocumentAIStatus && !configuration.IndependentDocumentAI) {
+		problems = append(problems, "DOSSIER_GO_DOCUMENT_AI_LOOKUP requires standalone document AI or DOSSIER_GO_DOCUMENT_AI_STATUS")
 	}
 	if configuration.PDFChromium != "" && (!configuration.Standalone || !configuration.PDFRead) {
 		problems = append(problems, "DOSSIER_GO_PDF_CHROMIUM requires standalone mode and DOSSIER_GO_PDF_READ")

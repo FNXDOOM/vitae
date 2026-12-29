@@ -303,13 +303,17 @@ func TestStandaloneWeb(t *testing.T) {
 	e.server.config.Positions, e.server.config.PositionStatus = true, true
 	e.server.config.RegenerationStatus = true
 	e.server.config.DocumentAIStatus = true
+	e.server.config.DocumentAILookup = true
 	e.server.config.PDFStyles = true
 	caps := decodeBody[sessionResponse](t, e.request(t, "GET", "/api/mobile/v1/session", nil, first)).Capabilities
 	if !caps["pdf.styles"] || caps["pdf.export"] || e.request(t, "GET", styleEndpoint, nil, first).Code != 200 {
 		t.Fatal("incorrect web style capability")
 	}
-	if caps["gmail.status"] || caps["positions.status"] || caps["documents.regenerationStatus"] || caps["documents.aiStatus"] {
+	if caps["gmail.status"] || caps["positions.status"] || caps["documents.regenerationStatus"] || caps["documents.aiStatus"] || caps["documents.aiLookup"] {
 		t.Fatal("native receipt checks advertised to browser")
+	}
+	if r := e.request(t, "GET", "/api/mobile/v1/applications/app-sent/documents/RESUME/ai?profileId=profile-1", nil, first); r.Code != 404 {
+		t.Fatalf("browser document receipt lookup: %d", r.Code)
 	}
 	if r := e.request(t, "GET", "/api/mobile/v1/applications/app-sent/documents/RESUME/ai/job?profileId=profile-1", nil, first); r.Code != 404 {
 		t.Fatalf("browser document job check: %d", r.Code)

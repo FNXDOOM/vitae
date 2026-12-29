@@ -240,6 +240,25 @@ class RegenerationAttemptStore {
   Future<List<RegenerationAttemptRecord>> readAll() =>
       _serialized(() async => List.unmodifiable(await _readAllUnlocked()));
 
+  Future<void> checkDocumentStart(
+    RegenerationAttemptRecord saved, {
+    required bool Function() isCurrent,
+  }) => _serialized(() async {
+    saved.validate();
+    final records = await _readAllUnlocked();
+    if (!wholeDocument ||
+        !isCurrent() ||
+        saved.phase != RegenerationAttemptPhase.starting ||
+        !records.any(
+          (r) =>
+              r.sameAttempt(saved) &&
+              r.phase == saved.phase &&
+              r.expectedDocumentRevision == saved.expectedDocumentRevision,
+        )) {
+      throw StateError('Saved document request changed.');
+    }
+  });
+
   // Re-read inside the same queue as live attempts. A response from an old
   // viewer must never clear a replacement or reverse a final quarantine.
   Future<void> reconcilePending(
@@ -314,7 +333,9 @@ class RegenerationAttemptStore {
           throw StateError('No saved regeneration attempt exists.');
         }
         final existing = records[index];
-        if (existing.idempotencyKey != record.idempotencyKey) {
+        if (existing.idempotencyKey != record.idempotencyKey ||
+            existing.expectedDocumentRevision !=
+                record.expectedDocumentRevision) {
           throw StateError('Regeneration attempt key changed.');
         }
         if (existing.jobId != null && existing.jobId != record.jobId) {
@@ -355,7 +376,8 @@ class RegenerationAttemptStore {
     final index = _scopeIndex(records, record.scope);
     if (index < 0) return;
     final existing = records[index];
-    if (existing.idempotencyKey != record.idempotencyKey) {
+    if (existing.idempotencyKey != record.idempotencyKey ||
+        existing.expectedDocumentRevision != record.expectedDocumentRevision) {
       throw StateError('Regeneration attempt key changed.');
     }
     if (existing.phase != RegenerationAttemptPhase.starting &&

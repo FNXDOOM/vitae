@@ -20,6 +20,10 @@ func (s *Server) documentAIAllowed(method string) bool {
 	return s.documentAIReady() || (method == http.MethodGet && s.config.Standalone && s.config.DocumentAIStatus)
 }
 
+func (s *Server) documentLookupReady() bool {
+	return s.config.Standalone && s.config.DocumentAILookup && s.documentAIAllowed(http.MethodGet)
+}
+
 type documentAIInput struct {
 	Operation                   string          `json:"operation"`
 	ExpectedApplicationRevision string          `json:"expectedApplicationRevision"`
@@ -121,6 +125,15 @@ func (s *Server) handleDocumentAI(w http.ResponseWriter, r *http.Request) {
 			command["request"] = input.Request
 		default:
 			fields["operation"] = "Choose generation or refinement."
+		}
+	} else if job == "" {
+		if !s.documentLookupReady() {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		keys := r.Header.Values("Idempotency-Key")
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) {
+			fields["idempotencyKey"] = "Send one valid idempotency key."
 		}
 	} else {
 		if !validID(job) {

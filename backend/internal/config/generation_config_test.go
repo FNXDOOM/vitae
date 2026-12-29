@@ -80,6 +80,26 @@ func TestParseIndependentGenerationGates(t *testing.T) {
 	}
 }
 
+func TestDocumentLookupGates(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:lookup.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.DocumentAILookup {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_DOCUMENT_AI_LOOKUP"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("lookup without status")
+	}
+	env["DOSSIER_GO_DOCUMENT_AI_STATUS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DocumentAILookup || cfg.IndependentDocumentAI {
+		t.Fatal("recovery without dispatch", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("lookup in bridge mode")
+	}
+}
+
 func TestTargetedRefinementRequiresChatAndWorker(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:synthetic.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_DOCUMENT_CHAT": "true", "DOSSIER_GO_DOCUMENT_AI": "true", "DOSSIER_GO_REGENERATION_ENABLED": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
