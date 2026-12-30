@@ -39,6 +39,7 @@ type Store struct {
 	emailRefinement        bool
 	emailWriting           bool
 	documentSetRefinement  bool
+	interviewPreparation   bool
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.

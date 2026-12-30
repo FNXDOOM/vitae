@@ -19,6 +19,9 @@ info:
     Grouped draft changes require DOSSIER_GO_DOCUMENT_SET_REFINEMENT,
     email refinement and document writes. Use the original session and key
     for GET /api/mobile/v1/applications/{id}/document-chat/changes.
+    Interview preparation also requires DOSSIER_GO_WEB_DOCUMENT_AI. Recover
+    the checklist request with its original key and session via
+    GET /api/mobile/v1/applications/{id}/interview-preparation.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

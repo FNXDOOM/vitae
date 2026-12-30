@@ -73,6 +73,7 @@ type Config struct {
 	Activity                      bool
 	NoteUndo                      bool
 	InterviewPrep                 bool
+	InterviewPreparation          bool
 	ProfileExperience             bool
 	ExperienceManage              bool
 	ProfileProjects               bool
@@ -232,6 +233,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_ACTIVITY":                &configuration.Activity,
 		"DOSSIER_GO_NOTE_UNDO":               &configuration.NoteUndo,
 		"DOSSIER_GO_INTERVIEW_PREP":          &configuration.InterviewPrep,
+		"DOSSIER_GO_INTERVIEW_PREPARATION":   &configuration.InterviewPreparation,
 		"DOSSIER_GO_PROFILE_EXPERIENCE":      &configuration.ProfileExperience,
 		"DOSSIER_GO_EXPERIENCE_MANAGE":       &configuration.ExperienceManage,
 		"DOSSIER_GO_PROFILE_PROJECTS":        &configuration.ProfileProjects,
@@ -372,6 +374,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.EmailRefinement && (!configuration.DocumentChat || !configuration.DocumentAILookup) {
 		problems = append(problems, "DOSSIER_GO_EMAIL_REFINEMENT requires standalone document chat and AI receipt lookup")
+	}
+	if configuration.InterviewPreparation && (!configuration.Activity || !configuration.InterviewPrep || !configuration.DocumentAILookup) {
+		problems = append(problems, "DOSSIER_GO_INTERVIEW_PREPARATION requires activity, interview prep and document AI lookup")
 	}
 	if configuration.DocumentSetRefinement && (!configuration.EmailRefinement || !configuration.GoDocumentWrites) {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_SET_REFINEMENT requires email refinement and document writes")

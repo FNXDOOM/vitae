@@ -103,7 +103,8 @@ map("app/api/mobile/v1/[...path]/route", "GET POST", next, "applications", "live
 map(`${app}applications/actions`, "rememberListView", go, "/api/web/v1/applications/view", undefined, "TestWebApplicationPreferences");
 map(`${app}applications/actions`, "reorderBoard", go, "/api/web/v1/applications/order", undefined, "TestWebApplicationPreferences");
 map(detail, "deleteNote restoreNote tickPrep", go, "activity", "live_activity", "TestActivityNoteUndoAndPrep");
-map(detail, "stopWritingApplication startPreparing startCheckingRequirements startWritingMessage", next);
+map(detail, "stopWritingApplication startCheckingRequirements startWritingMessage", next);
+map(detail, "startPreparing", next, "applications/{id}/interview-preparation", "live_activity", "application-view.tsx → DOSSIER_GO_INTERVIEW_PREPARATION. TestStandaloneInterviewPreparation, TestInterviewPreparationFences, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterWebAIHTTPS. Interview stage only; first round created on success. Drain before disabling; retain original-key recovery.");
 map(detail, "startWritingEmail", next, "documents/{kind}/ai", "live_documents_view", "Standalone unsent drafts only. DOSSIER_GO_EMAIL_WRITING with lookup. TestStandaloneEmailWriting + TestEmailWritingFences + TestEmailWritingStartup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Drain before disabling; retain attempts and receipts. Keep the legacy worker stopped.");
 map(`${app}jump/actions`, "jumpSearch", go, "workspace", "workspace", "TestWorkspaceRecords (profile-scoped)");
 map(`${app}profile/profiles-actions`, "newProfile", go, "profiles/manage", "profile_management", "TestProfileManagement + TestProfileCopy + TestStandaloneProfileTranslationSurvivesClientDisconnect (native translation; file imports still use Next.js)");

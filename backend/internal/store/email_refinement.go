@@ -33,6 +33,8 @@ func documentJobPrefix(scope domain.DocumentJobScope) string {
 		prefix += "mail_"
 	} else if scope.Kind == DocumentSetScope {
 		prefix += "set_"
+	} else if scope.Kind == InterviewScope {
+		prefix += "prep_"
 	}
 	return prefix
 }
@@ -44,7 +46,8 @@ const emailReplyPrefix = "chat_mail_"
 const enabledDocumentJobs = ` AND (? OR substr(j.id,1,8)<>'job_web_')
 	AND (? OR j.type='write-email' OR (substr(j.id,1,9)<>'job_mail_' AND substr(j.id,1,13)<>'job_web_mail_'))
 	AND (? OR j.type<>'write-email')
-	AND (? OR (substr(j.id,1,8)<>'job_set_' AND substr(j.id,1,12)<>'job_web_set_'))`
+	AND (? OR (substr(j.id,1,8)<>'job_set_' AND substr(j.id,1,12)<>'job_web_set_'))
+	AND (? OR j.type<>'prepare-interview')`
 
 func emailJob(id string) bool {
 	return strings.HasPrefix(id, "job_mail_") || strings.HasPrefix(id, "job_web_mail_")
@@ -53,6 +56,12 @@ func emailJob(id string) bool {
 // Legacy delivery reservations and email writers need not update the
 // application. Stabilize both tables before taking a PostgreSQL snapshot.
 func (s *Store) documentAITransaction(ctx context.Context, kind domain.DocumentKind, task DocumentOperation, operation func(*sql.Tx) error) error {
+	if kind == InterviewScope {
+		if task != PrepareInterview || !s.interviewPreparation {
+			return ErrUnauthorized
+		}
+		return s.applicationTransactionWithLocks(ctx, s.lockInterviewPreparation, operation)
+	}
 	if kind == DocumentSetScope {
 		if task != DocumentRefineSet || !s.documentSetRefinement || !s.emailRefinement {
 			return ErrUnauthorized

@@ -14,6 +14,7 @@ import (
 )
 
 type checkedDocument struct {
+	interview     PreparationRound
 	drafts        []setDraft
 	documentsHash string
 	appRevision   time.Time
@@ -64,6 +65,13 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
+	if execution.Operation == PrepareInterview {
+		current.interview, err = s.preparationRound(ctx, tx, execution.Scope, execution.Original)
+		if errors.Is(err, ErrConflict) {
+			return true, current, nil
+		}
+		return execution.Interview.Round != 0 && !reflect.DeepEqual(execution.Interview, current.interview), current, err
+	}
 	if execution.Operation == DocumentRefineSet {
 		current.drafts, current.documentsHash, err = s.documentSetInputs(ctx, tx, execution.Scope, execution.Originals)
 		if errors.Is(err, ErrConflict) {
@@ -160,6 +168,9 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		statement += ` FOR SHARE`
 	}
 	kind := "write-document"
+	if execution.Operation == PrepareInterview {
+		kind = "prepare-interview"
+	}
 	if execution.Operation == DocumentWriteEmail {
 		kind = "write-email"
 	}
@@ -179,7 +190,11 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict
 	}
-	if execution.Operation == DocumentWriteEmail {
+	if execution.Operation == PrepareInterview {
+		if !saved.validPreparation(scope.JobID) || !saved.matchesPreparation(execution.Interview) {
+			return ErrConflict
+		}
+	} else if execution.Operation == DocumentWriteEmail {
 		if saved.Kind != domain.DocumentKindEmail || saved.Target != nil || saved.Mode != "" || saved.Viewing != "" || saved.MessageID != "" || saved.Request != "" || execution.TargetUnitID != "" {
 			return ErrConflict
 		}

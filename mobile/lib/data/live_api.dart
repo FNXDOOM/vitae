@@ -315,6 +315,7 @@ enum RegenerationKind {
   coverLetter('COVER_LETTER'),
   email('EMAIL'),
   documentSet('DOCUMENT_SET'),
+  interview('INTERVIEW_PREP'),
   question('QUESTION');
 
   const RegenerationKind(this.wireName);
@@ -339,6 +340,7 @@ enum RegenerationKind {
     if (unitId.isEmpty || unitId.length > 200) return false;
     return switch (this) {
       RegenerationKind.question ||
+      RegenerationKind.interview ||
       RegenerationKind.documentSet ||
       RegenerationKind.email => false,
       RegenerationKind.resume => !const [
@@ -2955,6 +2957,43 @@ class LiveApi {
       throw const FormatException('Invalid chat page.');
     }
     return (items: items, before: next);
+  }
+
+  Future<DocumentAIResult> interviewPreparation(
+    Device device,
+    String profile,
+    String applicationId,
+    String key, {
+    String? revision,
+    ActivityEntry? round,
+  }) async {
+    if (!RegExp(r'^[!-~]{16,128}$').hasMatch(key) ||
+        round != null &&
+            (revision == null ||
+                round.kind != 'ROUND' ||
+                round.id == null ||
+                round.revision == null)) {
+      throw const FormatException('Invalid interview request.');
+    }
+    return DocumentAIResult(
+      await _request(
+        revision == null ? 'GET' : 'POST',
+        'applications/${Uri.encodeComponent(applicationId)}/interview-preparation',
+        device: device,
+        query: {'profileId': profile},
+        headers: {'Idempotency-Key': key},
+        body: revision == null
+            ? null
+            : {
+                'expectedApplicationRevision': revision,
+                'round': round == null
+                    ? null
+                    : {'id': round.id, 'revision': round.revision},
+                'confirm': true,
+              },
+        expectedStatuses: revision == null ? const {200} : const {200, 202},
+      ),
+    );
   }
 
   Future<DocumentAIResult> documentChatRequest(

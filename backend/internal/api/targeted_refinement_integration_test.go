@@ -40,6 +40,14 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 		}
 		calls.Add(1)
 		raw, err := io.ReadAll(r.Body)
+		if strings.Contains(string(raw), "You write a short checklist") {
+			if err != nil || strings.Contains(string(raw), "PRIVATE-") || !strings.Contains(string(raw), "The interview: round ") {
+				t.Error("incorrect interview prompt")
+			}
+			answer := `{"items":[{"text":" ","why":"ignore"},{"text":" Review the job ","why":" From the posting "},{"text":"Practice","why":""},{"text":"Read","why":""},{"text":"Check","why":""},{"text":"Plan","why":""},{"text":"Ask","why":""},{"text":"Extra","why":""}]}`
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}, "finish_reason": "stop"}}})
+			return
+		}
 		if strings.Contains(string(raw), "Shorten these drafts together") {
 			for _, private := range []string{"PRIVATE-FRAME", "private@example.invalid", "PRIVATE-NOTE", "PRIVATE-LINE"} {
 				if strings.Contains(string(raw), private) {

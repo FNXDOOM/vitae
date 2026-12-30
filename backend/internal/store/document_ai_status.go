@@ -15,7 +15,11 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 	if !s.acceptsDocumentOwner(scope.TokenID) {
 		return "", ErrUnauthorized
 	}
-	if scope.Kind == domain.DocumentKindEmail {
+	if scope.Kind == InterviewScope {
+		if !s.interviewPreparation || !isPreparationID(scope.JobID) {
+			return "", ErrNotFound
+		}
+	} else if scope.Kind == domain.DocumentKindEmail {
 		if !emailJob(scope.JobID) {
 			return "", ErrNotFound
 		}
@@ -36,9 +40,9 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 			JOIN "Application" a ON a.id=j."applicationId"
 			LEFT JOIN "MobileRegenerationAttempt" m ON m."jobId"=j.id AND m."applicationId"=a.id
 				AND m.kind='DOCUMENT_AI' AND m."unitId"='application'
-			WHERE j.id=? AND j.type IN ('write-document','write-email','refine') AND a.id=? AND a."profileId"=?
+			WHERE j.id=? AND j.type IN ('write-document','write-email','refine','prepare-interview') AND a.id=? AND a."profileId"=?
 				AND a."archivedAt" IS NULL AND a."awaitingReview"=false`+enabledDocumentJobs),
-			scope.JobID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement).Scan(&input, &phase)
+			scope.JobID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation).Scan(&input, &phase)
 		if err != nil {
 			return notFoundOrWrap("document job", err)
 		}
@@ -77,9 +81,9 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 			JOIN "Application" a ON a.id=j."applicationId"
 			LEFT JOIN "MobileRegenerationAttempt" m ON m."jobId"=j.id AND m."applicationId"=a.id
 				AND m.kind='DOCUMENT_AI' AND m."unitId"='application'
-			WHERE r."key"=? AND r."tokenId"=? AND j.type IN ('write-document','write-email','refine')
+			WHERE r."key"=? AND r."tokenId"=? AND j.type IN ('write-document','write-email','refine','prepare-interview')
 				AND a.id=? AND a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false`+enabledDocumentJobs),
-			digest, scope.TokenID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement).Scan(&id, &jobType, &raw, &binding, &phase)
+			digest, scope.TokenID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation).Scan(&id, &jobType, &raw, &binding, &phase)
 		if err != nil {
 			return notFoundOrWrap("document receipt", err)
 		}
@@ -92,7 +96,12 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 		}
 		request := DocumentStartRequest{Scope: scope, Operation: "generate", IdempotencyKey: key,
 			ExpectedRevision: saved.MobileScope.ExpectedRevision, Original: saved.MobileScope.Original, Request: saved.Request}
-		if scope.Kind == DocumentSetScope {
+		if scope.Kind == InterviewScope || jobType == "prepare-interview" {
+			if !s.interviewPreparation || jobType != "prepare-interview" || !saved.validPreparation(id) {
+				return ErrNotFound
+			}
+			request.Operation = string(PrepareInterview)
+		} else if scope.Kind == DocumentSetScope {
 			if !s.documentSetRefinement || !documentSetJob(id) || jobType != "refine" || !saved.validDocumentSet() {
 				return ErrNotFound
 			}

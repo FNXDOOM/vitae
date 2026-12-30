@@ -88,6 +88,9 @@ func run() (err error) {
 		if configuration.EmailWriting {
 			database = database.WithEmailWriting()
 		}
+		if configuration.InterviewPreparation {
+			database = database.WithInterviewPreparation()
+		}
 		if configuration.DocumentSetRefinement {
 			database = database.WithDocumentSetRefinement()
 		}

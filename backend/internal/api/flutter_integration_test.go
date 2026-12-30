@@ -173,7 +173,9 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	e.server.config.InboxManage = true
 	e.server.config.GmailDrafts = true
 	e.server.config.GmailStatus = true
-	token := e.issueToken(t, false)
+	enableInterviewPreparation(e)
+	calls := enableComposerFixture(t, e, true)
+	token := e.issueWorkerToken(t)
 	identity, err := e.database.Store.VerifyPersonalToken(t.Context(), auth.HashToken(token), e.auth.Fingerprint(), e.database.Now)
 	if err != nil {
 		t.Fatal(err)
@@ -190,12 +192,12 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	var ok bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "EmailMessage" WHERE id='native-mail' AND "handledAt" IS NOT NULL AND body='Saved locally' AND "replyDraft"='Tuesday works.')
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND "messageDraft" IS NULL AND "contactedAt" IS NOT NULL)
-		AND EXISTS(SELECT 1 FROM "Interview" WHERE id='local-round' AND "at" IS NULL AND notes='Keep this round')
+		AND EXISTS(SELECT 1 FROM "Interview" WHERE id='local-round' AND "at" IS NULL AND notes='Keep this round' AND "prepWrittenWith"='prepare-interview@2')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'interviewDate:%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'applicationMessage:%')=1
 		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
 		AND (SELECT COUNT(*) FROM "GmailReplyDelivery")=1 AND EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "sentId"='confirmed')
-		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok {
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok || calls.Load() != 1 {
 		t.Fatal("mail handling did not commit exactly once", err)
 	}
 }

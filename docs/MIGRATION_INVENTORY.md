@@ -1,8 +1,8 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 114 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 116 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-106 of 297 operations have no mapped Go path. 191 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+105 of 297 operations have no mapped Go path. 192 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -80,7 +80,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | setInterviewDate | `app/(app)/applications/[id]/interview-date.tsx`<br>`app/(app)/applications/board.tsx` | Retain | applications/{id}/interview-date | schedule_interview | interview-date.tsx and board.tsx → DOSSIER_GO_INTERVIEW_DATE in application details. TestStandaloneInterviewDate, TestStandaloneInterviewDateRace, TestStandaloneInterviewDatePastRound, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Unlinked dates only. Google Calendar sync remains separate. |
 | setShowPhoto | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-appearance | draft_appearance | TestStandaloneDraftAppearance (unsent drafts only) |
 | startCheckingRequirements | `app/(app)/applications/[id]/fit-summary.tsx` | Retain | — | — | Gap |
-| startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startPreparing | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/interview-preparation | live_activity | application-view.tsx → DOSSIER_GO_INTERVIEW_PREPARATION. TestStandaloneInterviewPreparation, TestInterviewPreparationFences, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterWebAIHTTPS. Interview stage only; first round created on success. Drain before disabling; retain original-key recovery. |
 | startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestStandaloneUnitGenerationSurvivesCancelledClient + TestRegenerationFullStackHTTPSAndStartup |
 | startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
 | startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Standalone unsent drafts only. DOSSIER_GO_EMAIL_WRITING with lookup. TestStandaloneEmailWriting + TestEmailWritingFences + TestEmailWritingStartup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Drain before disabling; retain attempts and receipts. Keep the legacy worker stopped. |

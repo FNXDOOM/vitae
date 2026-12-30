@@ -121,7 +121,7 @@
   ],
   "backend/.env.example": [
     "100644",
-    "50ccd34686bc59b6411120efc797073428a304a741267292987e8c23ea975de7"
+    "4fb9aa3978658ab0eccf2457b5bf14700f5cf80641d18112fee075335080d2ad"
   ],
   "backend/.gitignore": [
     "100644",
@@ -129,11 +129,11 @@
   ],
   "backend/browser.openapi.yaml": [
     "100644",
-    "e088bb937a1f4fba4a8f47eb4c3426ce8d757651c93005d7007b54af526fbecf"
+    "c37c1358b6dedff46b616ca3f84ba28d5e994896c536da5a34b717a0b59f0111"
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
-    "3d766af22f455b7b6d572a5b9d73e30ce61dffbc905bea645446362e4cc7b821"
+    "5620c7eff174cb5f966c29c4d83b896b0f5b82ed5a53a1d73400620544e523df"
   ],
   "backend/cmd/dossier-backend/main_test.go": [
     "100644",
@@ -185,7 +185,7 @@
   ],
   "backend/internal/ai/document_generation.go": [
     "100644",
-    "d9ac728fff7e618068d1f8847b5380caed03f3682a27c9e329bd772b235bf807"
+    "0d2903cc4e874f0e17005b2d81a6111366528c8c2287365e7265225ac22f8af4"
   ],
   "backend/internal/ai/document_job_types.go": [
     "100644",
@@ -218,6 +218,14 @@
   "backend/internal/ai/guidance.go": [
     "100644",
     "3464493f28bd88b55cbdb9dc304745f3d3b4fbe7d7bc951e90c02319e20d3b83"
+  ],
+  "backend/internal/ai/interview_preparation.go": [
+    "100644",
+    "de1fbb83a561969ab2d81dd565102fa4063a4da9b1e7f1b4ba805b0a2ce25c6f"
+  ],
+  "backend/internal/ai/interview_preparation_test.go": [
+    "100644",
+    "472eef6555099228a043b63d1d968f7b7d6c6625f0873b2f8e381e54d9a83da0"
   ],
   "backend/internal/ai/letter_task.go": [
     "100644",
@@ -461,7 +469,7 @@
   ],
   "backend/internal/api/document_questions.go": [
     "100644",
-    "3f8c969b8e7e3bf53290a92af635741bd2a52ac45dc3e9c7e2650731d56ba91e"
+    "d072a8ca875d2d9c578561b03bfda517eb6023fd55e727cbaf9b9f578644b16b"
   ],
   "backend/internal/api/document_questions_integration_test.go": [
     "100644",
@@ -525,7 +533,7 @@
   ],
   "backend/internal/api/flutter_integration_test.go": [
     "100644",
-    "42c95634a8a8070f361e02ea02b81422ed846bd5c5369e887abc77c936a9f358"
+    "44dccda8c40a4b722c65213b00d083804badd8d65b33ee6da8dee88979f57abf"
   ],
   "backend/internal/api/gmail_reply.go": [
     "100644",
@@ -554,6 +562,10 @@
   "backend/internal/api/interview_date_integration_test.go": [
     "100644",
     "aa6f8a1e39b406433bcacee250be7f986cec1b3982182d7c761129aa91ed2718"
+  ],
+  "backend/internal/api/interview_preparation_integration_test.go": [
+    "100644",
+    "e886e188010c7dcbb5d03965b05a29a6fdf78e8dd7e0373578e56037816741c4"
   ],
   "backend/internal/api/interview_test.go": [
     "100644",
@@ -589,7 +601,7 @@
   ],
   "backend/internal/api/middleware.go": [
     "100644",
-    "cc08ef449087f1e4edadfdd5eb54f353ca50adf4d2de7083fc7b6438b1aa3bab"
+    "09104b522467f6bc1a5b4369e56eaf430d57d1de5fc03e4362485fa2c1227df3"
   ],
   "backend/internal/api/middleware_test.go": [
     "100644",
@@ -597,7 +609,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "4010de69a58b56ad063a2532ce687f8b6474e738d7ddc32aa02f8aef1850e4fd"
+    "af7e6ff0b14a3dcb90471380dcec1c9508215ddbcbe18d5c0575571e7f025312"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -821,7 +833,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "5873d2c9c7f3fbcee7c53e091b438c6301be41d5cad08e73880394ad05d884dd"
+    "8a6421f22bd9c469b11cebd3bdf1a5b17d8659755999864e19ee7cfb608b988d"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -857,7 +869,7 @@
   ],
   "backend/internal/api/targeted_refinement_integration_test.go": [
     "100644",
-    "36e2b7086c418ff4fdccd860b60001e47731165c864dc4c2bfee7da2959e15f2"
+    "fffb1730814281f9255e47c73887cf7775168faaa14a61a4219cec461e5e3c24"
   ],
   "backend/internal/api/theme_library.go": [
     "100644",
@@ -877,7 +889,7 @@
   ],
   "backend/internal/api/web_document_ai_integration_test.go": [
     "100644",
-    "660d68e4330668c031b7e1d2bf9d2a3f04b3540897c99a7e4b68686c18cd2275"
+    "e890fe2cfc257e23c14ff9ae8d72aadaa0c575cd49f834ac5a3a6795cd0f1f42"
   ],
   "backend/internal/api/workspace.go": [
     "100644",
@@ -921,7 +933,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "2f89b38002d1444d47a30fb0823639f3e0c0f79f1ef17e111e8fbc346136a753"
+    "f30f2746a174273974efa1a1b5ae30eb84c963aa2de2d5db80c03ac99e92d647"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -929,7 +941,7 @@
   ],
   "backend/internal/config/generation_config_test.go": [
     "100644",
-    "8f465e0c8de1be72a1552f1251f65e573fc02beae8f5c6c36b97738d2030b8f7"
+    "1bc41ed09a662f2d798bd8573a08200a44dcf018c3b453d205c6bdd057598fe7"
   ],
   "backend/internal/config/mobile_score_flag_test.go": [
     "100644",
@@ -1761,7 +1773,7 @@
   ],
   "backend/internal/store/document_ai_status.go": [
     "100644",
-    "11e09e17402636d9189ed85aa9d5a67644281e1e496859a2bcc76f53e351e33e"
+    "5cbc37a820837d5073833eec9605aa49ccc418f3d710b306b857742e9b419478"
   ],
   "backend/internal/store/document_change.go": [
     "100644",
@@ -1781,7 +1793,7 @@
   ],
   "backend/internal/store/document_command.go": [
     "100644",
-    "e4df0f43a127d4f2c3fa36eb05dd10522ef51f9901b2f1e86b42b1296f4d46f4"
+    "ad5bd0a5ed77cd21669d4d2f81d209f0a975f82b81d25a45c05ab139374974e1"
   ],
   "backend/internal/store/document_command_integration_test.go": [
     "100644",
@@ -1789,7 +1801,7 @@
   ],
   "backend/internal/store/document_complete.go": [
     "100644",
-    "c3e9932ec8413b7bc61e394afdd2a11ea7751e0f15ecf2af1c3e6714787912b9"
+    "6d0f268dbbd6678d1df032fa43565140322c0ff85cdaab5255131819c14c4281"
   ],
   "backend/internal/store/document_complete_integration_test.go": [
     "100644",
@@ -1797,7 +1809,7 @@
   ],
   "backend/internal/store/document_execution.go": [
     "100644",
-    "814a666f98de9e828b143579264b7904383c6c2b6f5b8164d986f1c20613ff7d"
+    "c1763490d9a95b287268b15a99dc68afbbaf4c4ae4eaa8cef9856f32e71384f0"
   ],
   "backend/internal/store/document_execution_integration_test.go": [
     "100644",
@@ -1917,7 +1929,7 @@
   ],
   "backend/internal/store/document_source.go": [
     "100644",
-    "3f1940f89865f051c088c5f9f492de110d5209a1ec45429f3b5efefa064d902f"
+    "b37ece6893d5a1892de035069bb311df38c20869d784f8bdb3d09b344c413740"
   ],
   "backend/internal/store/document_undo.go": [
     "100644",
@@ -1933,7 +1945,7 @@
   ],
   "backend/internal/store/email_refinement.go": [
     "100644",
-    "ce3d1a9cbaaa7c46db8f00312f5aaa58be0a96e191faa316613d8bc96a5d6e0f"
+    "05069a534f71a4dd4556153a1f07141a32245ba50ae7ed3c133c426a3045d28f"
   ],
   "backend/internal/store/email_refinement_integration_test.go": [
     "100644",
@@ -2009,7 +2021,7 @@
   ],
   "backend/internal/store/go_execution.go": [
     "100644",
-    "13972279e7d570e8edb60facc5b2dcb3c2fdd18d82819f19c6c2cc70e6e4f619"
+    "80a6aac46f390d7c9eee2cfe1468b9ef1f9a2cc131972faa9fbd1e8f13e71168"
   ],
   "backend/internal/store/inbox.go": [
     "100644",
@@ -2018,6 +2030,14 @@
   "backend/internal/store/interview_date.go": [
     "100644",
     "5e4c4794d5c8213e8b7738586128bd4c2f2260cd718159000f217cf808dfa549"
+  ],
+  "backend/internal/store/interview_preparation.go": [
+    "100644",
+    "9b25a2aa6cd2b264d2d9d7575b9004bf8cc2658a81b32eb33b00af7268222447"
+  ],
+  "backend/internal/store/interview_preparation_integration_test.go": [
+    "100644",
+    "77f97257bea93e3536f48e76a7cd0956d1772e769e722abf0324bf0d585f99ba"
   ],
   "backend/internal/store/job_metadata.go": [
     "100644",
@@ -2265,7 +2285,7 @@
   ],
   "backend/internal/store/retention.go": [
     "100644",
-    "54f3267bf605ca34e7afb5f6203d086fceead1757af86f420c14893c63d7b4bc"
+    "cd44d569b2b44ca57079d350683e74854ca138c001200a0257340736502366ff"
   ],
   "backend/internal/store/row_scan.go": [
     "100644",
@@ -2313,7 +2333,7 @@
   ],
   "backend/internal/store/store.go": [
     "100644",
-    "7e7af4f81a01dc6a9d5c6ae9ad74bb431b6930af4114457093075925f12726ab"
+    "fe5de5621a0cb1f56e42baf6f8fbab81b7afd7c61696b8602e3f3ebaad6cec5e"
   ],
   "backend/internal/store/store_test.go": [
     "100644",
@@ -2425,7 +2445,7 @@
   ],
   "backend/openapi.yaml": [
     "100644",
-    "d9c5c34c4607de6d78368fce145948057401adb97f5484bace117181a25aab7e"
+    "8491598b56bc743900daac7c339ee9ebc5e557d35ee47d6232bb3f2fb660a645"
   ],
   "captain-definition": [
     "100644",
@@ -2589,7 +2609,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "49386ac537f1a017a2eafb94a744fbc4300898892a8ccf7cb2fa998620f37e56"
+    "7b396b49a5aa756caec4dd2397c4a4abd56e0691691a78e7bfa7d8cc608e4799"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2617,7 +2637,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "e2f2f7da4a80b02c50f4404c58dfbe14e9aad1284a83608776bb7c114bca3c81"
+    "6622fd34c2cd9cb711b9628efdd1a5e367a9604d14707c6e44295c367a3f8426"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3133,7 +3153,7 @@
   ],
   "mobile/integration_test/journeys_test.dart": [
     "100644",
-    "fa0574a3181fba7b0f954f1caa231b58fbcecec20badaee4fa758fb10f209ab0"
+    "53d42d730bb52b585c2b055a96fc6060600a9367ff28d09b57c7f3cbd69794b3"
   ],
   "mobile/ios/.gitignore": [
     "100644",
@@ -3333,7 +3353,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "f90e73b4e0f6a76dc4509823b31b1323d64d338f027aabdb2a173b0668df548c"
+    "51669d9d76c8c1a2e6ccade6584c2173a66c2c5a2e5146729cc658570ea111ff"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3365,7 +3385,7 @@
   ],
   "mobile/lib/data/regeneration_attempt_store.dart": [
     "100644",
-    "ece68070b2c5f954bffe5677e96c98e76bf95bbc54a786f215ca48a53058bfb1"
+    "2279e0b210b20e688aec2bcd8125463fdc2263dacd3712bf5a9c6d84db789169"
   ],
   "mobile/lib/data/reply_receipt_store.dart": [
     "100644",
@@ -3469,7 +3489,7 @@
   ],
   "mobile/lib/features/live_activity.dart": [
     "100644",
-    "98f1fbd065900ac71c83f91739a1364502261789e464f49f4bb38e8165f13cf4"
+    "2ae0f1a7b633ddf81978076999bcdbc41638bb6c7ffe1e088c2f9fce63fab50b"
   ],
   "mobile/lib/features/live_details_editor.dart": [
     "100644",
@@ -3477,7 +3497,7 @@
   ],
   "mobile/lib/features/live_documents_view.dart": [
     "100644",
-    "c612c560805f03f4b8c8cbeef6bcc7d7c375dc9cce79821317d74aba66f619df"
+    "4571731746d68279482f2078fbac0e7281d8637fc78a28b5848ad7a6ae9527a8"
   ],
   "mobile/lib/features/live_match.dart": [
     "100644",
@@ -3493,7 +3513,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "beef4567b6b007bb980808cedc662131f382c89314f05e122d86a337965e81e0"
+    "706569f6c749ece5ef1098f56690c9fa53e214c9c184ed73b97e265b0f362e5b"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3685,7 +3705,7 @@
   ],
   "mobile/test/activity_actions_test.dart": [
     "100644",
-    "b30ed81422cfd265b44916944ee1736b46c709638a8581c74b0770f07a1e734d"
+    "3570ae642d411bff7aba21aed341f693cfa90fe1b685435a05aef99a01ea5465"
   ],
   "mobile/test/asked_skill_dialog_test.dart": [
     "100644",
@@ -4509,7 +4529,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "726e878b893818245c5d51b4c926f6c235c5c25f372bd25cdc616d13aaeb7e97"
+    "af3e2260e29a65b95a83807dbbfc2a01009e46514ea7bb05c019c4c55568983a"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",
@@ -4525,7 +4545,7 @@
   ],
   "scripts/standalone-web-ai-test.mjs": [
     "100644",
-    "fcdebe4e90ec1a4e7e7e64b87e260a6aa14a6bc668f3c6fbe8e21a2ab3f1f3bf"
+    "c8815da44f7915541258b977cdcaa5a12637af5ac533d26f9b8f74ccc359d065"
   ],
   "scripts/standalone-web-test.mjs": [
     "100644",

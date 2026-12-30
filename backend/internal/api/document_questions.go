@@ -37,6 +37,24 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+	s.composerRequest(w, r, action)
+}
+
+func (s *Server) preparationAllowed(method string) bool {
+	return s.config.InterviewPreparation && s.config.Activity && s.config.InterviewPrep && s.documentLookupReady() &&
+		(method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
+}
+
+func (s *Server) interviewPreparation(w http.ResponseWriter, r *http.Request) {
+	if !s.preparationAllowed(r.Method) || !s.documentClientAllowed(identityFrom(r)) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	s.composerRequest(w, r, "interview-preparation")
+}
+
+func (s *Server) composerRequest(w http.ResponseWriter, r *http.Request, action string) {
+	identity := identityFrom(r)
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	app, profile := r.PathValue("id"), query.Get("profileId")
 	keys := r.Header.Values("Idempotency-Key")
@@ -48,6 +66,8 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 	scope := domain.DocumentJobScope{ApplicationID: app, ProfileID: profile, TokenID: identity.ID, Kind: store.QuestionScope}
 	if action == "changes" {
 		scope.Kind = store.DocumentSetScope
+	} else if action == "interview-preparation" {
+		scope.Kind = store.InterviewScope
 	}
 	now := s.now().UTC()
 	if r.Method == http.MethodGet {
@@ -65,6 +85,18 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var revision, text string
+	if action == "interview-preparation" {
+		var round *store.DocumentOriginal
+		raw := fields["round"]
+		if len(fields) != 3 || len(raw) == 0 || string(fields["confirm"]) != "true" ||
+			json.Unmarshal(fields["expectedApplicationRevision"], &revision) != nil ||
+			string(raw) != "null" && (!profileFields(raw).exact("id", "revision") || json.Unmarshal(raw, &round) != nil || round == nil || !validID(round.ID)) {
+			s.writeValidationError(w, r, map[string]string{"round": "Confirm the latest interview round and application revision."})
+			return
+		}
+		s.startDocumentJob(w, r, store.DocumentStartRequest{Scope: scope, Operation: string(store.PrepareInterview), ExpectedRevision: revision, Original: round, IdempotencyKey: keys[0], Now: now})
+		return
+	}
 	var originals store.DocumentSet
 	if action == "changes" {
 		var docs domain.JSONObject

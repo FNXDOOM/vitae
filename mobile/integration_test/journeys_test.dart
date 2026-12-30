@@ -237,6 +237,14 @@ void main() {
       await wait(t, find.text('Interview date cleared.'));
       await tap(t, find.text('Done'));
       await wait(t, find.text('Set interview date'));
+      await tap(t, find.text('Notes, interviews and history'));
+      await tap(t, find.text('Prepare for interview'));
+      await tap(t, find.text('Create checklist'));
+      await tap(t, find.text('Check checklist status'));
+      if (find.text('Check checklist status').evaluate().isNotEmpty) {
+        await tap(t, find.text('Check checklist status'));
+      }
+      await wait(t, find.text('Review the job'));
     });
     testWidgets('Standalone: record a follow-up sent elsewhere', (t) async {
       await launch(t);

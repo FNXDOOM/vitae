@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -96,6 +97,86 @@ Future<void> _show(
 }
 
 void main() {
+  testWidgets(
+    'lost preparation survives reopening and uses only its original key',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      var posts = 0, lookups = 0;
+      String? key;
+      final api = LiveApi(
+        _origin,
+        client: MockClient((r) async {
+          if (!r.url.path.endsWith('/interview-preparation')) {
+            return _json(_activity(includePrep: lookups >= 3));
+          }
+          expect(r.url.queryParameters, {'profileId': _profile});
+          if (r.method == 'POST') {
+            posts++;
+            key = r.headers['Idempotency-Key'];
+            expect(key, isNotEmpty);
+            expect(jsonDecode(r.body), {
+              'expectedApplicationRevision': _activityRevision,
+              'confirm': true,
+              'round': {'id': 'round-1', 'revision': _roundRevision},
+            });
+            throw http.ClientException('lost acknowledgement');
+          }
+          expect(r.method, 'GET');
+          expect(r.body, isEmpty);
+          expect(r.headers['Idempotency-Key'], key);
+          lookups++;
+          if (lookups == 1) return http.Response('', 404);
+          return _json({
+            'jobId': 'job_prep_test',
+            'status': lookups == 2 ? 'RUNNING' : 'DONE',
+          });
+        }),
+      );
+      addTearDown(api.close);
+      Future<void> open(String id, {bool writable = true}) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LiveActivity(
+              api: api,
+              device: Device(Uri.parse(_origin), 'device-token', deviceId: id),
+              profile: _profile,
+              app: _app,
+              prepareStatus: true,
+              canChange: writable,
+              prepare: writable,
+              canTickPrep: writable,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await open('original');
+      await tap('Prepare for interview');
+      await tap('Cancel');
+      expect(posts, 0);
+      await tap('Prepare for interview');
+      await tap('Create checklist');
+      expect(find.text('Find checklist request'), findsOneWidget);
+      await open('other');
+      expect(find.text('Find checklist request'), findsNothing);
+      await open('original', writable: false);
+      await tap('Find checklist request');
+      await tap('Find checklist request');
+      await tap('Check checklist status');
+      expect(find.text('Prepare for interview'), findsNothing);
+      expect(find.text('Review the portfolio'), findsOneWidget);
+      expect(posts, 1);
+      expect(lookups, 3);
+    },
+  );
   testWidgets('older activity is separate from the first round action', (
     tester,
   ) async {

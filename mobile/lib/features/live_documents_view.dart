@@ -356,8 +356,11 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       (widget.isScopeCurrent?.call() ?? true);
 
   DocumentKind _documentKind(RegenerationKind kind) => switch (kind) {
-    RegenerationKind.question || RegenerationKind.documentSet =>
-      throw StateError('Chat requests have no single document.'),
+    RegenerationKind.question ||
+    RegenerationKind.documentSet ||
+    RegenerationKind.interview => throw StateError(
+      'This request has no single document.',
+    ),
     RegenerationKind.resume => DocumentKind.resume,
     RegenerationKind.email => DocumentKind.email,
     RegenerationKind.coverLetter => DocumentKind.coverLetter,
@@ -1005,6 +1008,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       widget.isScopeCurrent?.call() != false;
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
+      saved.scope.kind != RegenerationKind.interview &&
       widget.documentAIStatusEnabled &&
       (saved.scope.kind != RegenerationKind.documentSet ||
           widget.refineSetStatus && widget.documentAILookup) &&
@@ -1932,6 +1936,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           const Text('Checking AI request…')
         else if (_whole case final record?) ...[
           Text(switch (record.phase) {
+            _ when record.scope.kind == RegenerationKind.interview =>
+              'Check interview preparation in Notes, interviews and history.',
             _
                 when record.scope.kind == RegenerationKind.question &&
                     !_canCheckDocument(record) =>

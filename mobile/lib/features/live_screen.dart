@@ -530,6 +530,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       changeActivity: _capabilities['activity.change'] == true,
       deleteNote: _capabilities['activity.deleteNote'] == true,
       tickPrep: _capabilities['activity.tickPrep'] == true,
+      prepare:
+          item.stage == DossierStage.interview &&
+          _capabilities['activity.prepare'] == true,
+      prepareStatus: _capabilities['activity.prepareStatus'] == true,
       editDetails:
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
@@ -632,6 +636,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.changeActivity == next.changeActivity &&
         open.deleteNote == next.deleteNote &&
         open.tickPrep == next.tickPrep &&
+        open.prepare == next.prepare &&
+        open.prepareStatus == next.prepareStatus &&
         open.editDetails == next.editDetails &&
         ((!next.activity && !next.editDetails) ||
             open.application.revision == next.application.revision) &&
@@ -983,6 +989,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             canChange: scope.changeActivity,
                             canDeleteNote: scope.deleteNote,
                             canTickPrep: scope.tickPrep,
+                            prepare: scope.prepare,
+                            prepareStatus: scope.prepareStatus,
+                            attempts: _regenerationStore,
                           ),
                   ),
                 ),
@@ -2363,6 +2372,8 @@ class _LiveDetailsScope {
     required this.changeActivity,
     required this.deleteNote,
     required this.tickPrep,
+    required this.prepare,
+    required this.prepareStatus,
     required this.editDetails,
     required this.regenerationEnabled,
     required this.regenerationStatusEnabled,
@@ -2411,7 +2422,12 @@ class _LiveDetailsScope {
   final String profile;
   final ApplicationItem application;
   final bool documentsEnabled;
-  final bool activity, changeActivity, deleteNote, tickPrep;
+  final bool activity,
+      changeActivity,
+      deleteNote,
+      tickPrep,
+      prepare,
+      prepareStatus;
   final bool editDetails;
   final bool regenerationEnabled;
   final bool regenerationStatusEnabled;

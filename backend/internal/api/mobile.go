@@ -430,6 +430,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Activity {
 		allowed["activity.read"] = true
 		allowed["activity.change"] = !identity.ReadOnly
+		if s.preparationAllowed(http.MethodGet) && s.documentClientAllowed(identity) {
+			allowed["activity.prepareStatus"] = true
+			if !identity.ReadOnly && s.preparationAllowed(http.MethodPost) {
+				allowed["activity.prepare"] = true
+			}
+		}
 		if !identity.ReadOnly && s.config.NoteUndo {
 			allowed["activity.deleteNote"] = true
 		}

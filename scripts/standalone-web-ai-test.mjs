@@ -142,6 +142,26 @@ try {
   if ((await checked.json()).status !== "DONE") await click("Check status");
   await click("Document conversation");
   await page.getByRole("group", { name: /Shortened all three\./ }).waitFor({ timeout: 10000 });
+  await click("Back");
+  await click("Close documents");
+  await page.getByRole("tab", { name: "Inbox", exact: true }).click({ timeout: 10000 });
+  await page.getByRole("button", { name: /Forma Studio correspondence/ }).click({ timeout: 10000 });
+  await click("Notes, interviews and history");
+  await click("Prepare for interview");
+  const prep = method => page.waitForResponse(r => r.url().includes("/app-sent/interview-preparation?") && r.request().method() === method, { timeout: 12000 });
+  const [accepted] = await Promise.all([prep("POST"), click("Create checklist")]);
+  const payload = JSON.parse(accepted.request().postData());
+  if (accepted.status() !== 202 || payload.round?.id !== "local-round" || payload.confirm !== true ||
+      accepted.request().headers()["x-vitae-web-session"] !== scope) throw Error("Invalid interview request");
+  const [receipt] = await Promise.all([prep("GET"), click("Check checklist status")]);
+  if (receipt.request().headers()["idempotency-key"] !== accepted.request().headers()["idempotency-key"]) throw Error("Interview request key changed");
+  let outcome = (await receipt.json()).status;
+  if (outcome === "QUEUED" || outcome === "RUNNING") {
+    const [latest] = await Promise.all([prep("GET"), click("Check checklist status")]);
+    outcome = (await latest.json()).status;
+  }
+  if (outcome !== "DONE") throw Error(`Checklist did not finish: ${outcome}`);
+  await page.getByRole("checkbox", { name: /Review the job.*From the posting/s, checked: false }).waitFor({ timeout: 10000 });
   if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
 } finally {
   await browser.close();

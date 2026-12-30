@@ -28,6 +28,11 @@ func TestStandaloneFlutterWebAIHTTPS(t *testing.T) {
 	seedEmailRefinement(e)
 	enableEmailWriting(e)
 	seedDocumentSet(e)
+	seedLocalInterview(e)
+	enableInterviewPreparation(e)
+	e.server.config.GmailRead = true
+	e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
+		VALUES ('prep-mail','prep-gmail','prep-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, e.database.Now.Format(time.RFC3339Nano))
 	e.server.config.WebDocumentAI = true
 	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
@@ -41,8 +46,9 @@ func TestStandaloneFlutterWebAIHTTPS(t *testing.T) {
 	}
 	var once bool
 	if err := e.database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM "ChatMessage" WHERE "applicationId"='app-sent' AND role='AI' AND text='Ask about team size.')=1
-		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-ai:%')=4
-		AND NOT EXISTS (SELECT 1 FROM "GmailReplyDelivery")`).Scan(&once); err != nil || !once || calls.Load() != 4 {
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'document-ai:%')=5
+		AND EXISTS(SELECT 1 FROM "Interview" WHERE id='local-round' AND "prepWrittenWith"='prepare-interview@2' AND notes='Keep this round')
+		AND NOT EXISTS (SELECT 1 FROM "GmailReplyDelivery")`).Scan(&once); err != nil || !once || calls.Load() != 5 {
 		t.Fatal("question and email were not committed once", err, calls.Load())
 	}
 	draft, err := e.database.Store.GetDocument(t.Context(), "app-empty", "profile-1", "EMAIL")

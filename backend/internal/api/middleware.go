@@ -221,6 +221,9 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 		return false
 	}
 	parts := strings.Split(strings.TrimSuffix(path[len(prefix):], "/"), "/")
+	if len(parts) == 2 && parts[1] == "interview-preparation" {
+		return !s.preparationAllowed(method) || len(request.Header.Values(webScopeHeader)) != 0 && !s.documentClientAllowed(domain.Identity{Web: true})
+	}
 	if s.config.Standalone && len(request.Header.Values(webScopeHeader)) != 0 &&
 		(len(parts) == 3 && parts[1] == "document-chat" && (parts[2] == "questions" || parts[2] == "changes") ||
 			len(parts) >= 4 && parts[1] == "documents" && parts[3] == "ai") &&

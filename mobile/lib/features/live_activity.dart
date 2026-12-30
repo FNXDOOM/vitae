@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/live_api.dart';
+import '../data/regeneration_attempt_store.dart';
 import 'live_offer.dart';
 import 'live_match.dart';
 
@@ -33,12 +34,17 @@ class LiveActivity extends StatefulWidget {
     required this.canChange,
     this.canDeleteNote = false,
     this.canTickPrep = false,
+    this.prepare = false,
+    this.prepareStatus = false,
+    this.attempts,
   });
   final LiveApi api;
   final Device device;
   final String profile, app;
   final bool canChange;
   final bool canDeleteNote, canTickPrep;
+  final bool prepare, prepareStatus;
+  final RegenerationAttemptStore? attempts;
   @override
   State<LiveActivity> createState() => _LiveActivityState();
 }
@@ -55,6 +61,15 @@ class _LiveActivityState extends State<LiveActivity> {
   String place = '', people = '', minutes = '';
   _PendingActivityAction? pendingAction;
   _PendingActivityAction? deletedNote;
+  RegenerationAttemptRecord? preparation;
+  String? preparationMessage;
+  bool preparationBlocked = false;
+  RegenerationAttemptStore get preparationStore =>
+      (widget.attempts ?? RegenerationAttemptStore()).forDocuments(
+        device: widget.device,
+        profile: widget.profile,
+        application: widget.app,
+      );
   bool get canDelete => widget.canChange && widget.canDeleteNote;
   bool get canTick => widget.canChange && widget.canTickPrep;
   bool get actionBlocked => busy || conflict || pendingAction != null;
@@ -95,6 +110,24 @@ class _LiveActivityState extends State<LiveActivity> {
         widget.app,
         historyAfter: pages.last,
       );
+      if (widget.prepareStatus && pages.length == 1 && mounted) {
+        try {
+          final records = await preparationStore.readAll();
+          if (!mounted) return;
+          preparation = records
+              .where(
+                (r) => r.scope.matchesDevice(
+                  widget.device,
+                  widget.profile,
+                  widget.app,
+                ),
+              )
+              .firstOrNull;
+          preparationBlocked = false;
+        } catch (_) {
+          preparationBlocked = true;
+        }
+      }
       if (mounted) {
         setState(() {
           data = result;
@@ -142,6 +175,214 @@ class _LiveActivityState extends State<LiveActivity> {
         });
       }
     }
+  }
+
+  Future<void> prepareInterview(ActivityData activity) async {
+    if (actionBlocked ||
+        !widget.prepareStatus ||
+        preparationBlocked ||
+        pages.length != 1) {
+      return;
+    }
+    final saved = preparation;
+    final device = widget.device;
+    final profile = widget.profile;
+    final app = widget.app;
+    final api = widget.api;
+    bool current() =>
+        mounted &&
+        identical(widget.api, api) &&
+        identical(widget.device, device) &&
+        widget.profile == profile &&
+        widget.app == app &&
+        widget.prepareStatus;
+    final round = activity.entries
+        .where((entry) => entry.kind == 'ROUND')
+        .firstOrNull;
+    if (saved == null) {
+      if (!widget.canChange || !widget.prepare) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            'Prepare ${round?.title.split('\n').first.toLowerCase() ?? 'round 1'}?',
+          ),
+          content: Text(
+            'Your AI provider will receive your profile, application facts, job requirements and interview details, including names and location. Private notes stay in Vitae. '
+            '${round == null ? 'This creates your first round when the checklist is ready.' : 'This replaces the checklist and clears its ticks.'}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Create checklist'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true ||
+          !current() ||
+          !widget.canChange ||
+          !widget.prepare ||
+          activity != data ||
+          actionBlocked) {
+        return;
+      }
+    } else if (saved.scope.kind != RegenerationKind.interview ||
+        saved.phase != RegenerationAttemptPhase.starting &&
+            saved.phase != RegenerationAttemptPhase.pending) {
+      return;
+    }
+    final store = preparationStore;
+    final record =
+        saved ??
+        RegenerationAttemptRecord(
+          scope: RegenerationAttemptScope.fromDevice(
+            device,
+            profile,
+            app,
+            RegenerationKind.interview,
+            'prepareInterview',
+          ),
+          expectedDocumentRevision: activity.revision,
+          idempotencyKey: draftKey(),
+          jobId: null,
+          phase: RegenerationAttemptPhase.starting,
+        );
+    setState(() {
+      busy = true;
+      preparationMessage = null;
+    });
+    try {
+      if (saved == null) {
+        final actual = await store.create(record);
+        if (!current()) return;
+        setState(() => preparation = actual);
+        if (!identical(record, actual) ||
+            !widget.canChange ||
+            !widget.prepare) {
+          return;
+        }
+      } else if (saved.phase == RegenerationAttemptPhase.starting) {
+        await store.checkDocumentStart(saved, isCurrent: current);
+      } else {
+        await store.reconcilePending(saved, isCurrent: current);
+      }
+      if (!current()) return;
+      final DocumentAIResult result;
+      try {
+        result = await api.interviewPreparation(
+          device,
+          profile,
+          app,
+          record.idempotencyKey,
+          revision: saved == null ? activity.revision : null,
+          round: saved == null ? round : null,
+        );
+      } on LiveError catch (refusal) {
+        if (saved != null) rethrow;
+        await store.rejectDocumentStart(record, refusal);
+        if (current()) {
+          setState(() {
+            preparation = null;
+            error = refusal.message;
+            conflict = true;
+          });
+        }
+        return;
+      }
+      if (!current()) return;
+      if (record.jobId != null && record.jobId != result.jobId) {
+        throw const FormatException('Interview job changed.');
+      }
+      final next = RegenerationAttemptRecord(
+        scope: record.scope,
+        expectedDocumentRevision: record.expectedDocumentRevision,
+        idempotencyKey: record.idempotencyKey,
+        jobId: result.jobId,
+        phase: switch (result.status) {
+          'FAILED' => RegenerationAttemptPhase.failed,
+          'UNKNOWN' => RegenerationAttemptPhase.ambiguous,
+          _ => RegenerationAttemptPhase.pending,
+        },
+      );
+      if (result.isConfirmedSuccess) {
+        await store.clear(next, result);
+        if (!current()) return;
+        setState(() {
+          preparation = null;
+          data = null;
+        });
+        await load();
+      } else {
+        await store.update(next);
+        if (current()) setState(() => preparation = next);
+      }
+    } catch (_) {
+      if (current()) {
+        setState(() {
+          if (preparation == null) {
+            preparationBlocked = true;
+          } else {
+            preparationMessage =
+                'Could not confirm preparation. Check the saved request again.';
+          }
+        });
+      }
+    } finally {
+      if (current()) setState(() => busy = false);
+    }
+  }
+
+  Widget preparationControl(ActivityData activity) {
+    final saved = preparation;
+    if (preparationBlocked) {
+      return const Text(
+        'Could not read saved requests. Reopen activity to check before preparing.',
+      );
+    }
+    if (saved != null) {
+      if (saved.scope.kind != RegenerationKind.interview) {
+        return widget.prepare
+            ? const Text(
+                'Check the saved AI request in Documents before preparing.',
+              )
+            : const SizedBox.shrink();
+      }
+      if (saved.phase == RegenerationAttemptPhase.ambiguous) {
+        return const Text(
+          'Preparation outcome unknown. Review the saved checklist before taking further action.',
+        );
+      }
+      if (saved.phase == RegenerationAttemptPhase.failed) {
+        return const Text(
+          'Preparation stopped before contacting your provider. Your checklist is unchanged.',
+        );
+      }
+    } else if (!widget.prepare || !widget.canChange) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (preparationMessage != null) Text(preparationMessage!),
+        TextButton.icon(
+          icon: const Icon(Icons.checklist),
+          onPressed: actionBlocked ? null : () => prepareInterview(activity),
+          label: Text(
+            saved == null
+                ? 'Prepare for interview'
+                : saved.phase == RegenerationAttemptPhase.starting
+                ? 'Find checklist request'
+                : 'Check checklist status',
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> reload() async {
@@ -599,6 +840,8 @@ class _LiveActivityState extends State<LiveActivity> {
                 child: const Text('Discard and return'),
               ),
             ] else if (activity != null) ...[
+              if (widget.prepareStatus && pages.length == 1)
+                preparationControl(activity),
               if (activity.offer case final offer?)
                 OfferSummary(
                   offer: offer,

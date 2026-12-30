@@ -48,6 +48,7 @@ type DocumentExecution struct {
 	Changed             bool
 	OriginalUnits       json.RawMessage
 	Email               EmailInputs
+	Interview           PreparationRound
 	OriginalTrimmed     json.RawMessage
 	Conversation        []QuestionTurn
 	Reference           time.Time
@@ -75,6 +76,7 @@ type DocumentAnswer struct {
 	Edits                     []DocumentEdit
 	Tone                      string
 	PreviousTone              string
+	Checklist                 []domain.PrepItem
 }
 
 // QueuedDocumentIDs never includes unit, write-documents or legacy jobs.
@@ -85,10 +87,10 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId"
 		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
-		WHERE j.type IN ('write-document','write-email','refine') AND j.status='QUEUED'
+		WHERE j.type IN ('write-document','write-email','refine','prepare-interview') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, limit)
+		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -117,14 +119,14 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		var jobType, storedApp, status string
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.type,j.input,j."applicationId",j.status
 			FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
-			WHERE g."jobId"=? AND j.type IN ('write-document','write-email','refine')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
+			WHERE g."jobId"=? AND j.type IN ('write-document','write-email','refine','prepare-interview')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil || status != "QUEUED" {
 			return err
 		}
-		if jobType == "write-email" && !s.emailWriting || emailJob(jobID) && jobType == "refine" && !s.emailRefinement {
+		if jobType == "prepare-interview" && !s.interviewPreparation || jobType == "write-email" && !s.emailWriting || emailJob(jobID) && jobType == "refine" && !s.emailRefinement {
 			return ErrUnauthorized
 		}
 		var input documentJobInput
@@ -143,6 +145,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		if strings.HasPrefix(jobID, webDocumentJobPrefix) != strings.HasPrefix(execution.Scope.TokenID, "web_") ||
 			emailJob(jobID) != (execution.Scope.Kind == domain.DocumentKindEmail) ||
 			documentSetJob(jobID) != (execution.Scope.Kind == DocumentSetScope) ||
+			(jobType == "prepare-interview") != (execution.Scope.Kind == InterviewScope) ||
 			input.WebBinding != s.webDocumentBinding(execution.Scope.TokenID, jobID) {
 			return errors.Join(ErrLegacyExecution, ErrUnauthorized)
 		}
@@ -165,7 +168,12 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		} else if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
 			return fmt.Errorf("%w: email job shape", ErrLegacyExecution)
 		}
-		if execution.Scope.Kind == DocumentSetScope {
+		if execution.Scope.Kind == InterviewScope {
+			if !input.validPreparation(jobID) {
+				return ErrLegacyExecution
+			}
+			execution.Operation = PrepareInterview
+		} else if execution.Scope.Kind == DocumentSetScope {
 			if jobType != "refine" || !input.validDocumentSet() {
 				return ErrLegacyExecution
 			}
@@ -222,7 +230,9 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		step := "Writing"
-		if execution.Operation == DocumentRefine || execution.Operation == DocumentRefineSet {
+		if execution.Operation == PrepareInterview {
+			step = "Getting you ready"
+		} else if execution.Operation == DocumentRefine || execution.Operation == DocumentRefineSet {
 			step = "Refining"
 		} else if execution.Operation == DocumentAsk {
 			step = "Answering"
@@ -256,6 +266,10 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		execution.Changed = changed
+		if !changed && execution.Operation == PrepareInterview {
+			execution.Interview = source.interview
+			execution.Changed = !input.matchesPreparation(source.interview)
+		}
 		if !changed && execution.Operation == DocumentRefineSet {
 			execution.drafts = source.drafts
 			execution.Changed = source.documentsHash != input.DocumentsHash
