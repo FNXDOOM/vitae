@@ -4,6 +4,7 @@ import '../data/live_api.dart';
 import 'custom_forms.dart';
 import 'draft_entry_form.dart';
 import 'draft_header_form.dart';
+import 'draft_sync.dart';
 
 class ResumeSectionsScreen extends StatefulWidget {
   const ResumeSectionsScreen({
@@ -344,6 +345,17 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       );
       if (!mounted || !current()) return;
       setState(() => busy = false);
+      if (action == DraftEntryAction.sync) {
+        final take = await reviewProfileSync(context, result.choices);
+        if (take != null && mounted && current() && editable) {
+          await send({
+            'revision': result.revision,
+            'confirm': true,
+            'take': take,
+          });
+        }
+        return;
+      }
       final choice = await showDialog<DraftEntryChoice>(
         context: context,
         builder: (ctx) => SimpleDialog(
@@ -353,7 +365,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
-                  action == DraftEntryAction.edit
+                  action == DraftEntryAction.skills
+                      ? 'No roles or projects with linked skills on this résumé.'
+                      : action == DraftEntryAction.edit
                       ? 'No entries with editable details on this résumé.'
                       : action == DraftEntryAction.push
                       ? 'No eligible draft-only entries. Check verification notes and profile field limits.'
@@ -377,6 +391,18 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         ),
       );
       if (!mounted || !current() || choice == null) return;
+      if (action == DraftEntryAction.skills) {
+        final skills = await chooseEntrySkills(context, choice);
+        if (skills != null && mounted && current() && editable) {
+          await send({
+            'revision': result.revision,
+            'confirm': true,
+            'unitId': choice.key,
+            'skills': skills,
+          });
+        }
+        return;
+      }
       Json? entry;
       final share = action == DraftEntryAction.push;
       if (action == DraftEntryAction.add || action == DraftEntryAction.edit) {
@@ -468,8 +494,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           widget.application!,
           body,
         );
-      } else if (body.containsKey('entry') || body.containsKey('unitId')) {
-        final action = body.containsKey('entry') && body.containsKey('unitId')
+      } else if (body.containsKey('entry') ||
+          body.containsKey('unitId') ||
+          body.containsKey('take')) {
+        final action = body.containsKey('take')
+            ? DraftEntryAction.sync
+            : body.containsKey('skills')
+            ? DraftEntryAction.skills
+            : body.containsKey('entry') && body.containsKey('unitId')
             ? DraftEntryAction.edit
             : body.containsKey('entry')
             ? DraftEntryAction.add
@@ -777,6 +809,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                               icon: Icon(switch (action) {
                                 DraftEntryAction.add => Icons.add,
                                 DraftEntryAction.edit => Icons.edit,
+                                DraftEntryAction.skills => Icons.check,
+                                DraftEntryAction.sync =>
+                                  Icons.download_outlined,
                                 DraftEntryAction.pull =>
                                   Icons.download_outlined,
                                 DraftEntryAction.push => Icons.upload_outlined,

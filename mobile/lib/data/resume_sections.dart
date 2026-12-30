@@ -6,6 +6,8 @@ typedef DraftEntryAccess = ({
   bool push,
   bool header,
   bool edit,
+  bool skills,
+  bool sync,
 });
 const noDraftEntries = (
   add: false,
@@ -13,12 +15,16 @@ const noDraftEntries = (
   push: false,
   header: false,
   edit: false,
+  skills: false,
+  sync: false,
 );
 typedef HeaderPreview = ({String revision, Json header, Json? shared});
 
 enum DraftEntryAction {
   add('draft-entries', 'Add a résumé entry'),
   edit('draft-entry-details', 'Edit entry details'),
+  skills('draft-entry-skills', 'Choose entry skills'),
+  sync('draft-profile-sync', 'Sync résumé from profile'),
   pull('draft-profile-pull', 'Update from profile'),
   push('draft-profile-push', 'Copy to shared profile');
 
@@ -27,6 +33,8 @@ enum DraftEntryAction {
   bool enabled(DraftEntryAccess a) => switch (this) {
     add => a.add,
     edit => a.edit,
+    skills => a.skills,
+    sync => a.sync,
     pull => a.pull,
     push => a.push,
   };
@@ -39,6 +47,34 @@ typedef DraftEntryChoice = ({
   String detail,
   Json? fields,
 });
+
+Json _skillChoices(String id, Json fields) {
+  _expectProjectionFields(fields, {'options', 'selected'});
+  final options = fields['options'], selected = fields['selected'];
+  if (!RegExp(r'^(experience|project):.+$').hasMatch(id) ||
+      options is! List ||
+      options.isEmpty ||
+      options.length > 200 ||
+      selected is! List) {
+    throw const FormatException();
+  }
+  final ids = <String>{};
+  for (final item in options) {
+    if (item is! Json) {
+      throw const FormatException();
+    }
+    _expectProjectionFields(item, {'key', 'name'});
+    final key = _requiredProjectionString(item, 'key');
+    _requiredProjectionString(item, 'name');
+    if (key.length > 200 || !ids.add(key)) {
+      throw const FormatException();
+    }
+  }
+  if (selected.any((v) => !ids.remove(v))) {
+    throw const FormatException();
+  }
+  return fields;
+}
 
 Json _entryDetails(String id, String section, Json fields) {
   final (prefix, names) = switch (section) {
@@ -192,18 +228,30 @@ extension LiveResumeSections on LiveApi {
       }
       final manual = action == DraftEntryAction.add;
       final editing = action == DraftEntryAction.edit;
+      final skills = action == DraftEntryAction.skills;
       _expectProjectionFields(row, {
         'key',
         'name',
         if (!manual) 'format',
-        if (editing) 'fields',
-        if (!manual && !editing && row.containsKey('detail')) 'detail',
+        if (editing || skills) 'fields',
+        if (!manual && !editing && !skills && row.containsKey('detail'))
+          'detail',
       });
       final key = _requiredProjectionString(row, 'key');
       final mode = manual ? 'NEW' : _requiredProjectionString(row, 'format');
       if (!seen.add(key) ||
-          key.length > 200 ||
+          key.length > (action == DraftEntryAction.sync ? 207 : 200) ||
           switch (action) {
+            DraftEntryAction.skills =>
+              mode != 'SKILLS' || row['fields'] is! Json,
+            DraftEntryAction.sync => switch (mode) {
+              'TAKE' => key.length > 200 || row['detail'] is! String,
+              'UPDATE' =>
+                key != 'refresh' &&
+                    (!key.startsWith('update:') || row['detail'] is! String),
+              'ADD' => !key.startsWith('add:'),
+              _ => true,
+            },
             DraftEntryAction.edit => row['fields'] is! Json,
             DraftEntryAction.add => !const {
               'experience',
@@ -224,7 +272,9 @@ extension LiveResumeSections on LiveApi {
         name: _requiredProjectionString(row, 'name'),
         mode: mode,
         detail: row['detail'] as String? ?? '',
-        fields: editing
+        fields: skills
+            ? _skillChoices(key, row['fields'] as Json)
+            : editing
             ? _entryDetails(key, mode, row['fields'] as Json)
             : null,
       ));

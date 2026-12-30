@@ -49,6 +49,8 @@ const (
 	PushEntry     SectionOperation = "draftProfilePush"
 	EditHeader    SectionOperation = "draftHeader"
 	EditEntry     SectionOperation = "draftEntryDetails"
+	EntrySkills   SectionOperation = "draftEntrySkills"
+	SyncProfile   SectionOperation = "draftProfileSync"
 )
 
 type DraftHeader struct {
@@ -85,6 +87,7 @@ type DraftSectionAddition struct {
 	Share      bool                `json:"share,omitempty"`
 	Header     *DraftHeader        `json:"header,omitempty"`
 	UseProfile bool                `json:"useProfile,omitempty"`
+	Selection  []string            `json:"selection,omitempty"`
 }
 
 type DraftCustomSection struct {

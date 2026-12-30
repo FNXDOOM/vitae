@@ -36,6 +36,12 @@ func entrySpecFor(key string) entrySpec {
 }
 
 func validEntryRequest(e *domain.DraftSectionAddition, op domain.SectionOperation) bool {
+	if op == domain.SyncProfile {
+		return validSelection(e.Selection, 2000)
+	}
+	if op == domain.EntrySkills {
+		return validSelection(e.Selection, 200) && e.UnitID != "" && validBasicText(e.UnitID, 200)
+	}
 	if op == domain.EditEntry {
 		return validEntryDetails(e.UnitID, e.Entry)
 	}
@@ -368,7 +374,7 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	profile := doc.Profile
 	before := currentCopy(w.frozen)
 	live := profile
-	if before.Own && (op == domain.PushEntry || op == domain.PullEntry) {
+	if before.Own && (op == domain.PushEntry || op == domain.PullEntry || op == domain.SyncProfile) {
 		settings, h, s, err := w.s.loadSnapshotProfileSettingsTx(w.ctx, w.tx, w.request.ProfileID)
 		if err != nil {
 			return err
@@ -389,6 +395,12 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	out.Revision = auth.HashToken(string(binding))
 	if edit != nil && edit.Revision != out.Revision {
 		return ErrConflict
+	}
+	if op == domain.EntrySkills {
+		return w.entrySkills(state, edit, out)
+	}
+	if op == domain.SyncProfile {
+		return w.syncProfile(doc, live, format, edit, out)
 	}
 	if op == domain.EditEntry {
 		return w.editEntryDetails(doc, format, edit, out)

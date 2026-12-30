@@ -47,6 +47,11 @@ info:
     GET and POST /api/mobile/v1/applications/{id}/draft-entry-details also
     use these session protections. POST requires documents.sections.editEntry,
     a request key, revision, confirm:true, unitId and the selected entry fields.
+    GET and POST /api/mobile/v1/applications/{id}/draft-entry-skills and
+    /api/mobile/v1/applications/{id}/draft-profile-sync use the same session
+    protections. Each write requires the preview revision, confirmation and
+    original idempotency key. Send unitId and ordered skills for entrySkills
+    or the selected manual overrides in take for syncProfile.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

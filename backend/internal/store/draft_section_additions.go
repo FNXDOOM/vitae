@@ -32,7 +32,7 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
 	var result domain.DraftSectionChoices
 	custom := op == domain.CreateSection || op == domain.AddCustomItem
-	entry := op == domain.EditEntry || op == domain.AddEntry || op == domain.PullEntry || op == domain.PushEntry
+	entry := op == domain.EntrySkills || op == domain.SyncProfile || op == domain.EditEntry || op == domain.AddEntry || op == domain.PullEntry || op == domain.PushEntry
 	header := op == domain.EditHeader
 	if !custom && !entry && !header && op != domain.ImportSection {
 		return result, false, ErrValidation

@@ -136,11 +136,20 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Choose entry skills and sync an unsent résumé
+
+Both switches default off and require standalone mode, draft sections and document writes. Enable either independently. Open **Draft sections** on an unsent résumé:
+
+- `DOSSIER_GO_DRAFT_ENTRY_SKILLS` (`documents.sections.entrySkills`): **Choose entry skills** lists roles, volunteering and projects with linked skills. Select skills in display order, move a selection up, hide the line or use the entry's original order. **Save skills** gives this application its own layout and leaves shared links unchanged. The layout's overall entry skills setting still controls visibility.
+- `DOSSIER_GO_DRAFT_PROFILE_SYNC` (`documents.sections.syncProfile`): **Sync résumé from profile** previews additions to existing sections and changes to profile details. Check a manual edit only to replace it with the profile version. **Apply sync** keeps other manual edits, draft-only entries, tailored wording and omissions. New inline lines append to the draft. Deleted profile entries remain in an existing private copy. Sync never writes back to the shared profile or enables references. Use **Add from profile** for missing sections where available.
+
+Each save is a separate history change. Reload a stale preview. For an uncertain result, use **Retry same change** on the original connection. To roll back either control, disable its switch and restart, retaining the application layout, private copy, versions and receipts. Sent copies still use the previous editor.
+
 ### Edit entry details on an unsent résumé
 
 Enable `DOSSIER_GO_DRAFT_ENTRY_DETAILS` with standalone mode, draft sections and document writes. This independent switch defaults off. With `documents.sections.editEntry`, choose **Draft sections → Edit entry details**, select an existing entry, review the changes and confirm. Editing creates or updates this application's private profile copy. The shared profile, tailored text, verification notes and skill selections stay unchanged.
 
-Experience, volunteering, projects, education and custom entries support title details and dates. Certifications support issuer, credential ID, dates and link. Publications and custom lines support link changes. Use the document text editor for citations, certification names and line wording. Keep the previous editor for per-entry skill selection and sent copies.
+Experience, volunteering, projects, education and custom entries support title details and dates. Certifications support issuer, credential ID, dates and link. Publications and custom lines support link changes. Use the document text editor for citations, certification names and line wording. Choose entry skills separately.
 
 Use résumé history to restore a prior version. Reload after a conflict. After an uncertain save, use **Retry same change** on the original connection. To roll back, disable the switch and restart. Keep draft copies, versions and receipts.
 
@@ -158,7 +167,7 @@ Under **Draft sections**, these independent switches default off. Each requires 
 - `DOSSIER_GO_DRAFT_PROFILE_PULL` (`documents.sections.pullEntry`): **Update from profile** lets you select one missing entry or refresh one entry’s details. Adding shows its section and removes matching omissions. Refreshing replaces the selected details, including manual changes, while preserving the current résumé wording and verification notes. Draft-only additions stay separate.
 - `DOSSIER_GO_DRAFT_PROFILE_PUSH` (`documents.sections.pushEntry`): **Copy to shared profile** shows the current wording before inserting one draft-only entry. This can affect other applications. Existing rows are never overwritten. Entries with outstanding verification notes, linked skills or incompatible profile limits cannot be shared. Profile limits include 300 UTF-16 units for certification names, 3,000 for citations and 5,000 for education notes.
 
-Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for bulk synchronization, custom entry transfers and sent copies.
+Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for custom entry transfers and sent copies.
 
 ### Create a section for one application
 

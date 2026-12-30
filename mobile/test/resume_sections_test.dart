@@ -29,6 +29,154 @@ Json layout() => {
 };
 
 void main() {
+  for (final skills in [true, false]) {
+    testWidgets(
+      '${skills ? 'Entry skill order' : 'Selective profile sync'} cancels and retries the exact change',
+      (t) async {
+        final writes = <http.Request>[];
+        final action = skills ? DraftEntryAction.skills : DraftEntryAction.sync;
+        final api = LiveApi(
+          origin,
+          client: MockClient((r) async {
+            final base = {
+              'applicationId': 'draft',
+              'profileId': 'p',
+              'revision': 'c' * 64,
+            };
+            if (r.url.path.endsWith('/draft-sections')) {
+              return http.Response(
+                jsonEncode({...layout(), ...base, 'followsBase': true}),
+                200,
+              );
+            }
+            expect(
+              r.url.path,
+              '/api/mobile/v1/applications/draft/${action.path}',
+            );
+            if (r.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'choices': [
+                    if (skills)
+                      {
+                        'key': 'experience:one',
+                        'name': 'Skills: Designer',
+                        'format': 'SKILLS',
+                        'fields': {
+                          'options': [
+                            {'key': 'a', 'name': 'Art'},
+                            {'key': 'b', 'name': 'Type'},
+                          ],
+                          'selected': ['a', 'b'],
+                        },
+                      }
+                    else ...[
+                      {
+                        'key': 'header',
+                        'name': 'Contact details',
+                        'format': 'TAKE',
+                        'detail': 'Draft: Local\nProfile: Shared',
+                      },
+                      {
+                        'key': 'project:one',
+                        'name': 'Studio',
+                        'format': 'TAKE',
+                        'detail': 'Draft: Studio\nProfile: Workshop',
+                      },
+                      {
+                        'key': 'update:education:one',
+                        'name': 'Education',
+                        'format': 'UPDATE',
+                        'detail': 'School\nDraft: College\nProfile: University',
+                      },
+                    ],
+                  ],
+                }),
+                200,
+              );
+            }
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }),
+        );
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: ResumeSectionsScreen(
+              api: api,
+              device: device,
+              profile: 'p',
+              application: 'draft',
+              name: 'Example',
+              writable: true,
+              entries: (
+                add: false,
+                push: false,
+                pull: false,
+                header: false,
+                edit: false,
+                skills: skills,
+                sync: !skills,
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        Future<void> tap(String name) async {
+          final target = find.text(name).last;
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
+
+        for (final cancel in [true, false]) {
+          await tap(action.label);
+          if (skills) {
+            await tap('Skills: Designer');
+            await tap('Hide all skills');
+            await tap('Use entry order');
+            await t.tap(find.byTooltip('Move Type up'));
+            await t.pumpAndSettle();
+          } else {
+            expect(find.textContaining('University'), findsOneWidget);
+            expect(
+              t
+                  .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+                  .every((c) => c.value == false),
+              isTrue,
+            );
+            await tap('Contact details');
+          }
+          expect(writes, isEmpty);
+          await tap(
+            cancel
+                ? 'Cancel'
+                : skills
+                ? 'Save skills'
+                : 'Apply sync',
+          );
+        }
+        expect(jsonDecode(writes.single.body), {
+          'confirm': true,
+          'revision': 'c' * 64,
+          if (skills) ...{
+            'unitId': 'experience:one',
+            'skills': ['b', 'a'],
+          } else
+            'take': ['header'],
+        });
+        await tap('Retry same change');
+        expect(writes.length, 2);
+        expect(writes.first.body, writes.last.body);
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+      },
+    );
+  }
   testWidgets(
     'entry details preserve untouched dates and exclude text on retry',
     (t) async {
@@ -96,6 +244,8 @@ void main() {
               pull: false,
               header: false,
               edit: true,
+              skills: false,
+              sync: false,
             ),
           ),
         ),
@@ -199,6 +349,8 @@ void main() {
                 pull: false,
                 header: true,
                 edit: false,
+                skills: false,
+                sync: false,
               ),
             ),
           ),
@@ -305,6 +457,8 @@ void main() {
                 pull: !push,
                 header: false,
                 edit: false,
+                skills: false,
+                sync: false,
               ),
             ),
           ),

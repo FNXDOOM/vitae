@@ -80,6 +80,10 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.DraftCustomItems = true
 	e.server.config.DraftHeader = true
 	e.server.config.DraftEntryDetails = true
+	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
+	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('desk-linked','profile-1','Workshop','Hosted events',?)`, decisionStamp)
+	db.Exec(`INSERT INTO "Skill"(id,"profileId",name,"group",sort,"createdAt") VALUES ('desk-skill','profile-1','Editing','',5,?)`, decisionStamp)
+	db.Exec(`INSERT INTO "ProjectSkill"("projectId","skillId") VALUES ('desk-linked','desk-skill')`)
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush = true, true
 	db.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('local-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	calls := enableComposerFixture(t, e, true)
@@ -100,11 +104,11 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	var private bool
-	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer')`).Scan(&private); err != nil || !private {
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%' AND CAST(sections AS TEXT) LIKE '%project:desk-linked%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer')`).Scan(&private); err != nil || !private {
 		t.Fatal("draft header isolation", err)
 	}
 	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(resume.Units) != 5 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" || resume.Units[3].Label != "Revised talk" || resume.Units[4].Text != "Built tools" {
+	if err != nil || len(resume.Units) != 6 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" || resume.Units[3].Label != "Revised talk" || !(resume.Units[4].Text == "Built tools" && resume.Units[5].Text == "Hosted events" || resume.Units[5].Text == "Built tools" && resume.Units[4].Text == "Hosted events") {
 		t.Fatal("profile section readback", err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)

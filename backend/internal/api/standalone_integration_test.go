@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -417,8 +418,12 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftCustomItems = true
 	e.server.config.DraftHeader = true
 	e.server.config.DraftEntryDetails = true
+	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
 	e.database.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('web-sync','profile-1','Open studio','Built tools',?)`, decisionStamp)
+	e.database.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('web-extra','profile-1','Workshop','Hosted events',?)`, decisionStamp)
+	e.database.Exec(`INSERT INTO "Skill"(id,"profileId",name,"group",sort,"createdAt") VALUES ('web-linked','profile-1','Editing','',5,?)`, decisionStamp)
+	e.database.Exec(`INSERT INTO "ProjectSkill"("projectId","skillId") VALUES ('web-sync','web-linked')`)
 	e.database.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('web-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	e.server.config.ProfileCustomSections = true
 	e.server.config.CustomSectionFormat = true
@@ -492,7 +497,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=16
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=18
+		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(sections AS TEXT) LIKE '%project:web-sync%')
+		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Hosted events%')
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(frozen AS TEXT) LIKE '%Private studio%')
 		AND EXISTS(SELECT 1 FROM "Project" WHERE id='web-sync' AND name='Open studio')
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Private studio project%' AND CAST(units AS TEXT) LIKE '%Built tools%')
@@ -523,10 +530,19 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser appearance was not saved exactly once", err)
 	}
 	var savedSettings string
-	var followsBase bool
-	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND sections IS NULL)
-		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSections:%')=2`).Scan(&followsBase); err != nil || !followsBase {
-		t.Fatal("browser draft layout and reset did not each commit once", err)
+	var layout string
+	if err := e.database.DB.QueryRow(`SELECT CAST(sections AS TEXT) FROM "Application" WHERE id='web-style'
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSections:%')=2
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftEntrySkills:%')=1
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftProfileSync:%')=1`).Scan(&layout); err != nil {
+		t.Fatal("browser layout, reset, skills and sync must each commit once", err)
+	}
+	var savedLayout struct {
+		SkillsOf map[string][]string `json:"skillsOf"`
+		Links    string              `json:"links"`
+	}
+	if json.Unmarshal([]byte(layout), &savedLayout) != nil || savedLayout.Links != "ADDRESS" || savedLayout.SkillsOf["project:web-sync"] == nil || len(savedLayout.SkillsOf["project:web-sync"]) != 0 {
+		t.Fatal("expected inherited addresses and a hidden project skill line", layout)
 	}
 	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)

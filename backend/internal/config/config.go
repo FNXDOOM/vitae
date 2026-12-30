@@ -71,6 +71,8 @@ type Config struct {
 	DraftProfilePull              bool
 	DraftHeader                   bool
 	DraftEntryDetails             bool
+	DraftEntrySkills              bool
+	DraftProfileSync              bool
 	DraftProfilePush              bool
 	PDFChromium                   string
 	PDFStyles                     bool
@@ -222,6 +224,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DRAFT_PROFILE_PULL":      &configuration.DraftProfilePull,
 		"DOSSIER_GO_DRAFT_HEADER":            &configuration.DraftHeader,
 		"DOSSIER_GO_DRAFT_ENTRY_DETAILS":     &configuration.DraftEntryDetails,
+		"DOSSIER_GO_DRAFT_ENTRY_SKILLS":      &configuration.DraftEntrySkills,
+		"DOSSIER_GO_DRAFT_PROFILE_SYNC":      &configuration.DraftProfileSync,
 		"DOSSIER_GO_DRAFT_PROFILE_PUSH":      &configuration.DraftProfilePush,
 		"DOSSIER_GO_DRAFT_PARTS":             &configuration.DraftParts,
 		"DOSSIER_GO_UNDO_REWRITE":            &configuration.UndoRewrite,
@@ -365,7 +369,7 @@ func Parse(getenv func(string) string) (Config, error) {
 	if configuration.DraftSections && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_SECTIONS requires standalone mode")
 	}
-	if (configuration.DraftEntryDetails || configuration.DraftHeader || configuration.DraftEntries || configuration.DraftProfilePull || configuration.DraftProfilePush) && (!configuration.Standalone || !configuration.GoDocumentWrites || !configuration.DraftSections) {
+	if (configuration.DraftEntrySkills || configuration.DraftProfileSync || configuration.DraftEntryDetails || configuration.DraftHeader || configuration.DraftEntries || configuration.DraftProfilePull || configuration.DraftProfilePush) && (!configuration.Standalone || !configuration.GoDocumentWrites || !configuration.DraftSections) {
 		problems = append(problems, "draft headers, entries and profile synchronization require standalone draft sections and document writes")
 	}
 	if configuration.DraftCustomItems && (!configuration.Standalone || !configuration.GoDocumentWrites || !configuration.DraftSections) {

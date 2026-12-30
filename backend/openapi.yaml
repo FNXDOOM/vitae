@@ -3573,6 +3573,126 @@ paths:
                 share: *entryConfirm
                 unitId: *entryUnit
       responses: *entryWrite
+  /api/mobile/v1/applications/{id}/draft-entry-skills:
+    parameters: *entryParams
+    get:
+      operationId: draftEntrySkills
+      summary: Review linked skills and their display order on each role or project
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Options in entry order and the current selection in display order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, choices]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: *entryRevision
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, format, fields]
+                      properties:
+                        key: *entryUnit
+                        name: { type: string }
+                        format: { type: string, enum: [SKILLS] }
+                        fields:
+                          type: object
+                          additionalProperties: false
+                          required: [options, selected]
+                          properties:
+                            options:
+                              type: array
+                              maxItems: 200
+                              items:
+                                type: object
+                                required: [key, name]
+                                additionalProperties: false
+                                properties:
+                                  key: *entryUnit
+                                  name: { type: string }
+                            selected: &draftSelection { type: array, uniqueItems: true, maxItems: 200, items: *entryUnit }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: chooseDraftEntrySkills
+      summary: Hide with an empty selection or reset with the complete entry order
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, unitId, skills]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                unitId: *entryUnit
+                skills: *draftSelection
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/draft-profile-sync:
+    parameters: *entryParams
+    get:
+      operationId: draftProfileSync
+      summary: Review automatic additions and updates and optional manual replacements
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Only TAKE keys can be selected. An empty preview means no changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, choices]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: *entryRevision
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, format]
+                      properties:
+                        key: { type: string, maxLength: 207 }
+                        name: { type: string }
+                        format: { type: string, enum: [ADD, UPDATE, TAKE] }
+                        detail: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: syncDraftProfile
+      summary: Refresh a draft and replace only explicitly selected manual edits
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, take]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                take: { type: array, uniqueItems: true, maxItems: 2000, items: *entryUnit }
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-entry-details:
     parameters: *entryParams
     get:

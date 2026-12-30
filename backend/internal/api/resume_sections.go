@@ -39,6 +39,13 @@ func (s *Server) draftEntryDetails(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.EditEntry)
 }
 
+func (s *Server) draftEntrySkills(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.EntrySkills)
+}
+func (s *Server) draftProfileSync(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SyncProfile)
+}
+
 func (s *Server) draftHeader(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.EditHeader)
 }
@@ -59,6 +66,10 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		return nil, false
 	}
 	switch op {
+	case domain.EntrySkills:
+		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "skills") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["skills"], &edit.Selection) == nil
+	case domain.SyncProfile:
+		return edit, resumeFields(fields).exact("revision", "confirm", "take") && json.Unmarshal(fields["take"], &edit.Selection) == nil
 	case domain.EditEntry:
 		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
 	case domain.EditHeader:
@@ -122,6 +133,8 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
 	enabled := map[domain.SectionOperation]bool{
+		domain.EntrySkills:   s.entryEnabled(s.config.DraftEntrySkills),
+		domain.SyncProfile:   s.entryEnabled(s.config.DraftProfileSync),
 		domain.EditEntry:     s.entryEnabled(s.config.DraftEntryDetails),
 		domain.EditHeader:    s.entryEnabled(s.config.DraftHeader),
 		domain.CreateSection: s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
@@ -144,6 +157,10 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		limit := int64(2048)
 		if op != domain.ImportSection {
 			limit = 96 << 10
+		}
+		if op == domain.SyncProfile {
+			// Up to 2,000 manual override IDs, each up to 200 UTF-16 units.
+			limit = 3 << 20
 		}
 		if e := s.decodeJSON(w, r, &fields, limit); e != nil {
 			s.writeAPIError(w, r, *e)

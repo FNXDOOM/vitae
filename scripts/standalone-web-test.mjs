@@ -192,7 +192,11 @@ try {
   };
   await editDraft("LABEL", () => page.getByRole("switch", { name: /Print link addresses/, checked: true }).click({ timeout: 10000 }));
   await click("Use base résumé layout");
-  await editDraft("FOLLOW", () => click("Follow base"));
+  const [resetLayout] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "GET"),
+    editDraft("FOLLOW", () => click("Follow base")),
+  ]);
+  if ((await resetLayout.json()).followsBase !== true) throw Error("Draft did not resume following base layout");
   await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
   const changePart = async (operation, versionCount) => {
@@ -331,9 +335,16 @@ try {
   await page.getByLabel("Project name", { exact: true }).fill("Private studio", { timeout: 10000 });
   await click("Review details");
   await saveEntry("draft-entry-details", "Save details");
+  await click("Choose entry skills");
+  await page.getByText("Skills: Private studio project", { exact: true }).click({ timeout: 10000 });
+  await click("Hide all skills");
+  await saveEntry("draft-entry-skills", "Save skills");
+  await click("Sync résumé from profile");
+  await page.getByText("Add: Workshop project", { exact: true }).waitFor({ timeout: 10000 });
+  await saveEntry("draft-profile-sync", "Apply sync");
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*16 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*18 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");
