@@ -598,6 +598,22 @@ void main() {
         await tap(t, find.text('Review item'));
         await tap(t, find.text('Add item'));
         await wait(t, find.text('Talks'));
+        await tap(t, find.text('Add a résumé entry'));
+        await tap(t, find.text('Projects'));
+        await t.enterText(
+          find.byKey(const ValueKey('draft-name')),
+          'Open studio',
+        );
+        await t.enterText(
+          find.byKey(const ValueKey('draft-bullets')),
+          '- Built tools',
+        );
+        await tap(t, find.text('Review entry'));
+        await tap(t, find.text('Add entry'));
+        await tap(t, find.text('Copy to shared profile'));
+        await tap(t, find.text('Projects: Open studio project'));
+        await tap(t, find.text('Copy entry'));
+        await settle(t);
         await t.pageBack();
         await settle(t);
         await tap(t, find.text('Resume'));

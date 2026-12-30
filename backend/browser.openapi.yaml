@@ -37,6 +37,10 @@ info:
     GET and POST /api/mobile/v1/applications/{id}/draft-custom-items use
     the same protections. POST requires documents.sections.addItem and
     the section key, format and revision from the matching choices response.
+    The same session and request-key rules apply to draft-entries,
+    draft-profile-pull and draft-profile-push under /api/mobile/v1/applications/{id}.
+    Each POST needs its own GET revision and confirmation. Only draft-profile-push
+    writes the shared profile and it additionally requires share:true.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

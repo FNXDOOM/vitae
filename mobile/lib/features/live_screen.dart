@@ -556,6 +556,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       addSection: _capabilities['documents.sections.add'] == true,
       createSection: _capabilities['documents.sections.create'] == true,
       addItem: _capabilities['documents.sections.addItem'] == true,
+      entries: (
+        add: _capabilities['documents.sections.addEntry'] == true,
+        pull: _capabilities['documents.sections.pullEntry'] == true,
+        push: _capabilities['documents.sections.pushEntry'] == true,
+      ),
       parts:
           item.stage == DossierStage.draft &&
           item.sentAt == null &&
@@ -663,6 +668,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.addSection == next.addSection &&
         open.createSection == next.createSection &&
         open.addItem == next.addItem &&
+        open.entries == next.entries &&
         open.parts == next.parts &&
         open.undoRewrite == next.undoRewrite &&
         open.undoEmailRewrite == next.undoEmailRewrite &&
@@ -831,6 +837,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       addSection: scope.addSection,
       createSection: scope.createSection,
       addItem: scope.addItem,
+      entries: scope.entries,
       draftName: item.company,
       gmail: !proof && scope.gmail,
       calendar: !proof && scope.calendar,
@@ -2442,6 +2449,7 @@ class _LiveDetailsScope {
     required this.addSection,
     required this.createSection,
     required this.addItem,
+    required this.entries,
     required this.gmail,
     required this.webApplication,
     required this.drafts,
@@ -2492,6 +2500,7 @@ class _LiveDetailsScope {
   final bool styles;
   final bool appearance, changeAppearance;
   final bool sections, changeSections, addSection, createSection, addItem;
+  final DraftEntryAccess entries;
   final bool gmail;
   final bool webApplication;
   final bool drafts;

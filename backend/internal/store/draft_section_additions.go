@@ -27,12 +27,13 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 	return emailLockError(err)
 }
 
-// Preview and save derive the same choices. Choices expose only section keys,
-// headings and, for custom items, formats. Reference changes expire consent.
+// Preview and save derive the same choices. Entry transfers also show the
+// selected wording and details so the user can review what will be copied.
 func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
 	var result domain.DraftSectionChoices
 	custom := op == domain.CreateSection || op == domain.AddCustomItem
-	if !custom && op != domain.ImportSection {
+	entry := op == domain.AddEntry || op == domain.PullEntry || op == domain.PushEntry
+	if !custom && !entry && op != domain.ImportSection {
 		return result, false, ErrValidation
 	}
 	var replay bool
@@ -42,7 +43,11 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		if !edit.Confirm || (edit.Custom != nil) != custom {
 			return result, false, ErrValidation
 		}
-		if custom {
+		if entry {
+			if !validEntryRequest(edit, op) {
+				return result, false, ErrValidation
+			}
+		} else if custom {
 			if !validDraftCustomSection(*edit.Custom, edit.Section, op) {
 				return result, false, ErrValidation
 			}
@@ -87,7 +92,7 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		if err != nil {
 			return err
 		}
-		if !custom && w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
+		if !entry && !custom && w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
 			if edit != nil {
 				return ErrConflict
 			}
@@ -105,6 +110,9 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		}
 		if len(raw)+len(w.rawUnits.Raw)+len(w.rawTrimmed.Raw) > 16<<20 {
 			return ErrConflict
+		}
+		if entry {
+			return w.draftEntry(state, layout.Revision, head, format, op, edit, &result)
 		}
 		if custom {
 			source, err := json.Marshal([]any{layout.Revision, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw})

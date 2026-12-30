@@ -415,6 +415,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftSectionAdditions = true
 	e.server.config.DraftCustomSections = true
 	e.server.config.DraftCustomItems = true
+	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
+	e.database.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('web-sync','profile-1','Open studio','Built tools',?)`, decisionStamp)
 	e.database.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('web-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	e.server.config.ProfileCustomSections = true
 	e.server.config.CustomSectionFormat = true
@@ -488,7 +490,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=10
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=13
+		AND (SELECT COUNT(*) FROM "Publication" WHERE "profileId"='profile-1' AND citation='Workshop report')=1
+		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%project:web-sync%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftCustomItem:%')=1
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Second workshop%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftCustomSection:%')=1

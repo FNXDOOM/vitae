@@ -29,6 +29,98 @@ Json layout() => {
 };
 
 void main() {
+  for (final push in [true, false]) {
+    testWidgets(
+      'profile ${push ? 'copy' : 'refresh'} requires confirmation and identical retry',
+      (t) async {
+        final writes = <http.Request>[];
+        final api = LiveApi(
+          origin,
+          client: MockClient((r) async {
+            final base = {
+              'applicationId': 'draft',
+              'profileId': 'p',
+              'revision': 'c' * 64,
+            };
+            if (r.url.path.endsWith('/draft-sections')) {
+              return http.Response(
+                jsonEncode({...layout(), ...base, 'followsBase': true}),
+                200,
+              );
+            }
+            expect(
+              r.url.path,
+              '/api/mobile/v1/applications/draft/draft-profile-${push ? 'push' : 'pull'}',
+            );
+            if (r.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'choices': [
+                    {
+                      'key': 'project:one',
+                      'name': 'Studio',
+                      'detail': 'Saved wording',
+                      'format': push ? 'SHARE' : 'UPDATE',
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }),
+        );
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: ResumeSectionsScreen(
+              api: api,
+              device: device,
+              profile: 'p',
+              application: 'draft',
+              name: 'Example',
+              writable: true,
+              entries: (add: false, push: push, pull: !push),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        Future<void> tap(String name) async {
+          final target = find.text(name).last;
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
+
+        expect(find.text('Add a résumé entry'), findsNothing);
+        for (final confirm in [false, true]) {
+          await tap(push ? 'Copy to shared profile' : 'Update from profile');
+          await tap(push ? 'Studio' : 'Update · Studio');
+          expect(find.text('Saved wording'), findsOneWidget);
+          expect(writes, isEmpty);
+          await tap(
+            confirm ? (push ? 'Copy entry' : 'Update details') : 'Cancel',
+          );
+        }
+        expect(jsonDecode(writes.single.body), {
+          'revision': 'c' * 64,
+          'confirm': true,
+          'unitId': 'project:one',
+          if (push) 'share': true,
+        });
+        await tap('Retry same change');
+        expect(writes.length, 2);
+        expect(writes.last.body, writes.first.body);
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+      },
+    );
+  }
   for (final append in [false, true]) {
     testWidgets(
       'draft-only inline ${append ? 'item' : 'section'} requires consent and identical retry',

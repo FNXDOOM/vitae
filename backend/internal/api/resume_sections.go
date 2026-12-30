@@ -32,10 +32,36 @@ func (s *Server) draftCustomItems(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.AddCustomItem)
 }
 
+func (s *Server) entryEnabled(flag bool) bool {
+	return flag && s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites
+}
+func (s *Server) draftEntries(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.AddEntry)
+}
+func (s *Server) draftProfilePull(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.PullEntry)
+}
+func (s *Server) draftProfilePush(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.PushEntry)
+}
+
 func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*domain.DraftSectionAddition, bool) {
 	edit := &domain.DraftSectionAddition{Confirm: true}
 	if string(fields["confirm"]) != "true" || json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) {
 		return nil, false
+	}
+	switch op {
+	case domain.AddEntry:
+		return edit, resumeFields(fields).exact("revision", "confirm", "section", "entry") && json.Unmarshal(fields["section"], &edit.Section) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
+	case domain.PushEntry, domain.PullEntry:
+		if op == domain.PushEntry {
+			if string(fields["share"]) != "true" {
+				return nil, false
+			}
+			edit.Share = true
+			delete(fields, "share")
+		}
+		return edit, resumeFields(fields).exact("revision", "confirm", "unitId") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil
 	}
 	if op == domain.ImportSection {
 		return edit, len(fields) == 3 && json.Unmarshal(fields["section"], &edit.Section) == nil && edit.Section != ""
@@ -69,7 +95,11 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 }
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
-	if !(op == domain.CreateSection && s.draftCustomEnabled() || op == domain.ImportSection && s.sectionAdditionsEnabled() || op == domain.AddCustomItem && s.draftItemsEnabled()) {
+	enabled := map[domain.SectionOperation]bool{
+		domain.CreateSection: s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
+		domain.AddEntry: s.entryEnabled(s.config.DraftEntries), domain.PullEntry: s.entryEnabled(s.config.DraftProfilePull), domain.PushEntry: s.entryEnabled(s.config.DraftProfilePush),
+	}
+	if !enabled[op] {
 		w.WriteHeader(404)
 		return
 	}

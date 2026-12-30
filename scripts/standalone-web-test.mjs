@@ -297,9 +297,29 @@ try {
   ]);
   if (appended.status() !== 204 || !appended.request().headers()["idempotency-key"] ||
       !appended.request().headers()["x-vitae-web-session"]) throw Error(`Draft item failed: ${appended.status()}`);
+  const saveEntry = async (path, label) => {
+    const [saved] = await Promise.all([
+      page.waitForResponse(res => res.url().includes(`/web-style/${path}?`) && res.request().method() === "POST"),
+      page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "GET"),
+      click(label),
+    ]);
+    if (saved.status() !== 204 || !saved.request().headers()["idempotency-key"] ||
+        !saved.request().headers()["x-vitae-web-session"]) throw Error(`${path}: ${saved.status()}`);
+  };
+  await click("Add a résumé entry");
+  await page.getByText("Publications", { exact: true }).last().click({ timeout: 10000 });
+  await page.getByLabel("Citation", { exact: true }).fill("Workshop report", { timeout: 10000 });
+  await click("Review entry");
+  await saveEntry("draft-entries", "Add entry");
+  await click("Copy to shared profile");
+  await page.getByText('Publications: Publication "Workshop report"', { exact: true }).click({ timeout: 10000 });
+  await saveEntry("draft-profile-push", "Copy entry");
+  await click("Update from profile");
+  await page.getByText("Add · Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
+  await saveEntry("draft-profile-pull", "Add to draft");
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*10 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*13 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

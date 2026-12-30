@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
 import 'custom_forms.dart';
+import 'draft_entry_form.dart';
 
 class ResumeSectionsScreen extends StatefulWidget {
   const ResumeSectionsScreen({
@@ -15,6 +16,7 @@ class ResumeSectionsScreen extends StatefulWidget {
     this.addSection = false,
     this.createSection = false,
     this.addItem = false,
+    this.entries = noDraftEntries,
     this.current,
     this.onWrite,
   });
@@ -25,6 +27,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final bool addSection;
   final bool createSection;
   final bool addItem;
+  final DraftEntryAccess entries;
   final String? application;
   final bool Function()? current;
   final VoidCallback? onWrite;
@@ -279,6 +282,132 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     }
   }
 
+  Future<void> entryAction(DraftEntryAction action) async {
+    final app = widget.application;
+    final profile = widget.profile;
+    final device = widget.device;
+    bool current() =>
+        mounted &&
+        active &&
+        widget.application == app &&
+        widget.device == device &&
+        widget.profile == profile &&
+        widget.writable &&
+        action.enabled(widget.entries);
+    if (app == null || !editable || !current() || drafts.isNotEmpty) return;
+    setState(() => busy = true);
+    try {
+      final result = await widget.api.draftEntryChoices(
+        device,
+        profile,
+        app,
+        action,
+      );
+      if (!mounted || !current()) return;
+      setState(() => busy = false);
+      final choice = await showDialog<DraftEntryChoice>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(action.label),
+          children: [
+            if (result.choices.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  action == DraftEntryAction.push
+                      ? 'No eligible draft-only entries. Check verification notes and profile field limits.'
+                      : 'No new or changed built-in entries.',
+                ),
+              ),
+            for (final c in result.choices)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, c),
+                child: Text(switch (c.mode) {
+                  'ADD' => 'Add · ${c.name}',
+                  'UPDATE' => 'Update · ${c.name}',
+                  _ => c.name,
+                }),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || !current() || choice == null) return;
+      Json? entry;
+      final share = action == DraftEntryAction.push;
+      if (action == DraftEntryAction.add) {
+        entry = await Navigator.push<Json>(
+          context,
+          MaterialPageRoute(builder: (_) => DraftEntryForm(choice: choice)),
+        );
+        if (entry == null) return;
+      } else {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text(choice.name),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(choice.detail),
+                const SizedBox(height: 16),
+                Text(
+                  share
+                      ? 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the draft will not remove the shared entry.'
+                      : choice.mode == 'UPDATE'
+                      ? 'Replace this entry’s details, including any manual changes, with the profile version? The draft keeps its wording.'
+                      : 'Add this profile entry to the draft? This shows its section and replaces omitted wording. Manually edited details stay in place.',
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(
+                  share
+                      ? 'Copy entry'
+                      : choice.mode == 'UPDATE'
+                      ? 'Update details'
+                      : 'Add to draft',
+                ),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+      if (!current() || !editable) return;
+      await send({
+        'revision': result.revision,
+        'confirm': true,
+        if (entry != null) ...{
+          'entry': entry,
+          'section': choice.key,
+        } else
+          'unitId': choice.key,
+        if (share) 'share': true,
+      });
+    } catch (e) {
+      if (current()) {
+        setState(
+          () => problem = e is LiveError
+              ? e.message
+              : 'Could not load résumé entries.',
+        );
+      }
+    } finally {
+      if (mounted && busy) setState(() => busy = false);
+    }
+  }
+
   Future<void> send(Json body) async {
     if (busy || !widget.writable || !active) return;
     setState(() {
@@ -288,7 +417,23 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     });
     try {
       widget.onWrite?.call();
-      if (body['confirm'] == true) {
+      if (body.containsKey('entry') || body.containsKey('unitId')) {
+        final action = body.containsKey('entry')
+            ? DraftEntryAction.add
+            : body['share'] == true
+            ? DraftEntryAction.push
+            : DraftEntryAction.pull;
+        if (!action.enabled(widget.entries) || widget.application == null) {
+          throw const FormatException();
+        }
+        await widget.api.saveDraftEntry(
+          widget.device,
+          widget.profile,
+          widget.application!,
+          action,
+          body,
+        );
+      } else if (body['confirm'] == true) {
         final allowed = body.containsKey('item')
             ? body.containsKey('section')
                   ? widget.addItem
@@ -320,7 +465,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           pending = null;
           problem = e.status == 409
               ? body['confirm'] == true
-                    ? 'The profile or draft changed, or another edit is in progress. Reload before adding to the draft.'
+                    ? 'The profile or draft changed, or another edit is in progress. Reload before continuing.'
                     : 'The layout changed. Reload before making another change.'
               : e.message;
         } else {
@@ -562,6 +707,20 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                               ? 'This draft follows the base résumé. Changes here apply only to this draft.'
                               : 'This draft has its own section layout.',
                         ),
+                        for (final action in DraftEntryAction.values)
+                          if (widget.writable && action.enabled(widget.entries))
+                            OutlinedButton.icon(
+                              onPressed: editable && drafts.isEmpty
+                                  ? () => entryAction(action)
+                                  : null,
+                              icon: Icon(switch (action) {
+                                DraftEntryAction.add => Icons.add,
+                                DraftEntryAction.pull =>
+                                  Icons.download_outlined,
+                                DraftEntryAction.push => Icons.upload_outlined,
+                              }),
+                              label: Text(action.label),
+                            ),
                         if (widget.writable && widget.addSection)
                           OutlinedButton.icon(
                             onPressed: editable && drafts.isEmpty

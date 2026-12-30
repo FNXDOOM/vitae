@@ -136,6 +136,16 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Built-in résumé entries and profile synchronization
+
+Under **Draft sections**, these independent switches default off. Each requires standalone mode, draft sections and document writes. They cover Experience, Volunteering, Projects, Education, Certifications and Publications on unsent drafts.
+
+- `DOSSIER_GO_DRAFT_ENTRIES` (`documents.sections.addEntry`): **Add a résumé entry** shows its section and gives this application its own profile copy. Subsequent profile edits require a manual refresh.
+- `DOSSIER_GO_DRAFT_PROFILE_PULL` (`documents.sections.pullEntry`): **Update from profile** lets you select one missing entry or refresh one entry’s details. Adding shows its section and removes matching omissions. Refreshing replaces the selected details, including manual changes, while preserving the current résumé wording and verification notes. Draft-only additions stay separate.
+- `DOSSIER_GO_DRAFT_PROFILE_PUSH` (`documents.sections.pushEntry`): **Copy to shared profile** shows the current wording before inserting one draft-only entry. This can affect other applications. Existing rows are never overwritten. Entries with outstanding verification notes, linked skills or incompatible profile limits cannot be shared. Profile limits include 300 UTF-16 units for certification names, 3,000 for citations and 5,000 for education notes.
+
+Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for bulk synchronization, custom entry transfers, header edits and sent copies.
+
 ### Create a section for one application
 
 `DOSSIER_GO_DRAFT_CUSTOM_SECTIONS=true` requires standalone mode, `DOSSIER_GO_DRAFT_SECTIONS=true` and `DOSSIER_GO_DOCUMENT_WRITES=true`. It works independently of profile section imports. On a writable connection choose **Draft sections → New section for this draft**. Select Entries, Lines or Inline, enter the first item and review the confirmation.
@@ -146,7 +156,7 @@ To add more items, enable `DOSSIER_GO_DRAFT_CUSTOM_ITEMS=true` with the same pre
 
 Draft Lines and Inline items accept up to 10,000 UTF-16 units. Entries accept 3,000 for the title and 10,000 for details. The shared profile editor still limits item titles to 3,000. Adding an item does not copy it to the shared profile.
 
-Only unsent drafts are eligible. Keep the previous editor for sent copies and built-in entries. A stale revision, incompatible saved fields or an overlapping writer can cause a conflict. Reload before trying another edit. If the outcome is uncertain, use **Retry same change** on the original connection. To roll back, disable the relevant flag and restart. Retain the application copy, versions and receipts.
+Only unsent drafts are eligible. Keep the previous editor for sent copies. A stale revision, incompatible saved fields or an overlapping writer can cause a conflict. Reload before trying another edit. If the outcome is uncertain, use **Retry same change** on the original connection. To roll back, disable the relevant flag and restart. Retain the application copy, versions and receipts.
 
 ### Add a section from the profile
 

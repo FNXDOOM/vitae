@@ -3388,6 +3388,191 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/draft-entries:
+    parameters: &entryParams
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: draftEntryChoices
+      summary: Get built-in sections and an unsent draft revision
+      security: [{ bearerAuth: [] }]
+      responses: &entryRead
+        '200':
+          description: Scoped choices. Synchronization previews include mode in format and the displayed entry details when available.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId, revision, choices]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: &entryRevision { type: string, pattern: '^[a-f0-9]{64}$' }
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name]
+                      properties:
+                        key: { type: string, maxLength: 200 }
+                        name: { type: string }
+                        format: { type: string, enum: [ADD, UPDATE, SHARE] }
+                        detail: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: addDraftEntry
+      summary: Add a built-in entry to the application's own copy and show its section
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, section, entry]
+              properties:
+                revision: *entryRevision
+                confirm: &entryConfirm { type: boolean, enum: [true] }
+                section: { type: string, enum: [experience, volunteering, projects, education, certifications, publications] }
+                entry: { type: object }
+              oneOf:
+                - properties:
+                    section: { enum: [experience, volunteering] }
+                    entry:
+                      type: object
+                      additionalProperties: false
+                      required: [role, company, descriptor, bullets, startYear, startMonth, endYear, endMonth, current]
+                      properties:
+                        role: &entryTitle { type: string, maxLength: 200 }
+                        company: *entryTitle
+                        descriptor: { type: string, maxLength: 300 }
+                        bullets: &entryText { type: string, maxLength: 10000 }
+                        startYear: &entryYear { type: integer, nullable: true, minimum: 1900, maximum: 2100 }
+                        startMonth: &entryMonth { type: integer, nullable: true, minimum: 1, maximum: 12 }
+                        endYear: *entryYear
+                        endMonth: *entryMonth
+                        current: { type: boolean }
+                - properties:
+                    section: { enum: [projects] }
+                    entry:
+                      type: object
+                      additionalProperties: false
+                      required: [name, link, bullets, startYear, startMonth, endYear, endMonth, current]
+                      properties:
+                        name: *entryTitle
+                        link: &entryLink { type: string, maxLength: 500 }
+                        bullets: *entryText
+                        startYear: *entryYear
+                        startMonth: *entryMonth
+                        endYear: *entryYear
+                        endMonth: *entryMonth
+                        current: { type: boolean }
+                - properties:
+                    section: { enum: [education] }
+                    entry:
+                      type: object
+                      additionalProperties: false
+                      required: [degree, school, notes, startYear, startMonth, endYear, endMonth, current]
+                      properties:
+                        degree: *entryTitle
+                        school: *entryTitle
+                        notes: *entryText
+                        startYear: *entryYear
+                        startMonth: *entryMonth
+                        endYear: *entryYear
+                        endMonth: *entryMonth
+                        current: { type: boolean }
+                - properties:
+                    section: { enum: [certifications] }
+                    entry:
+                      type: object
+                      additionalProperties: false
+                      required: [name, issuer, credentialId, link, year, month, expiryYear, expiryMonth]
+                      properties:
+                        name: *entryText
+                        issuer: *entryTitle
+                        credentialId: *entryTitle
+                        link: *entryLink
+                        year: *entryYear
+                        month: *entryMonth
+                        expiryYear: *entryYear
+                        expiryMonth: *entryMonth
+                - properties:
+                    section: { enum: [publications] }
+                    entry:
+                      type: object
+                      additionalProperties: false
+                      required: [citation, link]
+                      properties:
+                        citation: *entryText
+                        link: *entryLink
+      responses: &entryWrite
+        '204': { description: Applied or replayed. Reload draft history and profile data. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/mobile/v1/applications/{id}/draft-profile-pull:
+    parameters: *entryParams
+    get:
+      operationId: draftProfilePullChoices
+      summary: Review missing built-in entries and changed details from the live profile
+      security: [{ bearerAuth: [] }]
+      responses: *entryRead
+    post:
+      operationId: pullDraftProfileEntry
+      summary: Add a missing entry or refresh its details while keeping current draft text
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, unitId]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                unitId: &entryUnit { type: string, minLength: 1, maxLength: 200 }
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/draft-profile-push:
+    parameters: *entryParams
+    get:
+      operationId: draftProfilePushChoices
+      summary: Review eligible draft-only entries with their current wording
+      security: [{ bearerAuth: [] }]
+      responses: *entryRead
+    post:
+      operationId: pushDraftProfileEntry
+      summary: Insert a single draft-only entry into the shared profile without overwriting existing rows
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, share, unitId]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                share: *entryConfirm
+                unitId: *entryUnit
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-custom-sections:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }

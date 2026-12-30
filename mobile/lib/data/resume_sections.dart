@@ -1,5 +1,29 @@
 part of 'live_api.dart';
 
+typedef DraftEntryAccess = ({bool add, bool pull, bool push});
+const noDraftEntries = (add: false, pull: false, push: false);
+
+enum DraftEntryAction {
+  add('draft-entries', 'Add a résumé entry'),
+  pull('draft-profile-pull', 'Update from profile'),
+  push('draft-profile-push', 'Copy to shared profile');
+
+  const DraftEntryAction(this.path, this.label);
+  final String path, label;
+  bool enabled(DraftEntryAccess a) => switch (this) {
+    add => a.add,
+    pull => a.pull,
+    push => a.push,
+  };
+}
+
+typedef DraftEntryChoice = ({
+  String key,
+  String name,
+  String mode,
+  String detail,
+});
+
 typedef ResumeSectionRow = ({
   String key,
   String name,
@@ -17,6 +41,81 @@ typedef ResumeSections = ({
 });
 
 extension LiveResumeSections on LiveApi {
+  Future<({String revision, List<DraftEntryChoice> choices})> draftEntryChoices(
+    Device device,
+    String profile,
+    String app,
+    DraftEntryAction action,
+  ) async {
+    final data = await _request(
+      'GET',
+      'applications/${Uri.encodeComponent(app)}/${action.path}',
+      device: device,
+      query: {'profileId': profile},
+      expectedStatuses: {200},
+    );
+    _expectProjectionFields(data, {
+      'profileId',
+      'applicationId',
+      'revision',
+      'choices',
+    });
+    final revision = _requiredProjectionString(data, 'revision');
+    if (data['profileId'] != profile ||
+        data['applicationId'] != app ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(revision) ||
+        data['choices'] is! List) {
+      throw const FormatException('Invalid draft preview.');
+    }
+    final seen = <String>{};
+    final choices = <DraftEntryChoice>[];
+    for (final row in data['choices'] as List) {
+      if (row is! Json) {
+        throw const FormatException();
+      }
+      final manual = action == DraftEntryAction.add;
+      _expectProjectionFields(row, {
+        'key',
+        'name',
+        if (!manual) 'format',
+        if (!manual && row.containsKey('detail')) 'detail',
+      });
+      final key = _requiredProjectionString(row, 'key');
+      final mode = manual ? 'NEW' : _requiredProjectionString(row, 'format');
+      if (!seen.add(key) ||
+          key.length > 200 ||
+          switch (action) {
+            DraftEntryAction.add => !const {
+              'experience',
+              'volunteering',
+              'projects',
+              'education',
+              'certifications',
+              'publications',
+            }.contains(key),
+            DraftEntryAction.pull => mode != 'ADD' && mode != 'UPDATE',
+            DraftEntryAction.push =>
+              mode != 'SHARE' || row['detail'] is! String,
+          }) {
+        throw const FormatException('Invalid draft entry.');
+      }
+      choices.add((
+        key: key,
+        name: _requiredProjectionString(row, 'name'),
+        mode: mode,
+        detail: row['detail'] as String? ?? '',
+      ));
+    }
+    return (revision: revision, choices: choices);
+  }
+
+  Future<void> saveDraftEntry(
+    Device device,
+    String profile,
+    String app,
+    DraftEntryAction action,
+    Json body,
+  ) => _saveDraftPreference(device, profile, app, action.path, body);
   Future<
     ({
       String revision,

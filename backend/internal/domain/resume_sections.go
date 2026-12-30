@@ -34,6 +34,7 @@ type DraftSectionChoice struct {
 	Key    string `json:"key"`
 	Name   string `json:"name"`
 	Format string `json:"format,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type SectionOperation string
@@ -42,6 +43,9 @@ const (
 	ImportSection SectionOperation = "draftSectionAddition"
 	CreateSection SectionOperation = "draftCustomSection"
 	AddCustomItem SectionOperation = "draftCustomItem"
+	AddEntry      SectionOperation = "draftEntry"
+	PullEntry     SectionOperation = "draftProfilePull"
+	PushEntry     SectionOperation = "draftProfilePush"
 )
 
 type DraftSectionChoices struct {
@@ -56,6 +60,9 @@ type DraftSectionAddition struct {
 	Section  string              `json:"section"`
 	Confirm  bool                `json:"confirm"`
 	Custom   *DraftCustomSection `json:"custom,omitempty"`
+	Entry    JSONObject          `json:"entry,omitempty"`
+	UnitID   string              `json:"unitId,omitempty"`
+	Share    bool                `json:"share,omitempty"`
 }
 
 type DraftCustomSection struct {

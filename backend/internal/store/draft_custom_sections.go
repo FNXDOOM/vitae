@@ -95,8 +95,7 @@ func customItemChoices(doc *DocumentRenderContext) ([]domain.DraftSectionChoice,
 	return choices, nil
 }
 
-func (w *documentWrite) writeCustomItem(profile snapshotProfile, c domain.DraftCustomSection, key string) error {
-	before := currentCopy(w.frozen)
+func (w *documentWrite) beginOwnedEdit(profile snapshotProfile, before versionCopy) error {
 	if before.Own {
 		held, ok := validSnapshotCopyJSON(w.frozen.Raw)
 		if !ok || held.object["themes"] != nil {
@@ -112,7 +111,12 @@ func (w *documentWrite) writeCustomItem(profile snapshotProfile, c domain.DraftC
 			return ErrConflict
 		}
 	}
-	if err := w.beginDraftParts(); err != nil {
+	return w.beginDraftParts()
+}
+
+func (w *documentWrite) writeCustomItem(profile snapshotProfile, c domain.DraftCustomSection, key string) error {
+	before := currentCopy(w.frozen)
+	if err := w.beginOwnedEdit(profile, before); err != nil {
 		return err
 	}
 	var id string
@@ -165,24 +169,28 @@ func (w *documentWrite) writeCustomItem(profile snapshotProfile, c domain.DraftC
 		detail = "Added an item to " + s.Title
 		held := &profile.CustomSections[index]
 		held.Items = append(slices.Clone(held.Items), section.Items[0])
-		if err := w.insertCustomUnit(profile, key, units[0]); err != nil {
+		if err := w.insertSectionUnit(profile, key, units[0]); err != nil {
 			return err
 		}
 	}
 	after := versionCopy{Own: true, Profile: &profile, Edited: before.Edited, Added: append(added, "custom-item:"+i.ID)}
+	return w.finishOwnedEdit(before, after, detail, false)
+}
+
+func (w *documentWrite) finishOwnedEdit(before, after versionCopy, detail string, trimChanged bool) error {
 	if err := w.restoreApplication(&after, false, nil); err != nil {
 		return err
 	}
-	raw, err = json.Marshal(w.units)
+	raw, err := json.Marshal(w.units)
 	if err != nil || len(raw)+len(w.frozen.Raw)+len(w.rawTrimmed.Raw) > 16<<20 || rewriteUnits(raw) == nil {
 		return ErrConflict
 	}
 	state := w.state()
 	state["copyBefore"], state["copy"] = before, after
-	return w.finish(domain.VersionCauseByHand, detail, state, true, false)
+	return w.finish(domain.VersionCauseByHand, detail, state, true, trimChanged)
 }
 
-func (w *documentWrite) insertCustomUnit(profile snapshotProfile, key string, unit domain.DocumentUnit) error {
+func (w *documentWrite) insertSectionUnit(profile snapshotProfile, key string, unit domain.DocumentUnit) error {
 	targets := profile.resumeTargets()
 	at := len(w.units)
 	for j, held := range w.units {

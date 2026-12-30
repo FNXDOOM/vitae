@@ -45,6 +45,7 @@ class LiveDocumentsView extends StatefulWidget {
     this.addSection = false,
     this.createSection = false,
     this.addItem = false,
+    this.entries = noDraftEntries,
     this.draftName = 'Draft résumé',
     this.pdfOutput = const PdfOutput(),
     this.gmail = false,
@@ -83,6 +84,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool styles;
   final bool appearance, changeAppearance;
   final bool sections, changeSections, addSection, createSection, addItem;
+  final DraftEntryAccess entries;
   final String draftName;
   final PdfOutput pdfOutput;
   final bool gmail;
@@ -1589,6 +1591,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     final add = widget.addSection;
     final create = widget.createSection;
     final item = widget.addItem;
+    final entries = widget.entries;
     bool current() =>
         mounted &&
         generation == _scopeGeneration &&
@@ -1598,6 +1601,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         widget.addSection == add &&
         widget.createSection == create &&
         widget.addItem == item &&
+        widget.entries == entries &&
         (!writable || _canStartAI);
     if (!current() || _reading) return;
     var attempted = false;
@@ -1614,6 +1618,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           addSection: add,
           createSection: create,
           addItem: item,
+          entries: entries,
           current: current,
           onWrite: () {
             attempted = true;
@@ -1622,7 +1627,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ),
     );
     if (attempted && current()) {
-      if (add || create || item) {
+      if (add || create || item || entries != noDraftEntries) {
         _refreshAllDocuments();
       } else {
         _refreshAppearance();

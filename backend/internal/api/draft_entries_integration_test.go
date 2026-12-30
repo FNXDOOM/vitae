@@ -1,0 +1,182 @@
+//go:build integration
+
+package api
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
+	"github.com/FNXDOOM/vitae/backend/internal/storetest"
+)
+
+func TestDraftEntryOmissions(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	e.server.config.GoDocumentWrites, e.server.config.DraftSections, e.server.config.DraftProfilePull = true, true, true
+	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('held','profile-2','Shared name','Shared text',?)`, db.Now)
+	db.Exec(`UPDATE "Application" SET frozen='{"profile":{"basics":{},"projects":[{"id":"held","name":"Own name","bullets":"Own text","skillIds":[]}]},"edited":["project:held"],"added":[]}',sections='{"order":[],"off":["projects","summary"]}' WHERE id='app-other'`)
+	db.Exec(`UPDATE "Document" SET units='[]',trimmed='[{"kind":"unit","index":0,"unit":{"id":"project:held","label":"Own name","text":"Omitted"}}]' WHERE id='doc-other'`)
+	const path = "/api/mobile/v1/applications/app-other/draft-profile-pull?profileId=profile-2"
+	writer := bearer(e.issueToken(t, false))
+	r := e.request(t, "GET", path, nil, writer)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), "Own name") || strings.Contains(r.Body.String(), "Own text") {
+		t.Fatal("manual details", r.Code, r.Body)
+	}
+	writer["Idempotency-Key"] = "reinstate-own-project"
+	body := map[string]any{"unitId": "project:held", "confirm": true, "revision": decodeBody[domain.DraftSectionChoices](t, r).Revision}
+	if r := e.request(t, "POST", path, body, writer); r.Code != 204 {
+		t.Fatal("reinstate", r.Code, r.Body)
+	}
+	var ok bool
+	if err := db.DB.QueryRow(`SELECT CAST(frozen AS TEXT) LIKE '%Own name%' AND CAST(units AS TEXT) LIKE '%Shared text%' AND CAST(units AS TEXT) LIKE '%Own name%' AND trimmed IS NULL AND CAST(sections AS TEXT) NOT LIKE '%projects%' AND CAST(sections AS TEXT) LIKE '%summary%' FROM "Application" a JOIN "Document" d ON a.id=d."applicationId" WHERE d.id='doc-other'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("manual details, omission or layout lost", err)
+	}
+}
+
+func TestDraftEntries(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	const entries = "draft-entries"
+	const push = "draft-profile-push"
+	const pull = "draft-profile-pull"
+	path := func(op string) string { return "/api/mobile/v1/applications/app-other/" + op + "?profileId=profile-2" }
+	for _, op := range []string{entries, push, pull} {
+		for _, m := range []string{"GET", "POST"} {
+			if e.request(t, m, path(op), nil, nil).Code != 404 {
+				t.Fatal("disabled", op)
+			}
+		}
+	}
+	c := &e.server.config
+	c.DraftSections, c.GoDocumentWrites, c.DraftEntries, c.DraftProfilePush, c.DraftProfilePull = true, true, true, true, true
+	writer, reader := bearer(e.issueToken(t, false)), bearer(e.issueToken(t, true))
+	for _, op := range []string{entries, push, pull} {
+		if r := e.request(t, "GET", strings.Replace(path(op), "profile-2", "profile-1", 1), nil, writer); r.Code != 404 {
+			t.Fatal("foreign profile", op, r.Code)
+		}
+	}
+	preview := func(op string) domain.DraftSectionChoices {
+		t.Helper()
+		r := e.request(t, "GET", path(op), nil, writer)
+		if r.Code != 200 {
+			t.Fatal(op, r.Code, r.Body)
+		}
+		return decodeBody[domain.DraftSectionChoices](t, r)
+	}
+	post := func(op, key string, b map[string]any, code int, replay bool) {
+		t.Helper()
+		writer["Idempotency-Key"] = "draft-entries-" + key
+		r := e.request(t, "POST", path(op), b, writer)
+		if r.Code != code || (r.Header().Get("Idempotency-Replayed") == "true") != replay {
+			t.Fatal(op, key, r.Code, r.Body)
+		}
+	}
+	for _, section := range []string{"experience", "volunteering", "projects", "education", "certifications", "publications"} {
+		entry := map[string]any{"startYear": 2022, "startMonth": nil, "endYear": nil, "endMonth": nil, "current": true}
+		switch section {
+		case "experience", "volunteering":
+			entry["role"], entry["company"], entry["descriptor"], entry["bullets"] = "Mentor", section, "", "- Guided"
+		case "projects":
+			entry["name"], entry["link"], entry["bullets"] = "Studio", "", "- Built"
+		case "education":
+			entry["school"], entry["degree"], entry["notes"] = "College", "BA", "Studied"
+		case "certifications":
+			entry = map[string]any{"name": "Award", "issuer": "Guild", "link": "", "credentialId": "", "year": 2020, "month": nil, "expiryYear": nil, "expiryMonth": nil}
+		case "publications":
+			entry = map[string]any{"citation": "Paper", "link": ""}
+		}
+		body := map[string]any{"revision": preview(entries).Revision, "confirm": true, "section": section, "entry": entry}
+		if e.request(t, "POST", path(entries), body, reader).Code != 403 {
+			t.Fatal("reader")
+		}
+		entry["id"] = "not-allowed"
+		post(entries, section, body, 400, false)
+		delete(entry, "id")
+		post(entries, section, body, 204, false)
+		post(entries, section, body, 204, true)
+	}
+	choices := preview(push)
+	if len(choices.Choices) != 6 {
+		t.Fatal("export choices", choices)
+	}
+	versions, err := db.Store.ListDocumentVersions(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil || len(versions) < 7 {
+		t.Fatal("missing entry versions", err)
+	}
+	beforeSharing := versions[0].ID
+	blocked := map[string]any{"unitId": choices.Choices[0].Key, "confirm": true, "share": true, "revision": choices.Revision}
+	db.SeedJob(storetest.JobFixture{ID: "entry-writer", ApplicationID: "app-other", Key: "batch", Type: "write-documents", Input: `{}`})
+	post(push, "blocked", blocked, 409, false)
+	db.Exec(`UPDATE "Job" SET status='DONE' WHERE id='entry-writer'`)
+	db.Exec(`UPDATE "Profile" SET summary='Changed before sharing' WHERE id='profile-2'`)
+	post(push, "blocked", blocked, 409, false)
+	var shared int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "Experience" WHERE role='Mentor'`).Scan(&shared); err != nil || shared != 0 {
+		t.Fatal("premature share", err)
+	}
+	for _, choice := range choices.Choices {
+		b := map[string]any{"unitId": choice.Key, "confirm": true, "revision": preview(push).Revision}
+		post(push, choice.Key, b, 400, false)
+		b["share"] = true
+		if e.request(t, "POST", path(push), b, reader).Code != 403 {
+			t.Fatal("read-only export")
+		}
+		post(push, choice.Key, b, 204, false)
+		post(push, choice.Key, b, 204, true)
+	}
+	if len(preview(push).Choices) != 0 {
+		t.Fatal("duplicate export")
+	}
+	var n int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "Experience" WHERE "profileId"='profile-2' AND role='Mentor' AND bullets='Guided' AND volunteering=true`).Scan(&n); err != nil || n != 1 {
+		t.Fatal("volunteer", err, n)
+	}
+	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('sync-project','profile-2','First','Original',?)`, db.Now)
+	b := map[string]any{"unitId": "project:sync-project", "confirm": true, "revision": preview(pull).Revision}
+	db.Exec(`UPDATE "Project" SET name='Changed' WHERE id='sync-project'`)
+	post(pull, "import", b, 409, false)
+	b["revision"] = preview(pull).Revision
+	post(pull, "import", b, 204, false)
+	post(pull, "import", b, 204, true)
+	db.Exec(`UPDATE "Project" SET name='Latest',bullets='Replace nothing' WHERE id='sync-project'`)
+	b["revision"] = preview(pull).Revision
+	post(pull, "refresh", b, 204, false)
+	var frozen, units string
+	if err := db.DB.QueryRow(`SELECT CAST(frozen AS TEXT),CAST(units AS TEXT) FROM "Application" a JOIN "Document" d ON a.id=d."applicationId" WHERE d.id='doc-other'`).Scan(&frozen, &units); err != nil || !strings.Contains(frozen, "Latest") || !strings.Contains(units, "Original") || strings.Contains(units, "Replace nothing") {
+		t.Fatal("refresh lost tailored wording", err)
+	}
+	for _, choice := range preview(pull).Choices {
+		if choice.Key == "project:sync-project" {
+			t.Fatal("unchanged profile still offered")
+		}
+	}
+	d, err := db.Store.GetDocument(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Store.GetApplication(t.Context(), "app-other", "profile-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions, err = db.Store.ListDocumentVersions(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer["Idempotency-Key"] = "restore-draft-before-share"
+	restore := map[string]any{"documentId": d.ID, "expectedApplicationRevision": a.UpdatedAt, "expectedDocumentRevision": d.UpdatedAt, "expectedLatestVersionId": versions[0].ID, "change": map[string]string{"operation": "restore", "versionId": beforeSharing}}
+	if r := e.request(t, "POST", path("documents/RESUME/changes"), restore, writer); r.Code != 200 {
+		t.Fatal("restore", r.Code, r.Body)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "Experience" WHERE "profileId"='profile-2' AND role='Mentor'`).Scan(&shared); err != nil || shared != 2 || len(preview(push).Choices) != 0 {
+		t.Fatal("restore removed shared records or enabled duplicate sharing", err)
+	}
+	db.Exec(`UPDATE "Application" SET "sentAt"=? WHERE id='app-other'`, db.Now)
+	for _, op := range []string{entries, push, pull} {
+		if r := e.request(t, "GET", path(op), nil, writer); r.Code != 404 {
+			t.Fatal("sent copy", op, r.Code)
+		}
+	}
+}
