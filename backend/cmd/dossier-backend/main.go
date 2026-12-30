@@ -88,6 +88,9 @@ func run() (err error) {
 		if configuration.EmailWriting {
 			database = database.WithEmailWriting()
 		}
+		if configuration.Requirements && !configuration.IndependentDocumentAI {
+			database = database.WithRequirements(nil)
+		}
 		if configuration.MessageWriting {
 			database = database.WithMessageWriting()
 		}
@@ -133,17 +136,20 @@ func run() (err error) {
 				concurrency = 1
 			}
 		}
-		if score {
+		if score || configuration.Requirements && configuration.IndependentDocumentAI {
 			selection, scoreErr := factory.ScoringConfig(startupContext)
 			if scoreErr != nil {
-				return fmt.Errorf("configure position scoring: %w", scoreErr)
+				return fmt.Errorf("configure scoring: %w", scoreErr)
 			}
 			if selection.Scorer != "AI" {
-				return fmt.Errorf("independent position scoring currently requires the AI scorer")
+				return fmt.Errorf("independent scoring currently requires the AI scorer")
 			}
 			if selection.Provider.Kind == ai.Local || selection.Provider.Kind == ai.LMStudio {
 				concurrency = 1
 			}
+		}
+		if configuration.Requirements && configuration.IndependentDocumentAI {
+			database = database.WithRequirements(factory.RequirementScorerReady)
 		}
 		worker, err = jobs.NewUnitWorker(database, factory.Generate, concurrency, time.Second)
 		if err != nil {

@@ -25,6 +25,9 @@ info:
     Message drafting requires DOSSIER_GO_MESSAGE_WRITING and Web document AI.
     Recover via GET /api/mobile/v1/applications/{id}/message-writing
     with the same session and idempotency key. No delivery occurs.
+    Requirements checks require DOSSIER_GO_REQUIREMENTS and Web document AI.
+    GET /api/mobile/v1/applications/{id}/requirements-check uses the original
+    session and request key. Read the resulting match from activity.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

@@ -60,6 +60,14 @@ The revision includes the application clock and all six legacy message fields. T
 
 After a lost response, choose **Retry change** to repeat the exact request or **Refresh** to check the saved date. To roll back, disable `DOSSIER_GO_INTERVIEW_DATE` and restart. Keep application dates, rounds and receipts. Google Calendar scheduling remains separate.
 
+### Check application requirements
+
+`DOSSIER_GO_REQUIREMENTS=true` adds **Check requirements** or **Check again** under **Notes, interviews and history**. Enable activity, standalone document AI and document AI lookup. Browser clients also require `DOSSIER_GO_WEB_DOCUMENT_AI`. Use the AI scorer; other scoring services remain on the retained implementation. The position search worker is independent. Keep the legacy worker stopped.
+
+Choose job levels for the current profile and save the posting first. Confirm each check. Even for sent applications, the scoring provider receives the live scoring profile and posting. The check leaves frozen copies, documents, posting scores and profile skills unchanged. A valid nonempty result replaces the previous match atomically. Changes to the posting, prior match, scoring profile or saved provider settings invalidate outstanding work. PostgreSQL can return a conflict during concurrent profile or job writes.
+
+After a lost response, reopen activity on the original pairing or browser session. **Find requirements request** and **Check requirements status** use the original key. Never start another check to resolve an unknown outcome. For rollback, drain the worker, keep the flag, activity, document AI lookup and document AI status enabled for recovery, then disable the flag and restart. Preserve matches, attempts and receipts.
+
 ### Draft a follow-up or offer reply
 
 Enable `DOSSIER_GO_MESSAGE_WRITING` with `DOSSIER_GO_MESSAGE_DRAFTS`, `DOSSIER_GO_DOCUMENT_AI_LOOKUP` and standalone document AI execution. Web clients also require `DOSSIER_GO_WEB_DOCUMENT_AI`. Keep legacy job processing stopped. In **Saved message**, writable clients can request a follow-up in Sent or Screening, or accept, negotiate or decline in Offer. A user can draft a follow-up before the legacy quiet-period reminder. There is no automatic request. Confirm before replacing an existing draft. No mail is sent and no contact is recorded.

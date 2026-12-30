@@ -263,6 +263,13 @@ void main() {
         await tap(t, find.text('Check checklist status'));
       }
       await wait(t, find.text('Review the job'));
+      await tap(t, find.text('Check requirements'));
+      await tap(t, find.text('Run check'));
+      await tap(t, find.text('Check requirements status'));
+      if (find.text('Check requirements status').evaluate().isNotEmpty) {
+        await tap(t, find.text('Check requirements status'));
+      }
+      await wait(t, find.text('1 of 2 requirements covered'));
     });
     testWidgets('Standalone: record a follow-up sent elsewhere', (t) async {
       await launch(t);

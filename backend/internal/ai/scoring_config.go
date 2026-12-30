@@ -41,6 +41,10 @@ func scoringSelection(values map[string]string, environment func(string) string)
 func (factory *UnitFactory) ScoringConfig(ctx context.Context) (SelectedScorerConfig,error) {
 	values,err:=factory.Store.UnitSettings(ctx)
 	if err!=nil{return SelectedScorerConfig{},err}
+	return factory.scoringConfig(values)
+}
+
+func (factory *UnitFactory) scoringConfig(values map[string]string) (SelectedScorerConfig,error) {
 	selected,err:=scoringSelection(values,factory.Getenv)
 	if err!=nil{return SelectedScorerConfig{},err}
 	if selected!="AI" {return SelectedScorerConfig{Scorer:selected},nil}
@@ -62,6 +66,11 @@ func (factory *UnitFactory) ScoringConfig(ctx context.Context) (SelectedScorerCo
 	}
 	if err:=config.Ready();err!=nil{return SelectedScorerConfig{Scorer:selected},err}
 	return SelectedScorerConfig{Scorer:selected,Provider:config},nil
+}
+
+func (factory *UnitFactory) RequirementScorerReady(settings map[string]string) bool {
+	config, err := factory.scoringConfig(settings)
+	return err == nil && config.Scorer == "AI"
 }
 
 // ScoreReady is a local configuration/scorer check, never a live model call.

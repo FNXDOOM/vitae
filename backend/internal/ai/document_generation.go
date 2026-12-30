@@ -23,6 +23,31 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	if execution.Operation == store.DocumentAsk && (!factory.DocumentQuestions || execution.Scope.Kind != store.QuestionScope || execution.Original != nil) {
 		return store.DocumentAnswer{}, store.ErrConflict
 	}
+	if execution.Operation == store.CheckRequirements {
+		if execution.Scope.Kind != store.RequirementsScope || execution.SourceFingerprint == "" {
+			return store.DocumentAnswer{}, store.ErrConflict
+		}
+		selection, err := factory.scoringConfig(execution.RequirementSettings())
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		if selection.Scorer != "AI" {
+			return store.DocumentAnswer{}, fmt.Errorf("%s: unsupported scorer", ErrConfiguration)
+		}
+		score := store.MobileScoreExecution{Scorer: "AI"}
+		candidate, err := scoringProfileState(score, execution.Scoring, time.Now().UTC())
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		if err := before(ctx, execution); err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		answer, err := scoreMobilePosition(ctx, factory.createProvider(selection.Provider), score, execution.Scoring, candidate)
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		return store.DocumentAnswer{PromptVersion: answer.ScoredWith, Requirements: answer.Fit.Breakdown.Requirements}, nil
+	}
 	var refinement RefinementInput
 	if execution.Operation == store.DocumentRefineSet {
 		approved, err := execution.SetWording()

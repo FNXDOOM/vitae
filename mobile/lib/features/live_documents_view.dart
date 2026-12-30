@@ -359,6 +359,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     RegenerationKind.question ||
     RegenerationKind.documentSet ||
     RegenerationKind.message ||
+    RegenerationKind.requirements ||
     RegenerationKind.interview => throw StateError(
       'This request has no single document.',
     ),
@@ -1010,6 +1011,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       saved.scope.kind != RegenerationKind.interview &&
+      saved.scope.kind != RegenerationKind.requirements &&
       saved.scope.kind != RegenerationKind.message &&
       widget.documentAIStatusEnabled &&
       (saved.scope.kind != RegenerationKind.documentSet ||
@@ -1940,6 +1942,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           Text(switch (record.phase) {
             _ when record.scope.kind == RegenerationKind.message =>
               'Check your draft request in Saved message.',
+            _ when record.scope.kind == RegenerationKind.requirements =>
+              'Check your requirements request in Notes, interviews and history.',
             _ when record.scope.kind == RegenerationKind.interview =>
               'Check interview preparation in Notes, interviews and history.',
             _

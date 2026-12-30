@@ -256,6 +256,7 @@ paths:
                 required: [profileId, applicationId, revision, events, notes, rounds]
                 properties:
                   historyAfter: {type: string, description: Present when older entries are available.}
+                  requirementsCheck: {type: string, enum: [READY, LEVELS_REQUIRED], description: Available on the first page for writable clients with a saved posting and requirements execution enabled.}
                   profileId: { type: string }
                   applicationId: { type: string }
                   revision: { type: string, format: date-time }
@@ -2698,6 +2699,48 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/mobile/v1/applications/{id}/requirements-check:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+    get:
+      tags: [Mobile]
+      summary: Recover a requirements check by its original key
+      description: Requires activity.requirementsStatus and the original active pairing or browser session. A missing receipt leaves the outcome unresolved.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Mobile]
+      summary: Check a saved posting against the current profile
+      description: Requires activity.checkRequirements and the AI scorer. The current match remains until a nonempty valid replacement commits. Read the updated match from activity.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedApplicationRevision, confirm]
+              properties:
+                expectedApplicationRevision: { type: string, format: date-time }
+                confirm: { type: boolean, enum: [true] }
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '202': { $ref: '#/components/responses/DocumentAI' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { description: Job expired. Review the saved match. }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/message-writing:

@@ -205,6 +205,25 @@ func TestTargetedRefinementRequiresChatAndWorker(t *testing.T) {
 	}
 }
 
+func TestRequirementsGate(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:synthetic.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_ACTIVITY": "true", "DOSSIER_GO_DOCUMENT_AI_STATUS": "true", "DOSSIER_GO_DOCUMENT_AI_LOOKUP": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.Requirements {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_REQUIREMENTS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.Requirements || cfg.IndependentDocumentAI {
+		t.Fatal("recovery only", err)
+	}
+	for _, flag := range []string{"DOSSIER_GO_STANDALONE", "DOSSIER_GO_ACTIVITY", "DOSSIER_GO_DOCUMENT_AI_LOOKUP", "DOSSIER_GO_DOCUMENT_AI_STATUS"} {
+		delete(env, flag)
+		if _, err := parse(); err == nil {
+			t.Fatal("enabled without", flag)
+		}
+		env[flag] = "true"
+	}
+}
+
 func TestMessageWritingGate(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:synthetic.db", "DOSSIER_SECRET": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DOSSIER_PASSWORD": "synthetic-password-hash", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_MESSAGE_DRAFTS": "true", "DOSSIER_GO_DOCUMENT_AI_STATUS": "true", "DOSSIER_GO_DOCUMENT_AI_LOOKUP": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

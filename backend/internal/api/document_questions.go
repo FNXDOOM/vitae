@@ -40,6 +40,18 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 	s.composerRequest(w, r, action)
 }
 
+func (s *Server) requirementsAllowed(method string) bool {
+	return s.config.Requirements && s.config.Activity && s.documentLookupReady() && (method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
+}
+
+func (s *Server) requirementsCheck(w http.ResponseWriter, r *http.Request) {
+	if !s.requirementsAllowed(r.Method) || !s.documentClientAllowed(identityFrom(r)) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	s.composerRequest(w, r, "requirements-check")
+}
+
 func (s *Server) messageWritingAllowed(method string) bool {
 	return s.config.Standalone && s.config.MessageDrafts && s.config.MessageWriting && s.documentLookupReady() && (method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
 }
@@ -76,7 +88,9 @@ func (s *Server) composerRequest(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	scope := domain.DocumentJobScope{ApplicationID: app, ProfileID: profile, TokenID: identity.ID, Kind: store.QuestionScope}
-	if action == "changes" {
+	if action == "requirements-check" {
+		scope.Kind = store.RequirementsScope
+	} else if action == "changes" {
 		scope.Kind = store.DocumentSetScope
 	} else if action == "interview-preparation" {
 		scope.Kind = store.InterviewScope
@@ -99,6 +113,14 @@ func (s *Server) composerRequest(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	var revision, text string
+	if action == "requirements-check" {
+		if len(fields) != 2 || string(fields["confirm"]) != "true" || json.Unmarshal(fields["expectedApplicationRevision"], &revision) != nil {
+			s.writeValidationError(w, r, map[string]string{"requirements": "Confirm the application revision and current profile check."})
+			return
+		}
+		s.startDocumentJob(w, r, store.DocumentStartRequest{Scope: scope, Operation: string(store.CheckRequirements), ExpectedRevision: revision, IdempotencyKey: keys[0], Now: now})
+		return
+	}
 	if action == "message-writing" {
 		var cmd store.MessageCommand
 		draft := fields["draftRevision"]

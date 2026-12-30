@@ -119,6 +119,7 @@ typedef ActivityEntry = ({
 });
 typedef ActivityPrep = ({String text, String why, bool done, String? doneAt});
 typedef ActivityData = ({
+  String? requirementsCheck,
   String? historyAfter,
   String revision,
   List<ActivityEntry> entries,
@@ -316,6 +317,7 @@ enum RegenerationKind {
   email('EMAIL'),
   documentSet('DOCUMENT_SET'),
   interview('INTERVIEW_PREP'),
+  requirements('REQUIREMENTS'),
   message('MESSAGE_DRAFT'),
   question('QUESTION');
 
@@ -342,6 +344,7 @@ enum RegenerationKind {
     return switch (this) {
       RegenerationKind.question ||
       RegenerationKind.interview ||
+      RegenerationKind.requirements ||
       RegenerationKind.message ||
       RegenerationKind.documentSet ||
       RegenerationKind.email => false,
@@ -1525,6 +1528,7 @@ class LiveApi {
       revision: data['revision'] as String,
       entries: entries,
       historyAfter: continuation,
+      requirementsCheck: data['requirementsCheck'] as String?,
       nextRound: nextRound,
       skillRoles: {
         for (final role in (data['skillRoles'] as List? ?? const []))
@@ -2959,6 +2963,31 @@ class LiveApi {
       throw const FormatException('Invalid chat page.');
     }
     return (items: items, before: next);
+  }
+
+  Future<DocumentAIResult> checkRequirements(
+    Device device,
+    String profile,
+    String applicationId,
+    String key, {
+    String? revision,
+  }) async {
+    if (!RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
+      throw const FormatException('Invalid requirements request.');
+    }
+    return DocumentAIResult(
+      await _request(
+        revision == null ? 'GET' : 'POST',
+        'applications/${Uri.encodeComponent(applicationId)}/requirements-check',
+        device: device,
+        query: {'profileId': profile},
+        headers: {'Idempotency-Key': key},
+        body: revision == null
+            ? null
+            : {'expectedApplicationRevision': revision, 'confirm': true},
+        expectedStatuses: revision == null ? const {200} : const {200, 202},
+      ),
+    );
   }
 
   Future<DocumentAIResult> interviewPreparation(

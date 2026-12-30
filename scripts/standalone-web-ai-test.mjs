@@ -162,6 +162,17 @@ try {
   }
   if (outcome !== "DONE") throw Error(`Checklist did not finish: ${outcome}`);
   await page.getByRole("checkbox", { name: /Review the job.*From the posting/s, checked: false }).waitFor({ timeout: 10000 });
+  await click("Check requirements");
+  const check = method => page.waitForResponse(r => r.url().includes("/app-sent/requirements-check?") && r.request().method() === method, { timeout: 12000 });
+  const [started] = await Promise.all([check("POST"), click("Run check")]);
+  const headers = started.request().headers();
+  if (started.status() !== 202 || !headers["idempotency-key"] || headers["x-vitae-web-session"] !== scope) throw Error("Invalid requirements request");
+  for (let i = 0; i < 4; i++) {
+    const [result] = await Promise.all([check("GET"), click("Check requirements status")]);
+    if (result.request().headers()["idempotency-key"] !== headers["idempotency-key"]) throw Error("Requirements key changed");
+    if ((await result.json()).status === "DONE") break;
+  }
+  await button("1 of 2 requirements covered").waitFor({ timeout: 10000 });
   if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
 } finally {
   await browser.close();

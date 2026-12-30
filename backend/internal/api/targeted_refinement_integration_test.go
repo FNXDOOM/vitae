@@ -40,6 +40,14 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 		}
 		calls.Add(1)
 		raw, err := io.ReadAll(r.Body)
+		if strings.Contains(string(raw), "You judge how well a job posting") {
+			if err != nil || strings.Contains(string(raw), "PRIVATE-") || !strings.Contains(string(raw), "Design tools") {
+				t.Error("incorrect scoring context")
+			}
+			answer := `{"requirements":[{"line":0,"kind":"must","covered":true,"evidence":"Your portfolio","skill":"Design"},{"line":1,"kind":"nice","covered":false,"evidence":"","skill":"Dutch"}],"work":{"level":3,"reason":"Design experience"},"extra":{"level":1,"reason":""},"education":{"level":2,"reason":""},"seniority":{"fit":"fits","reason":""},"location":{"fit":"fits","reason":""},"thin":false}`
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}, "finish_reason": "stop"}}})
+			return
+		}
 		if strings.Contains(string(raw), "You write one short email") {
 			if err != nil || strings.Contains(string(raw), "PRIVATE-") || strings.Contains(string(raw), "@example.invalid") || !strings.Contains(string(raw), "The candidate:") {
 				t.Error("message prompt privacy")
@@ -134,6 +142,10 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 	factory.Getenv = func(string) string { return "" }
 	factory.TargetedRefinement = true
 	factory.DocumentQuestions = questions
+	if e.server.config.Requirements {
+		e.database.Store = e.database.Store.WithRequirements(factory.RequirementScorerReady)
+		e.server.store = e.database.Store
+	}
 	worker, err := jobs.NewUnitWorker(e.database.Store, factory.Generate, 1, 20*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)

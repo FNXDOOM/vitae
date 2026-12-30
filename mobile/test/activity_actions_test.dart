@@ -98,6 +98,87 @@ Future<void> _show(
 
 void main() {
   testWidgets(
+    'requirements recovery keeps the original key across restart and read-only access',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      var posts = 0, gets = 0;
+      String? key;
+      final api = LiveApi(
+        _origin,
+        client: MockClient((r) async {
+          if (r.url.path.endsWith('/activity')) {
+            return _json({
+              ..._activity(),
+              'requirementsCheck': 'READY',
+              'match': [
+                {
+                  'requirement': 'Design tools',
+                  'result': gets >= 2 ? 'covered' : 'gap',
+                },
+              ],
+            });
+          }
+          expect(r.url.path.endsWith('/requirements-check'), isTrue);
+          if (r.method == 'POST') {
+            posts++;
+            key = r.headers['Idempotency-Key'];
+            expect(jsonDecode(r.body), {
+              'expectedApplicationRevision': _activityRevision,
+              'confirm': true,
+            });
+            throw http.ClientException('lost');
+          }
+          expect(r.method, 'GET');
+          expect(r.headers['Idempotency-Key'], key);
+          gets++;
+          if (gets == 1) return http.Response('', 404);
+          return _json({'jobId': 'job_req_test', 'status': 'DONE'});
+        }),
+      );
+      addTearDown(api.close);
+      Future<void> open(bool writable) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LiveActivity(
+              api: api,
+              device: Device(Uri.parse(_origin), 'token', deviceId: 'one'),
+              profile: _profile,
+              app: _app,
+              canChange: writable,
+              checkRequirements: writable,
+              requirementsStatus: true,
+              prepareStatus: true,
+              prepare: writable,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await open(true);
+      await press('Check again');
+      await press('Cancel');
+      expect(posts, 0);
+      await press('Check again');
+      await press('Run check');
+      expect(find.text('Prepare for interview'), findsNothing);
+      await open(false);
+      await press('Find requirements request');
+      expect(find.text('0 of 1 requirements covered'), findsOneWidget);
+      await press('Find requirements request');
+      expect(find.text('1 of 1 requirements covered'), findsOneWidget);
+      expect(posts, 1);
+      expect(gets, 2);
+    },
+  );
+  testWidgets(
     'lost preparation survives reopening and uses only its original key',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({});

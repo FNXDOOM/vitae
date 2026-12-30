@@ -36,6 +36,8 @@ class LiveActivity extends StatefulWidget {
     this.canTickPrep = false,
     this.prepare = false,
     this.prepareStatus = false,
+    this.checkRequirements = false,
+    this.requirementsStatus = false,
     this.attempts,
   });
   final LiveApi api;
@@ -44,6 +46,7 @@ class LiveActivity extends StatefulWidget {
   final bool canChange;
   final bool canDeleteNote, canTickPrep;
   final bool prepare, prepareStatus;
+  final bool checkRequirements, requirementsStatus;
   final RegenerationAttemptStore? attempts;
   @override
   State<LiveActivity> createState() => _LiveActivityState();
@@ -110,7 +113,9 @@ class _LiveActivityState extends State<LiveActivity> {
         widget.app,
         historyAfter: pages.last,
       );
-      if (widget.prepareStatus && pages.length == 1 && mounted) {
+      if ((widget.prepareStatus || widget.requirementsStatus) &&
+          pages.length == 1 &&
+          mounted) {
         try {
           final records = await preparationStore.readAll();
           if (!mounted) return;
@@ -177,9 +182,22 @@ class _LiveActivityState extends State<LiveActivity> {
     }
   }
 
-  Future<void> prepareInterview(ActivityData activity) async {
+  Future<void> runActivityRequest(
+    ActivityData activity, {
+    bool requirements = false,
+  }) async {
+    bool canStart() =>
+        widget.canChange &&
+        (requirements
+            ? widget.checkRequirements && activity.requirementsCheck == 'READY'
+            : widget.prepare);
+    bool canCheck() =>
+        requirements ? widget.requirementsStatus : widget.prepareStatus;
+    final kind = requirements
+        ? RegenerationKind.requirements
+        : RegenerationKind.interview;
     if (actionBlocked ||
-        !widget.prepareStatus ||
+        !canCheck() ||
         preparationBlocked ||
         pages.length != 1) {
       return;
@@ -195,23 +213,29 @@ class _LiveActivityState extends State<LiveActivity> {
         identical(widget.device, device) &&
         widget.profile == profile &&
         widget.app == app &&
-        widget.prepareStatus;
+        canCheck();
     final round = activity.entries
         .where((entry) => entry.kind == 'ROUND')
         .firstOrNull;
     if (saved == null) {
-      if (!widget.canChange || !widget.prepare) return;
+      if (!canStart()) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          title: Text(
-            'Prepare ${round?.title.split('\n').first.toLowerCase() ?? 'round 1'}?',
-          ),
-          content: Text(
-            'Your AI provider will receive your profile, application facts, job requirements and interview details, including names and location. Private notes stay in Vitae. '
-            '${round == null ? 'This creates your first round when the checklist is ready.' : 'This replaces the checklist and clears its ticks.'}',
-          ),
+          title: requirements
+              ? const Text('Check requirements again?')
+              : Text(
+                  'Prepare ${round?.title.split('\n').first.toLowerCase() ?? 'round 1'}?',
+                ),
+          content: requirements
+              ? const Text(
+                  'Your scoring provider will receive the posting and your current profile details, including experience, skills, education, profile facts, location, job levels and workplace preferences. A new match replaces the saved one only if the check finds requirements. Your documents stay unchanged.',
+                )
+              : Text(
+                  'Your AI provider will receive your profile, application facts, job requirements and interview details, including names and location. Private notes stay in Vitae. '
+                  '${round == null ? 'This creates your first round when the checklist is ready.' : 'This replaces the checklist and clears its ticks.'}',
+                ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -219,20 +243,19 @@ class _LiveActivityState extends State<LiveActivity> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create checklist'),
+              child: Text(requirements ? 'Run check' : 'Create checklist'),
             ),
           ],
         ),
       );
       if (confirmed != true ||
           !current() ||
-          !widget.canChange ||
-          !widget.prepare ||
+          !canStart() ||
           activity != data ||
           actionBlocked) {
         return;
       }
-    } else if (saved.scope.kind != RegenerationKind.interview ||
+    } else if (saved.scope.kind != kind ||
         saved.phase != RegenerationAttemptPhase.starting &&
             saved.phase != RegenerationAttemptPhase.pending) {
       return;
@@ -245,8 +268,8 @@ class _LiveActivityState extends State<LiveActivity> {
             device,
             profile,
             app,
-            RegenerationKind.interview,
-            'prepareInterview',
+            kind,
+            requirements ? 'checkRequirements' : 'prepareInterview',
           ),
           expectedDocumentRevision: activity.revision,
           idempotencyKey: draftKey(),
@@ -262,9 +285,7 @@ class _LiveActivityState extends State<LiveActivity> {
         final actual = await store.create(record);
         if (!current()) return;
         setState(() => preparation = actual);
-        if (!identical(record, actual) ||
-            !widget.canChange ||
-            !widget.prepare) {
+        if (!identical(record, actual) || !canStart()) {
           return;
         }
       } else if (saved.phase == RegenerationAttemptPhase.starting) {
@@ -275,21 +296,31 @@ class _LiveActivityState extends State<LiveActivity> {
       if (!current()) return;
       final DocumentAIResult result;
       try {
-        result = await api.interviewPreparation(
-          device,
-          profile,
-          app,
-          record.idempotencyKey,
-          revision: saved == null ? activity.revision : null,
-          round: saved == null ? round : null,
-        );
+        result = requirements
+            ? await api.checkRequirements(
+                device,
+                profile,
+                app,
+                record.idempotencyKey,
+                revision: saved == null ? activity.revision : null,
+              )
+            : await api.interviewPreparation(
+                device,
+                profile,
+                app,
+                record.idempotencyKey,
+                revision: saved == null ? activity.revision : null,
+                round: saved == null ? round : null,
+              );
       } on LiveError catch (refusal) {
         if (saved != null) rethrow;
         await store.rejectDocumentStart(record, refusal);
         if (current()) {
           setState(() {
             preparation = null;
-            error = refusal.message;
+            error = requirements && refusal.status == 409
+                ? 'Refresh the application and check that the posting and profile job levels are saved.'
+                : refusal.message;
             conflict = true;
           });
         }
@@ -297,7 +328,7 @@ class _LiveActivityState extends State<LiveActivity> {
       }
       if (!current()) return;
       if (record.jobId != null && record.jobId != result.jobId) {
-        throw const FormatException('Interview job changed.');
+        throw const FormatException('Activity job changed.');
       }
       final next = RegenerationAttemptRecord(
         scope: record.scope,
@@ -329,7 +360,7 @@ class _LiveActivityState extends State<LiveActivity> {
             preparationBlocked = true;
           } else {
             preparationMessage =
-                'Could not confirm preparation. Check the saved request again.';
+                'Could not confirm the request. Check the saved request again.';
           }
         });
       }
@@ -338,20 +369,61 @@ class _LiveActivityState extends State<LiveActivity> {
     }
   }
 
-  Widget preparationControl(ActivityData activity) {
+  Widget activityRequestControl(ActivityData activity) {
     final saved = preparation;
     if (preparationBlocked) {
       return const Text(
-        'Could not read saved requests. Reopen activity to check before preparing.',
+        'Could not read saved requests. Reopen activity before starting a new request.',
       );
     }
     if (saved != null) {
+      if (saved.scope.kind == RegenerationKind.requirements) {
+        if (!widget.requirementsStatus) {
+          return const Text(
+            'Requirements lookup is unavailable. Reopen with the original connection.',
+          );
+        }
+        if (saved.phase == RegenerationAttemptPhase.ambiguous) {
+          return const Text(
+            'Check outcome unknown. Review the saved match before taking further action.',
+          );
+        }
+        if (saved.phase == RegenerationAttemptPhase.failed) {
+          return const Text(
+            'The check stopped before contacting the scoring provider. Your match is unchanged.',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (preparationMessage != null) Text(preparationMessage!),
+            TextButton.icon(
+              icon: const Icon(Icons.fact_check_outlined),
+              onPressed: actionBlocked
+                  ? null
+                  : () => runActivityRequest(activity, requirements: true),
+              label: Text(
+                saved.phase == RegenerationAttemptPhase.starting
+                    ? 'Find requirements request'
+                    : 'Check requirements status',
+              ),
+            ),
+          ],
+        );
+      }
       if (saved.scope.kind != RegenerationKind.interview) {
-        return widget.prepare
-            ? const Text(
-                'Check the saved AI request in Documents before preparing.',
+        return widget.prepare || widget.checkRequirements
+            ? Text(
+                saved.scope.kind == RegenerationKind.message
+                    ? 'Check your draft request in Saved message.'
+                    : 'Check the saved AI request in Documents before starting another request.',
               )
             : const SizedBox.shrink();
+      }
+      if (!widget.prepareStatus) {
+        return const Text(
+          'Interview lookup is unavailable. Reopen with the original connection.',
+        );
       }
       if (saved.phase == RegenerationAttemptPhase.ambiguous) {
         return const Text(
@@ -363,24 +435,45 @@ class _LiveActivityState extends State<LiveActivity> {
           'Preparation stopped before contacting your provider. Your checklist is unchanged.',
         );
       }
-    } else if (!widget.prepare || !widget.canChange) {
+    } else if ((!widget.prepare && !widget.checkRequirements) ||
+        !widget.canChange) {
       return const SizedBox.shrink();
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (preparationMessage != null) Text(preparationMessage!),
-        TextButton.icon(
-          icon: const Icon(Icons.checklist),
-          onPressed: actionBlocked ? null : () => prepareInterview(activity),
-          label: Text(
-            saved == null
-                ? 'Prepare for interview'
-                : saved.phase == RegenerationAttemptPhase.starting
-                ? 'Find checklist request'
-                : 'Check checklist status',
+        if (saved == null &&
+            widget.checkRequirements &&
+            activity.requirementsCheck == 'LEVELS_REQUIRED')
+          const Text('Set your job levels in Profile to check requirements.'),
+        if (saved == null &&
+            activity.requirementsCheck == 'READY' &&
+            widget.requirementsStatus &&
+            widget.checkRequirements)
+          TextButton.icon(
+            icon: const Icon(Icons.fact_check_outlined),
+            onPressed: actionBlocked
+                ? null
+                : () => runActivityRequest(activity, requirements: true),
+            label: Text(
+              activity.match.isEmpty ? 'Check requirements' : 'Check again',
+            ),
           ),
-        ),
+        if (widget.prepareStatus && (saved != null || widget.prepare))
+          TextButton.icon(
+            icon: const Icon(Icons.checklist),
+            onPressed: actionBlocked
+                ? null
+                : () => runActivityRequest(activity),
+            label: Text(
+              saved == null
+                  ? 'Prepare for interview'
+                  : saved.phase == RegenerationAttemptPhase.starting
+                  ? 'Find checklist request'
+                  : 'Check checklist status',
+            ),
+          ),
       ],
     );
   }
@@ -840,8 +933,9 @@ class _LiveActivityState extends State<LiveActivity> {
                 child: const Text('Discard and return'),
               ),
             ] else if (activity != null) ...[
-              if (widget.prepareStatus && pages.length == 1)
-                preparationControl(activity),
+              if ((widget.prepareStatus || widget.requirementsStatus) &&
+                  pages.length == 1)
+                activityRequestControl(activity),
               if (activity.offer case final offer?)
                 OfferSummary(
                   offer: offer,

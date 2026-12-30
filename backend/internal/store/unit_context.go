@@ -35,7 +35,13 @@ func (s *Store) UnitProfileJSON(ctx context.Context, execution UnitExecution) (j
 // the internal worker. Encrypted key material is decrypted inside the provider
 // factory; these values never cross an HTTP boundary.
 func (s *Store) UnitSettings(ctx context.Context) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key,value FROM "Setting" WHERE key IN
+	return unitSettings(ctx, s.db)
+}
+
+func unitSettings(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT key,value FROM "Setting" WHERE key IN
 		('provider','baseUrl','model','apiKeyEnc','aiTimeoutSeconds','aiThinking','creativity','strict','docLanguage','guidance','scorer','scoringProvider','scoringBaseUrl','scoringModel','scoringApiKeyEnc')`)
 	if err != nil {
 		return nil, err

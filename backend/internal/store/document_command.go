@@ -115,6 +115,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 	isGenerate := request.Operation == "generate"
 	writeEmail := request.Operation == string(DocumentWriteEmail)
 	prepare := request.Operation == string(PrepareInterview)
+	check := request.Operation == string(CheckRequirements)
 	operation, err := request.operationHash()
 	if err != nil {
 		return result, err
@@ -124,7 +125,9 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		return result, err
 	}
 	jobType := "write-document"
-	if request.Message != nil {
+	if check {
+		jobType = "check-requirements"
+	} else if request.Message != nil {
 		jobType = "write-message"
 	} else if prepare {
 		jobType = "prepare-interview"
@@ -182,7 +185,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		var existingRevision nullTimestamp
 		var existingUnits, existingTrimmed jsonColumn
 		var targetLabel any
-		if request.Message == nil && !prepare && request.Operation != "ask" && request.Operation != string(DocumentRefineSet) {
+		if !check && request.Message == nil && !prepare && request.Operation != "ask" && request.Operation != string(DocumentRefineSet) {
 			docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units,trimmed FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits, &existingTrimmed)
 			if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
 				return docErr
@@ -246,7 +249,16 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			Source:        documentSource{ProfileID: request.Scope.ProfileID, Revision: documentRevisionUTC(appUpdated.Time)},
 			MobileScope:   mobile,
 		}
-		if request.Message != nil {
+		if check {
+			var source ScoreSource
+			source, input.RequirementsHash, err = s.requirementSource(ctx, tx, request.Scope)
+			if err != nil {
+				return err
+			}
+			if s.requirementScorerReady == nil || !s.requirementScorerReady(source.requirementSettings) {
+				return ErrConflict
+			}
+		} else if request.Message != nil {
 			m, err := s.messageInputs(ctx, tx, request.Scope, request.Message, request.Now)
 			if err != nil {
 				return err
@@ -320,7 +332,9 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			return err
 		}
 		jobKey := "document:" + request.Scope.ApplicationID + ":" + string(request.Scope.Kind)
-		if request.Message != nil {
+		if check {
+			jobKey = "check-requirements:" + request.Scope.ApplicationID
+		} else if request.Message != nil {
 			jobKey = "message:" + request.Scope.ApplicationID
 		} else if prepare {
 			jobKey = "prepare:" + request.Scope.ApplicationID
@@ -381,24 +395,25 @@ type documentMobileScope struct {
 }
 
 type documentJobInput struct {
-	Message       *MessageCommand     `json:"message,omitempty"`
-	MessageHash   string              `json:"messageHash,omitempty"`
-	ApplicationID string              `json:"applicationId"`
-	Kind          domain.DocumentKind `json:"kind,omitempty"`
-	Source        documentSource      `json:"source,omitempty"`
-	MobileScope   documentMobileScope `json:"mobileScope"`
-	Request       string              `json:"request,omitempty"`
-	Viewing       domain.DocumentKind `json:"viewing,omitempty"`
-	Target        *refinedReference   `json:"target,omitempty"`
-	Mode          string              `json:"mode,omitempty"`
-	MessageID     string              `json:"messageId,omitempty"`
-	HistoryHash   string              `json:"historyHash,omitempty"`
-	EmailHash     string              `json:"emailHash,omitempty"`
-	Originals     DocumentSet         `json:"originals,omitempty"`
-	DocumentsHash string              `json:"documentsHash,omitempty"`
-	WebBinding    string              `json:"webBinding,omitempty"`
-	InterviewID   string              `json:"interviewId,omitempty"`
-	InterviewHash string              `json:"interviewHash,omitempty"`
+	RequirementsHash string              `json:"requirementsHash,omitempty"`
+	Message          *MessageCommand     `json:"message,omitempty"`
+	MessageHash      string              `json:"messageHash,omitempty"`
+	ApplicationID    string              `json:"applicationId"`
+	Kind             domain.DocumentKind `json:"kind,omitempty"`
+	Source           documentSource      `json:"source,omitempty"`
+	MobileScope      documentMobileScope `json:"mobileScope"`
+	Request          string              `json:"request,omitempty"`
+	Viewing          domain.DocumentKind `json:"viewing,omitempty"`
+	Target           *refinedReference   `json:"target,omitempty"`
+	Mode             string              `json:"mode,omitempty"`
+	MessageID        string              `json:"messageId,omitempty"`
+	HistoryHash      string              `json:"historyHash,omitempty"`
+	EmailHash        string              `json:"emailHash,omitempty"`
+	Originals        DocumentSet         `json:"originals,omitempty"`
+	DocumentsHash    string              `json:"documentsHash,omitempty"`
+	WebBinding       string              `json:"webBinding,omitempty"`
+	InterviewID      string              `json:"interviewId,omitempty"`
+	InterviewHash    string              `json:"interviewHash,omitempty"`
 }
 
 func documentRevisionUTC(value time.Time) string {
@@ -409,7 +424,7 @@ func validateDocumentStart(r DocumentStartRequest) error {
 	if (r.Operation == string(WriteMessage)) != (r.Message != nil) {
 		return ErrValidation
 	}
-	if r.Message == nil && r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" && r.Operation != string(DocumentWriteEmail) && r.Operation != string(DocumentRefineSet) && r.Operation != string(PrepareInterview) {
+	if r.Operation != string(CheckRequirements) && r.Message == nil && r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" && r.Operation != string(DocumentWriteEmail) && r.Operation != string(DocumentRefineSet) && r.Operation != string(PrepareInterview) {
 		return ErrValidation
 	}
 	if r.Scope.JobID != "" || !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
@@ -418,7 +433,12 @@ func validateDocumentStart(r DocumentStartRequest) error {
 	if r.Operation != string(DocumentRefineSet) && r.Originals != nil {
 		return ErrValidation
 	}
-	if r.Message != nil {
+	if r.Operation == string(CheckRequirements) {
+		rev, err := domain.ParseDocumentRevision(r.ExpectedRevision)
+		if err != nil || rev.Nanosecond()%int(time.Millisecond) != 0 || r.Scope.Kind != RequirementsScope || r.Original != nil || r.TargetUnitID != "" || r.Request != "" {
+			return ErrValidation
+		}
+	} else if r.Message != nil {
 		if !r.Message.valid() || r.Scope.Kind != MessageScope || r.Original != nil || r.Request != "" || r.TargetUnitID != "" {
 			return ErrValidation
 		}

@@ -32,6 +32,19 @@ func (s *Store) Activity(ctx context.Context, app, profile string, now time.Time
 			return err
 		}
 		data = domain.Activity{ApplicationID: app, ProfileID: profile, Revision: a.UpdatedAt, Events: []domain.StageEvent{}, Rounds: []domain.InterviewRound{}, Notes: []domain.PrivateNote{}}
+		if s.requirements && offset == 0 {
+			var posting string
+			var from, to sql.NullString
+			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT a."postingText",p."levelFrom",p."levelTo" FROM "Application" a JOIN "Profile" p ON p.id=a."profileId" WHERE a.id=? AND p.id=?`), app, profile).Scan(&posting, &from, &to); err != nil {
+				return err
+			}
+			if strings.TrimSpace(posting) != "" {
+				data.RequirementsCheck = "READY"
+				if profileLevels(from.String, to.String) == nil {
+					data.RequirementsCheck = "LEVELS_REQUIRED"
+				}
+			}
+		}
 		data.Match, err = s.activityMatch(ctx, tx, app)
 		if err != nil {
 			return err

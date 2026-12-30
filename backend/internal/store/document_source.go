@@ -14,6 +14,7 @@ import (
 )
 
 type checkedDocument struct {
+	scoring       ScoreSource
 	message       MessageInputs
 	interview     PreparationRound
 	drafts        []setDraft
@@ -66,6 +67,14 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
+	if execution.Operation == CheckRequirements {
+		var hash string
+		current.scoring, hash, err = s.requirementSource(ctx, tx, execution.Scope)
+		if errors.Is(err, ErrConflict) {
+			return true, current, nil
+		}
+		return hash != execution.SourceFingerprint || execution.Scoring.Profile != nil && !reflect.DeepEqual(execution.Scoring, current.scoring), current, err
+	}
 	if execution.Operation == WriteMessage {
 		current.message, err = s.messageInputs(ctx, tx, execution.Scope, &execution.Message.Command, execution.Reference)
 		if errors.Is(err, ErrConflict) {
@@ -181,6 +190,9 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		statement += ` FOR SHARE`
 	}
 	kind := "write-document"
+	if execution.Operation == CheckRequirements {
+		kind = "check-requirements"
+	}
 	if execution.Operation == WriteMessage {
 		kind = "write-message"
 	}
@@ -206,7 +218,12 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict
 	}
-	if execution.Operation == WriteMessage {
+	if execution.Operation == CheckRequirements {
+		if !saved.validRequirements(scope.JobID) || saved.RequirementsHash != execution.SourceFingerprint || execution.Scoring.Profile == nil {
+			return ErrConflict
+		}
+		return s.checkOtherWriters(ctx, tx, scope.ApplicationID, scope.JobID, false)
+	} else if execution.Operation == WriteMessage {
 		hash, err := domain.CanonicalMobileJSONHash(execution.Message)
 		if err != nil || !saved.validMessage(scope.JobID) || *saved.Message != execution.Message.Command || hash != saved.MessageHash {
 			return ErrConflict

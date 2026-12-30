@@ -220,6 +220,7 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	e.server.config.GmailDrafts = true
 	e.server.config.GmailStatus = true
 	enableInterviewPreparation(e)
+	seedRequirements(e)
 	calls := enableComposerFixture(t, e, true)
 	token := e.issueWorkerToken(t)
 	identity, err := e.database.Store.VerifyPersonalToken(t.Context(), auth.HashToken(token), e.auth.Fingerprint(), e.database.Now)
@@ -243,7 +244,8 @@ func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'applicationMessage:%')=1
 		AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')
 		AND (SELECT COUNT(*) FROM "GmailReplyDelivery")=1 AND EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "sentId"='confirmed')
-		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok || calls.Load() != 1 {
+		AND EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND "matchedWith"='score-posting@3')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'inbox:%')=1`).Scan(&ok); err != nil || !ok || calls.Load() != 2 {
 		t.Fatal("mail handling did not commit exactly once", err)
 	}
 }

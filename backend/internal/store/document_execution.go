@@ -24,6 +24,7 @@ const (
 )
 
 type DocumentExecution struct {
+	Scoring             ScoreSource
 	Message             MessageInputs
 	Scope               domain.DocumentJobScope
 	Operation           DocumentOperation
@@ -68,6 +69,7 @@ type DocumentEdit struct {
 }
 
 type DocumentAnswer struct {
+	Requirements              []RequirementAnswer
 	Subject, Body             string
 	ContactName, ContactEmail string
 	Units                     []domain.DocumentUnit
@@ -89,10 +91,10 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId"
 		JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
-		WHERE j.type IN ('write-document','write-email','refine','prepare-interview','write-message') AND j.status='QUEUED'
+		WHERE j.type IN `+documentJobTypes+` AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation, s.messageWriting, limit)
+		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation, s.messageWriting, s.requirementScorerReady != nil, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +123,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		var jobType, storedApp, status string
 		err := tx.QueryRowContext(ctx, s.rebind(`SELECT j.type,j.input,j."applicationId",j.status
 			FROM "GoJobExecution" g JOIN "Job" j ON j.id=g."jobId"
-			WHERE g."jobId"=? AND j.type IN ('write-document','write-email','refine','prepare-interview','write-message')`), jobID).Scan(&jobType, &raw, &storedApp, &status)
+			WHERE g."jobId"=? AND j.type IN `+documentJobTypes), jobID).Scan(&jobType, &raw, &storedApp, &status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -132,7 +134,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return ErrUnauthorized
 		}
 		var input documentJobInput
-		if jobType == "write-message" && !s.messageWriting {
+		if jobType == "write-message" && !s.messageWriting || jobType == "check-requirements" && s.requirementScorerReady == nil {
 			return ErrUnauthorized
 		}
 		if !raw.Valid || json.Unmarshal(raw.Raw, &input) != nil || !matchesDocumentJob(raw.Raw, domain.DocumentJobScope{
@@ -151,6 +153,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			emailJob(jobID) != (execution.Scope.Kind == domain.DocumentKindEmail) ||
 			documentSetJob(jobID) != (execution.Scope.Kind == DocumentSetScope) ||
 			(jobType == "prepare-interview") != (execution.Scope.Kind == InterviewScope) ||
+			(jobType == "check-requirements") != (execution.Scope.Kind == RequirementsScope) || requirementJob(jobID) != (jobType == "check-requirements") ||
 			(jobType == "write-message") != (execution.Scope.Kind == MessageScope) || messageJob(jobID) != (jobType == "write-message") ||
 			input.WebBinding != s.webDocumentBinding(execution.Scope.TokenID, jobID) {
 			return errors.Join(ErrLegacyExecution, ErrUnauthorized)
@@ -174,7 +177,13 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		} else if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
 			return fmt.Errorf("%w: email job shape", ErrLegacyExecution)
 		}
-		if execution.Scope.Kind == MessageScope {
+		if execution.Scope.Kind == RequirementsScope {
+			if !input.validRequirements(jobID) {
+				return ErrLegacyExecution
+			}
+			execution.Operation = CheckRequirements
+			execution.SourceFingerprint = input.RequirementsHash
+		} else if execution.Scope.Kind == MessageScope {
 			if !input.validMessage(jobID) {
 				return ErrLegacyExecution
 			}
@@ -243,6 +252,9 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		step := "Writing"
+		if execution.Operation == CheckRequirements {
+			step = "Checking the requirements"
+		}
 		if execution.Operation == WriteMessage {
 			step = "Drafting your answer"
 			if input.Message.Kind == "follow-up" {
@@ -258,6 +270,12 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		}
 		if err := oneRow(tx.ExecContext(ctx, s.rebind(`UPDATE "Job" SET status='RUNNING',step=?,"startedAt"=?,"updatedAt"=? WHERE id=? AND status='QUEUED'`),
 			step, timestampArg(s.dialect, now), timestampArg(s.dialect, now), jobID)); err != nil {
+			return err
+		}
+		if execution.Operation == CheckRequirements {
+			execution.ProfileID = input.Source.ProfileID
+			changed, source, err := checkDocumentSource(ctx, tx, s, execution)
+			execution.Changed, execution.Scoring = changed, source.scoring
 			return err
 		}
 		var frozen, extracted, match jsonColumn

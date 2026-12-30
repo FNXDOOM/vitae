@@ -30,6 +30,7 @@ type ScoringPosting struct {
 // RawProfile includes identity/contact data only for the source fingerprint.
 // Scoring input construction never emits it to an external caller/provider.
 type ScoreSource struct {
+	requirementSettings map[string]string
 	Posting ScoringPosting
 	Profile json.RawMessage
 	Levels domain.ProfileLevels

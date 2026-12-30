@@ -64,24 +64,7 @@ func (s *Store) scoreSourceTx(ctx context.Context, tx *sql.Tx, command MobileSco
 			return ScoreSource{}, "", ErrConflict
 		}
 	}
-	target, _, err := s.readProfileTarget(ctx, tx, command.ProfileID)
-	if err != nil {
-		return ScoreSource{}, "", err
-	}
-	if target.Levels == nil {
-		return ScoreSource{}, "", ErrConflict
-	}
-	source.Levels, source.Workplace = *target.Levels, target.Workplace
-	settings, headline, summary, err := s.loadSnapshotProfileSettingsTx(ctx, tx, command.ProfileID)
-	if err != nil {
-		return ScoreSource{}, "", err
-	}
-	profile, err := s.loadSnapshotProfileTx(ctx, tx, command.ProfileID, headline, summary, settings)
-	if err != nil {
-		return ScoreSource{}, "", err
-	}
-	source.Profile, err = json.Marshal(profile)
-	if err != nil {
+	if err := s.loadScoringProfile(ctx, tx, command.ProfileID, &source); err != nil {
 		return ScoreSource{}, "", err
 	}
 	var score int
@@ -122,4 +105,25 @@ func (s *Store) scoreSourceTx(ctx context.Context, tx *sql.Tx, command MobileSco
 		}{Data: source.Profile, Levels: source.Levels, Workplace: source.Workplace},
 	})
 	return source, fingerprint, err
+}
+
+func (s *Store) loadScoringProfile(ctx context.Context, tx *sql.Tx, id string, source *ScoreSource) error {
+	target, _, err := s.readProfileTarget(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if target.Levels == nil {
+		return ErrConflict
+	}
+	source.Levels, source.Workplace = *target.Levels, target.Workplace
+	settings, headline, summary, err := s.loadSnapshotProfileSettingsTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	profile, err := s.loadSnapshotProfileTx(ctx, tx, id, headline, summary, settings)
+	if err != nil {
+		return err
+	}
+	source.Profile, err = json.Marshal(profile)
+	return err
 }

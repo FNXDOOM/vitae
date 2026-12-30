@@ -534,6 +534,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.stage == DossierStage.interview &&
           _capabilities['activity.prepare'] == true,
       prepareStatus: _capabilities['activity.prepareStatus'] == true,
+      checkRequirements: _capabilities['activity.checkRequirements'] == true,
+      requirementsStatus: _capabilities['activity.requirementsStatus'] == true,
       editDetails:
           _capabilities['applications.edit'] == true && item.revision != null,
       generate: _capabilities['documents.generate'] == true,
@@ -640,6 +642,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.tickPrep == next.tickPrep &&
         open.prepare == next.prepare &&
         open.prepareStatus == next.prepareStatus &&
+        open.checkRequirements == next.checkRequirements &&
+        open.requirementsStatus == next.requirementsStatus &&
         open.editDetails == next.editDetails &&
         ((!next.activity && !next.editDetails) ||
             open.application.revision == next.application.revision) &&
@@ -995,6 +999,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             canTickPrep: scope.tickPrep,
                             prepare: scope.prepare,
                             prepareStatus: scope.prepareStatus,
+                            checkRequirements: scope.checkRequirements,
+                            requirementsStatus: scope.requirementsStatus,
                             attempts: _regenerationStore,
                           ),
                   ),
@@ -2395,6 +2401,8 @@ class _LiveDetailsScope {
     required this.tickPrep,
     required this.prepare,
     required this.prepareStatus,
+    required this.checkRequirements,
+    required this.requirementsStatus,
     required this.editDetails,
     required this.regenerationEnabled,
     required this.regenerationStatusEnabled,
@@ -2450,7 +2458,9 @@ class _LiveDetailsScope {
       deleteNote,
       tickPrep,
       prepare,
-      prepareStatus;
+      prepareStatus,
+      checkRequirements,
+      requirementsStatus;
   final bool editDetails;
   final bool regenerationEnabled;
   final bool regenerationStatusEnabled;

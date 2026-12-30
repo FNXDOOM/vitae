@@ -41,6 +41,8 @@ type Store struct {
 	documentSetRefinement  bool
 	interviewPreparation   bool
 	messageWriting         bool
+	requirements           bool
+	requirementScorerReady func(map[string]string) bool
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.

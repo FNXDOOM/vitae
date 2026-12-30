@@ -61,6 +61,9 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 			s.storeError(w, r, err)
 			return
 		}
+		if identityFrom(r).ReadOnly || !s.requirementsAllowed(http.MethodPost) || !s.documentClientAllowed(identityFrom(r)) {
+			data.RequirementsCheck = ""
+		}
 		if !s.config.MatchSkills || identityFrom(r).ReadOnly {
 			for i := range data.Match {
 				data.Match[i].Addable = ""

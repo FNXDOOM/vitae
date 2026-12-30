@@ -3,17 +3,18 @@ package domain
 import "time"
 
 type Activity struct {
-	ApplicationID string           `json:"applicationId"`
-	ProfileID     string           `json:"profileId"`
-	Revision      time.Time        `json:"revision"`
-	Events        []StageEvent     `json:"events"`
-	Notes         []PrivateNote    `json:"notes"`
-	Rounds        []InterviewRound `json:"rounds"`
-	NextRound     int              `json:"nextRound,omitempty"`
-	HistoryAfter  string           `json:"historyAfter,omitempty"`
-	Offer         *OfferView       `json:"offer,omitempty"`
-	Match         []MatchItem      `json:"match,omitempty"`
-	SkillRoles    []SkillRole      `json:"skillRoles,omitempty"`
+	RequirementsCheck string           `json:"requirementsCheck,omitempty"`
+	ApplicationID     string           `json:"applicationId"`
+	ProfileID         string           `json:"profileId"`
+	Revision          time.Time        `json:"revision"`
+	Events            []StageEvent     `json:"events"`
+	Notes             []PrivateNote    `json:"notes"`
+	Rounds            []InterviewRound `json:"rounds"`
+	NextRound         int              `json:"nextRound,omitempty"`
+	HistoryAfter      string           `json:"historyAfter,omitempty"`
+	Offer             *OfferView       `json:"offer,omitempty"`
+	Match             []MatchItem      `json:"match,omitempty"`
+	SkillRoles        []SkillRole      `json:"skillRoles,omitempty"`
 }
 
 type SkillRole struct {
