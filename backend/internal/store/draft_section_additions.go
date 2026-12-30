@@ -30,16 +30,33 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 // Preview and save derive the same choices. Only section keys and headings
 // leave the server. Even changes to reference contact details expire consent.
 func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter) (domain.DraftSectionChoices, bool, error) {
+	return s.sectionAddition(ctx, token, profile, app, key, edit, now, format, false)
+}
+
+func (s *Store) DraftCustomSections(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time) (domain.DraftSectionChoices, bool, error) {
+	return s.sectionAddition(ctx, token, profile, app, key, edit, now, nil, true)
+}
+
+func (s *Store) sectionAddition(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, custom bool) (domain.DraftSectionChoices, bool, error) {
 	var result domain.DraftSectionChoices
 	var replay bool
 	var locks transactionLocks
 	var binding, operation string
 	if edit != nil {
-		if !edit.Confirm || edit.Section == "" || snapshotSchemaLength(edit.Section) > 100 {
+		namespace := "draftSectionAddition"
+		if !edit.Confirm || (edit.Custom != nil) != custom {
+			return result, false, ErrValidation
+		}
+		if custom {
+			namespace = "draftCustomSection"
+			if edit.Section != "" || !validDraftCustomSection(*edit.Custom) {
+				return result, false, ErrValidation
+			}
+		} else if edit.Section == "" || snapshotSchemaLength(edit.Section) > 100 {
 			return result, false, ErrValidation
 		}
 		var err error
-		binding, operation, err = writeReceipt(token, profile, app, key, "draftSectionAddition", *edit)
+		binding, operation, err = writeReceipt(token, profile, app, key, namespace, *edit)
 		if err != nil {
 			return result, false, err
 		}
@@ -76,7 +93,7 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		if err != nil {
 			return err
 		}
-		if w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
+		if !custom && w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
 			if edit != nil {
 				return ErrConflict
 			}
@@ -94,6 +111,23 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		}
 		if len(raw)+len(w.rawUnits.Raw)+len(w.rawTrimmed.Raw) > 16<<20 {
 			return ErrConflict
+		}
+		if custom {
+			source, err := json.Marshal([]any{layout.Revision, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw})
+			if err != nil {
+				return err
+			}
+			result.Revision = auth.HashToken("draft-custom:" + string(source))
+			if edit == nil {
+				return nil
+			}
+			if edit.Revision != result.Revision {
+				return ErrConflict
+			}
+			if err := w.checkRevision(); err != nil {
+				return err
+			}
+			return w.createCustomSection(doc.Profile, *edit.Custom)
 		}
 		units, err := format(raw, doc.Language)
 		if err != nil {

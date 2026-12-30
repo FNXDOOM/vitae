@@ -43,7 +43,14 @@ type DraftSectionChoices struct {
 }
 
 type DraftSectionAddition struct {
-	Revision string `json:"revision"`
-	Section  string `json:"section"`
-	Confirm  bool   `json:"confirm"`
+	Revision string              `json:"revision"`
+	Section  string              `json:"section"`
+	Confirm  bool                `json:"confirm"`
+	Custom   *DraftCustomSection `json:"custom,omitempty"`
+}
+
+type DraftCustomSection struct {
+	Format string     `json:"format"`
+	Title  string     `json:"title"`
+	Item   CustomItem `json:"item"`
 }

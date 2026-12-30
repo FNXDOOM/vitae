@@ -413,6 +413,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftAppearance = true
 	e.server.config.DraftSections = true
 	e.server.config.DraftSectionAdditions = true
+	e.server.config.DraftCustomSections = true
 	e.database.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('web-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	e.server.config.ProfileCustomSections = true
 	e.server.config.CustomSectionFormat = true
@@ -486,7 +487,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=8
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=9
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftCustomSection:%')=1
+		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(frozen AS TEXT) LIKE '%Draft workshop%')
+		AND NOT EXISTS(SELECT 1 FROM "CustomSection" WHERE title='Local talks')
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Accessibility Specialist%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSectionAddition:%')=1
 		AND EXISTS(SELECT 1 FROM "ChatMessage" WHERE id='web-reply' AND undone=true)

@@ -20,11 +20,15 @@ extension LiveResumeSections on LiveApi {
   Future<({String revision, Map<String, String> choices})> draftSectionChoices(
     Device device,
     String profile,
-    String app,
-  ) async {
+    String app, {
+    bool custom = false,
+  }) async {
+    final operation = custom
+        ? 'draft-custom-sections'
+        : 'draft-section-additions';
     final data = await _request(
       'GET',
-      'applications/${Uri.encodeComponent(app)}/draft-section-additions',
+      'applications/${Uri.encodeComponent(app)}/$operation',
       device: device,
       query: {'profileId': profile},
       expectedStatuses: {200},
@@ -64,7 +68,9 @@ extension LiveResumeSections on LiveApi {
     device,
     profile,
     app,
-    'draft-section-additions',
+    body.containsKey('item')
+        ? 'draft-custom-sections'
+        : 'draft-section-additions',
     body,
   );
 

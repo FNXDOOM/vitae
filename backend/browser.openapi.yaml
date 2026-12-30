@@ -31,6 +31,9 @@ info:
     Draft section additions use GET and POST /api/mobile/v1/applications/{id}/draft-section-additions
     with the active browser session. Confirm the section and choices revision.
     POST requires documents.sections.add and an idempotency key.
+    GET and POST /api/mobile/v1/applications/{id}/draft-custom-sections use
+    the same browser session protections. POST requires documents.sections.create,
+    the revision from that GET, explicit confirmation and an idempotency key.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

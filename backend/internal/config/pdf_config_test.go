@@ -55,6 +55,16 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
 	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
 	delete(env, "DOSSIER_GO_DRAFT_SECTION_ADDITIONS")
+	env["DOSSIER_GO_DRAFT_CUSTOM_SECTIONS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("draft-only sections without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DraftCustomSections || cfg.DraftSectionAdditions {
+		t.Fatal("independent draft-only sections", err)
+	}
+	delete(env, "DOSSIER_GO_DRAFT_CUSTOM_SECTIONS")
+	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
 	delete(env, "DOSSIER_GO_STANDALONE")
 	if _, err := parse(); err == nil {
 		t.Fatal("draft sections outside standalone mode")

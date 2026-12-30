@@ -578,6 +578,17 @@ void main() {
         await tap(t, find.text('Certifications'));
         await tap(t, find.text('Add to draft'));
         await wait(t, find.text('Certifications'));
+        await tap(t, find.text('New section for this draft'));
+        await t.enterText(find.byKey(const ValueKey('custom-title')), 'Talks');
+        await tap(t, find.text('Next: first item'));
+        await t.enterText(find.byKey(const ValueKey('custom-title')), 'Access');
+        await t.enterText(
+          find.byKey(const ValueKey('custom-details')),
+          'Presented research',
+        );
+        await tap(t, find.text('Review section'));
+        await tap(t, find.text('Create section'));
+        await wait(t, find.text('Talks'));
         await t.pageBack();
         await settle(t);
         await tap(t, find.text('Resume'));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import 'custom_forms.dart';
 
 class ResumeSectionsScreen extends StatefulWidget {
   const ResumeSectionsScreen({
@@ -12,6 +13,7 @@ class ResumeSectionsScreen extends StatefulWidget {
     required this.writable,
     this.application,
     this.addSection = false,
+    this.createSection = false,
     this.current,
     this.onWrite,
   });
@@ -20,6 +22,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final String profile, name;
   final bool writable;
   final bool addSection;
+  final bool createSection;
   final String? application;
   final bool Function()? current;
   final VoidCallback? onWrite;
@@ -177,6 +180,60 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     if (request != null && current()) await send(request);
   }
 
+  Future<void> createSection() async {
+    final app = widget.application;
+    if (app == null ||
+        !editable ||
+        !widget.createSection ||
+        drafts.isNotEmpty) {
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final preview = await widget.api.draftSectionChoices(
+        widget.device,
+        widget.profile,
+        app,
+        custom: true,
+      );
+      if (!mounted ||
+          !active ||
+          !widget.createSection ||
+          widget.application != app) {
+        return;
+      }
+      setState(() => busy = false);
+      final result = await Navigator.push<Json>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const CustomSectionForm(
+            section: null,
+            writable: true,
+            draftOnly: true,
+          ),
+        ),
+      );
+      if (!mounted ||
+          !editable ||
+          !widget.createSection ||
+          widget.application != app ||
+          result == null) {
+        return;
+      }
+      await send({...result, 'revision': preview.revision, 'confirm': true});
+    } catch (e) {
+      if (mounted && active) {
+        setState(
+          () => problem = e is LiveError
+              ? e.message
+              : 'Could not load this draft.',
+        );
+      }
+    } finally {
+      if (mounted && busy) setState(() => busy = false);
+    }
+  }
+
   Future<void> send(Json body) async {
     if (busy || !widget.writable || !active) return;
     setState(() {
@@ -187,7 +244,10 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     try {
       widget.onWrite?.call();
       if (body['confirm'] == true) {
-        if (!widget.addSection || widget.application == null) {
+        final allowed = body.containsKey('item')
+            ? widget.createSection
+            : widget.addSection;
+        if (!allowed || widget.application == null) {
           throw const FormatException();
         }
         await widget.api.addDraftSection(
@@ -462,6 +522,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                                 : null,
                             icon: const Icon(Icons.add),
                             label: const Text('Add from profile'),
+                          ),
+                        if (widget.writable && widget.createSection)
+                          OutlinedButton.icon(
+                            onPressed: editable && drafts.isEmpty
+                                ? createSection
+                                : null,
+                            icon: const Icon(Icons.add),
+                            label: const Text('New section for this draft'),
                           ),
                         if (widget.writable && !state.followsBase!)
                           OutlinedButton(

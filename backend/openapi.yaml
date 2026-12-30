@@ -3388,6 +3388,96 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/draft-custom-sections:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: draftCustomSectionRevision
+      summary: Read the revision for creating an application-only résumé section
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Revision bound to the unsent draft and its effective profile. Choices is always empty.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId, revision, choices]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  choices: { type: array, maxItems: 0, items: { type: object } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: createDraftCustomSection
+      summary: Save a new section and first item on the application's own profile copy
+      description: Requires documents.sections.create. Confirm that subsequent profile changes will not automatically update this application. Retry only with the same body and request key.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, title, format, item]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                confirm: { type: boolean, enum: [true] }
+                title: { type: string, minLength: 1, maxLength: 100 }
+                format: { type: string, enum: [INLINE, LINES, ENTRIES] }
+                item: { type: object }
+              oneOf:
+                - properties:
+                    format: { enum: [INLINE] }
+                    item:
+                      type: object
+                      additionalProperties: false
+                      required: [title]
+                      properties:
+                        title: { type: string, minLength: 1, maxLength: 3000 }
+                - properties:
+                    format: { enum: [LINES] }
+                    item:
+                      type: object
+                      additionalProperties: false
+                      required: [title, link]
+                      properties:
+                        title: { type: string, minLength: 1, maxLength: 3000 }
+                        link: { type: string, maxLength: 500 }
+                - properties:
+                    format: { enum: [ENTRIES] }
+                    item:
+                      type: object
+                      additionalProperties: false
+                      required: [title, subtitle, details, link, startYear, startMonth, endYear, endMonth, current]
+                      properties:
+                        title: { type: string, minLength: 1, maxLength: 200 }
+                        subtitle: { type: string, maxLength: 300 }
+                        details: { type: string, maxLength: 10000 }
+                        link: { type: string, maxLength: 500 }
+                        startYear: { type: integer, nullable: true, minimum: 1900, maximum: 2100 }
+                        startMonth: { type: integer, nullable: true, minimum: 1, maximum: 12 }
+                        endYear: { type: integer, nullable: true, minimum: 1900, maximum: 2100 }
+                        endMonth: { type: integer, nullable: true, minimum: 1, maximum: 12 }
+                        current: { type: boolean }
+      responses:
+        '204': { description: Applied or replayed. Reload the draft and version history. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/draft-section-additions:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }

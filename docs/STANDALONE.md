@@ -136,6 +136,14 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Create a section for one application
+
+`DOSSIER_GO_DRAFT_CUSTOM_SECTIONS=true` requires standalone mode, `DOSSIER_GO_DRAFT_SECTIONS=true` and `DOSSIER_GO_DOCUMENT_WRITES=true`. It works independently of profile section imports. On a writable connection choose **Draft sections → New section for this draft**. Select Entries, Lines or Inline, enter the first item and review the confirmation.
+
+Creating a section gives this application its own copy of the profile. Later changes to the shared profile do not automatically update that copy. The shared profile and other applications stay unchanged. The new section and its first item are saved together. Restore the résumé version from before creation to recover the previous copy or return to the live profile. Review later edits before restoring.
+
+Only unsent drafts are eligible. Keep the previous editor for sent copies and adding more items. A stale revision, incompatible saved fields or an overlapping writer can cause a conflict. Reload before trying another edit. If the outcome is uncertain, use **Retry same change** on the original connection. To roll back, disable this flag and restart. Retain the application copy, versions and receipts.
+
 ### Add a section from the profile
 
 `DOSSIER_GO_DRAFT_SECTION_ADDITIONS=true` requires draft sections and `DOSSIER_GO_DOCUMENT_WRITES=true`. On a writable connection open **Draft sections → Add from profile**, select a heading and confirm **Add to draft**. This uses local profile wording without a provider. Only live, unsent drafts are eligible. Keep the previous editor for sent copies and applications with their own saved profiles.

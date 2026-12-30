@@ -554,6 +554,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _capabilities['documents.sections.read'] == true,
       changeSections: _capabilities['documents.sections.change'] == true,
       addSection: _capabilities['documents.sections.add'] == true,
+      createSection: _capabilities['documents.sections.create'] == true,
       parts:
           item.stage == DossierStage.draft &&
           item.sentAt == null &&
@@ -659,6 +660,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.sections == next.sections &&
         open.changeSections == next.changeSections &&
         open.addSection == next.addSection &&
+        open.createSection == next.createSection &&
         open.parts == next.parts &&
         open.undoRewrite == next.undoRewrite &&
         open.undoEmailRewrite == next.undoEmailRewrite &&
@@ -825,6 +827,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       sections: scope.sections,
       changeSections: scope.changeSections,
       addSection: scope.addSection,
+      createSection: scope.createSection,
       draftName: item.company,
       gmail: !proof && scope.gmail,
       calendar: !proof && scope.calendar,
@@ -2434,6 +2437,7 @@ class _LiveDetailsScope {
     required this.sections,
     required this.changeSections,
     required this.addSection,
+    required this.createSection,
     required this.gmail,
     required this.webApplication,
     required this.drafts,
@@ -2483,7 +2487,7 @@ class _LiveDetailsScope {
   final bool pdf;
   final bool styles;
   final bool appearance, changeAppearance;
-  final bool sections, changeSections, addSection;
+  final bool sections, changeSections, addSection, createSection;
   final bool gmail;
   final bool webApplication;
   final bool drafts;

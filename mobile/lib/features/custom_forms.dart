@@ -39,11 +39,13 @@ class CustomSectionForm extends StatefulWidget {
     required this.section,
     required this.writable,
     this.preview,
+    this.draftOnly = false,
   });
 
   final Json? section;
   final bool writable;
   final Future<FormatPreview> Function()? preview;
+  final bool draftOnly;
 
   @override
   State<CustomSectionForm> createState() => _CustomSectionFormState();
@@ -150,6 +152,24 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
         }
         return;
       }
+    }
+    if (widget.draftOnly) {
+      final title = _titleController.text.trim();
+      final item = await Navigator.push<Json>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomItemForm(
+            item: const {},
+            format: _format,
+            writable: true,
+            draftTitle: title,
+          ),
+        ),
+      );
+      if (mounted && item != null) {
+        _pop({'title': title, 'format': _format, 'item': item});
+      }
+      return;
     }
     _pop({
       'title': _titleController.text.trim(),
@@ -280,7 +300,12 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                _countsAsField(),
+                if (widget.draftOnly)
+                  const Text(
+                    'This section and its first item will belong only to this application.',
+                  )
+                else
+                  _countsAsField(),
                 if (_checking) const LinearProgressIndicator(),
                 if (_problem != null) Text(_problem!),
                 if (widget.writable)
@@ -290,7 +315,9 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
                       padding: const EdgeInsets.only(top: 16),
                       child: FilledButton(
                         onPressed: _hasChanges && !_checking ? _save : null,
-                        child: const Text('Save'),
+                        child: Text(
+                          widget.draftOnly ? 'Next: first item' : 'Save',
+                        ),
                       ),
                     ),
                   ),
@@ -306,12 +333,14 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
 class CustomItemForm extends StatefulWidget {
   const CustomItemForm({
     super.key,
+    this.draftTitle,
     required this.item,
     required this.format,
     required this.writable,
   });
 
   final Json item;
+  final String? draftTitle;
   final String format;
   final bool writable;
 
@@ -387,8 +416,16 @@ class _CustomItemFormState extends State<CustomItemForm> {
       maxLines: multiline ? null : 1,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(() {}),
-      validator: (value) =>
-          (value ?? '').length > maximum ? 'Maximum $maximum characters' : null,
+      validator: (value) {
+        if (widget.draftTitle != null &&
+            field == 'title' &&
+            (value ?? '').trim().isEmpty) {
+          return 'Enter the first item.';
+        }
+        return (value ?? '').length > maximum
+            ? 'Maximum $maximum characters'
+            : null;
+      },
     ),
   );
 
@@ -415,7 +452,7 @@ class _CustomItemFormState extends State<CustomItemForm> {
     return value.isEmpty ? null : int.parse(value);
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!widget.writable ||
         !_hasChanges ||
         !_formKey.currentState!.validate()) {
@@ -426,8 +463,31 @@ class _CustomItemFormState extends State<CustomItemForm> {
       for (final field in _fields) field: _controllers[field]!.text,
       for (final field in _visibleDateFields) field: _dateValue(field),
       if (_entries) 'current': _current,
-      'onResumes': _onResumes,
+      if (widget.draftTitle == null) 'onResumes': _onResumes,
     };
+    if (widget.draftTitle != null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text('Create ${widget.draftTitle}?'),
+          content: const Text(
+            'This application will use its own profile copy. Later profile changes won’t update it automatically. Your shared profile stays unchanged.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Create section'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
     _pop(result);
   }
 
@@ -474,7 +534,13 @@ class _CustomItemFormState extends State<CustomItemForm> {
     canPop: !widget.writable || !_hasChanges || _allowPop,
     onPopInvokedWithResult: (didPop, _) => unawaited(_handlePop(didPop)),
     child: Scaffold(
-      appBar: AppBar(title: const Text('Custom item')),
+      appBar: AppBar(
+        title: Text(
+          widget.draftTitle == null
+              ? 'Custom item'
+              : 'First item: ${widget.draftTitle}',
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -484,7 +550,11 @@ class _CustomItemFormState extends State<CustomItemForm> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_entries) ...[
-                  _field('title', 'Title', 3000),
+                  _field(
+                    'title',
+                    'Title',
+                    widget.draftTitle == null ? 3000 : 200,
+                  ),
                   _field('subtitle', 'Where or with whom', 300),
                   Row(
                     children: [
@@ -528,21 +598,24 @@ class _CustomItemFormState extends State<CustomItemForm> {
                   _field('link', 'Link', 500),
                 ] else
                   _field('title', 'Item', 3000),
-                SwitchListTile(
-                  key: const ValueKey('custom-onResumes'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Show on resumes'),
-                  value: _onResumes,
-                  onChanged: widget.writable
-                      ? (value) => setState(() => _onResumes = value)
-                      : null,
-                ),
+                if (widget.draftTitle == null)
+                  SwitchListTile(
+                    key: const ValueKey('custom-onResumes'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show on resumes'),
+                    value: _onResumes,
+                    onChanged: widget.writable
+                        ? (value) => setState(() => _onResumes = value)
+                        : null,
+                  ),
                 if (widget.writable)
                   Align(
                     alignment: Alignment.centerRight,
                     child: FilledButton(
                       onPressed: _hasChanges ? _save : null,
-                      child: const Text('Save'),
+                      child: Text(
+                        widget.draftTitle == null ? 'Save' : 'Review section',
+                      ),
                     ),
                   ),
               ],

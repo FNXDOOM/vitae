@@ -13,7 +13,51 @@ func (s *Server) sectionAdditionsEnabled() bool {
 }
 
 func (s *Server) draftSectionAdditions(w http.ResponseWriter, r *http.Request) {
-	if !s.sectionAdditionsEnabled() {
+	s.addSection(w, r, false)
+}
+
+func (s *Server) draftCustomEnabled() bool {
+	return s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites && s.config.DraftCustomSections
+}
+
+func (s *Server) draftCustomSections(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, true)
+}
+
+func decodeSectionEdit(fields domain.JSONObject, custom bool) (*domain.DraftSectionAddition, bool) {
+	edit := &domain.DraftSectionAddition{Confirm: true}
+	if string(fields["confirm"]) != "true" || json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) {
+		return nil, false
+	}
+	if !custom {
+		return edit, len(fields) == 3 && json.Unmarshal(fields["section"], &edit.Section) == nil && edit.Section != ""
+	}
+	c := &domain.DraftCustomSection{}
+	edit.Custom = c
+	var item domain.JSONObject
+	if !resumeFields(fields).exact("revision", "confirm", "title", "format", "item") || json.Unmarshal(fields["title"], &c.Title) != nil || json.Unmarshal(fields["format"], &c.Format) != nil || json.Unmarshal(fields["item"], &item) != nil || json.Unmarshal(fields["item"], &c.Item) != nil {
+		return nil, false
+	}
+	f := resumeFields(item)
+	switch c.Format {
+	case "INLINE":
+		return edit, f.exact("title")
+	case "LINES":
+		return edit, f.exact("title", "link")
+	case "ENTRIES":
+		for _, name := range []string{"startYear", "startMonth", "endYear", "endMonth"} {
+			if f[name] == nil {
+				return nil, false
+			}
+			delete(f, name)
+		}
+		return edit, f.exact("title", "subtitle", "details", "link", "current")
+	}
+	return nil, false
+}
+
+func (s *Server) addSection(w http.ResponseWriter, r *http.Request, custom bool) {
+	if custom && !s.draftCustomEnabled() || !custom && !s.sectionAdditionsEnabled() {
 		w.WriteHeader(404)
 		return
 	}
@@ -27,19 +71,30 @@ func (s *Server) draftSectionAdditions(w http.ResponseWriter, r *http.Request) {
 	var key string
 	if r.Method == http.MethodPost {
 		var fields domain.JSONObject
-		if e := s.decodeJSON(w, r, &fields, 2048); e != nil {
+		limit := int64(2048)
+		if custom {
+			limit = 96 << 10
+		}
+		if e := s.decodeJSON(w, r, &fields, limit); e != nil {
 			s.writeAPIError(w, r, *e)
 			return
 		}
 		keys := r.Header.Values("Idempotency-Key")
-		edit = &domain.DraftSectionAddition{Confirm: true}
-		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || len(fields) != 3 || string(fields["confirm"]) != "true" || json.Unmarshal(fields["section"], &edit.Section) != nil || edit.Section == "" || json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) {
-			s.writeValidationError(w, r, map[string]string{"section": "Confirm one profile section and its revision."})
+		edit, ok = decodeSectionEdit(fields, custom)
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok {
+			s.writeValidationError(w, r, map[string]string{"section": "Confirm one section and its revision."})
 			return
 		}
 		key = keys[0]
 	}
-	result, replay, err := s.store.DraftSectionAdditions(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC(), ai.ProfileResumeUnits)
+	var result domain.DraftSectionChoices
+	var replay bool
+	var err error
+	if custom {
+		result, replay, err = s.store.DraftCustomSections(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC())
+	} else {
+		result, replay, err = s.store.DraftSectionAdditions(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC(), ai.ProfileResumeUnits)
+	}
 	if err != nil {
 		s.storeError(w, r, err)
 		return

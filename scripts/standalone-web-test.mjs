@@ -257,12 +257,38 @@ try {
   const certificate = selection.choices.find(item => item.key === "certifications");
   if (!certificate || JSON.stringify(selection).includes("Accessibility Specialist")) throw Error("Invalid section preview");
   await page.getByText(certificate.name, { exact: true }).click({ timeout: 10000 });
-  const [added] = await Promise.all([additions("POST"), click("Add to draft")]);
+  const [added] = await Promise.all([
+    additions("POST"),
+    page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "GET"),
+    click("Add to draft"),
+  ]);
   const addition = JSON.parse(added.request().postData());
   if (added.status() !== 204 || addition.section !== certificate.key || !addition.confirm || addition.revision !== selection.revision ||
       !added.request().headers()["idempotency-key"] || !added.request().headers()["x-vitae-web-session"]) throw Error("Profile section addition failed");
+  await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
   await page.getByRole("button", { name: /Resume.*8 versions/s }).waitFor({ timeout: 10000 });
+  await click("Draft sections");
+  await click("New section for this draft");
+  await page.getByLabel("Section name", { exact: true }).fill("Local talks", { timeout: 10000 });
+  await click("Next: first item");
+  await page.getByLabel("Title", { exact: true }).fill("Draft workshop", { timeout: 10000 });
+  await click("Review section");
+  await click("Keep editing");
+  await click("Review section");
+  const [created, refreshedLayout] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/draft-custom-sections?") && res.request().method() === "POST"),
+    page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "GET"),
+    click("Create section"),
+  ]);
+  if (created.status() !== 204 || !created.request().headers()["idempotency-key"] ||
+      !created.request().headers()["x-vitae-web-session"]) throw Error(`Draft-only section failed: ${created.status()}`);
+  if (refreshedLayout.status() !== 200 || !(await refreshedLayout.json()).rows.some(row => row.name === "Local talks" && !row.hidden)) {
+    throw Error(`Missing custom section after refresh: ${refreshedLayout.status()}`);
+  }
+  await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
+  await Promise.all([synced(), click("Back")]);
+  await page.getByRole("button", { name: /Resume.*9 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

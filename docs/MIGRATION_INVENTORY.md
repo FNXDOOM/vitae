@@ -1,8 +1,8 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 122 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 124 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-102 of 297 operations have no mapped Go path. 195 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+101 of 297 operations have no mapped Go path. 196 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -100,7 +100,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addEntryFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | addPartToProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-custom-sections | resume_sections | Partial: application-view.tsx → New section for this draft. DOSSIER_GO_DRAFT_CUSTOM_SECTIONS. TestDraftCustomSections and standalone Windows/Web journeys. Retain sent-copy editing and subsequent entry actions. |
 
 ## [`src/app/(app)/applications/actions.ts`](<../src/app/(app)/applications/actions.ts>)
 
