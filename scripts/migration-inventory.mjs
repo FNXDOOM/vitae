@@ -77,13 +77,13 @@ map(`${app}jobs/actions`, "unsavePosting", go, "positions/{id}/unsave", "live_po
 map(`${app}jobs/actions`, "startApplicationFrom", go, "applications", "live_positions", "TestPositionsJourney");
 map(`${app}jobs/actions`, "runJobSearch", next, "positions/search", "portal_search", "TestStandalonePortalCompletesAndReplaysAfterCancellation (FREEHIRE only)");
 map(`${app}jobs/actions`, "startScoringPosting", next, "positions/{id}/score", "live_screen", "TestStandaloneMobileScoreSurvivesClientDisconnect (native device)");
-map(`${app}agent/actions`, "prepareAgentDraft", next, "agent-candidates/{id}/prepare", "agent_review", "draft.db.test.ts");
+map(`${app}agent/actions`, "prepareAgentDraft", next, "agent-candidates/{id}/prepare", "agent_review", "Bridge required: candidate preparation still runs in Next (draft.db.test.ts).");
 map(`${app}agent/actions`, "approveAgentDraft", next, "agent-drafts/{id}", "agent_review", "TestStandaloneAgentDecision + TestStandaloneAgentRace (approval leaves an unsent draft)");
 map("lib/google/actions", "linkEmail markHandled dismissEmail", go, "inbox/messages", "saved_mail", full);
-map("lib/google/actions", "saveReplyDraft", next, "gmail/draft", "reply_editor", "google.db.test.ts");
-map("lib/google/actions", "sendReplyEmail", next, "gmail/reply", "reply_editor", "TestGmailReply");
-map("lib/google/actions", "sendWithGmail reviewMessageWithGmail sendMessageWithGmail", next, "gmail/delivery", "application_delivery", "google.db.test.ts");
-map("lib/google/actions", "confirmInterview", next, "calendar/schedule", "schedule_interview", "TestInterviewReviewAndConfirmation");
+map("lib/google/actions", "saveReplyDraft", next, "gmail/draft", "reply_editor", "TestStandaloneReplyDraft + TestStandaloneReplyRace: local drafts with linked-thread checks.");
+map("lib/google/actions", "sendReplyEmail", next, "gmail/reply", "reply_editor", "Bridge required: TestGmailReply. Standalone native clients can check saved receipts only.");
+map("lib/google/actions", "sendWithGmail reviewMessageWithGmail sendMessageWithGmail", next, "gmail/delivery", "application_delivery", "Bridge required: google.db.test.ts. TestStandaloneMailStatus covers a saved receipt, not delivery.");
+map("lib/google/actions", "confirmInterview", next, "calendar/schedule", "schedule_interview", "Bridge required: TestInterviewReviewAndConfirmation. Local interview dates have no Calendar effect.");
 const rpc = "app/api/internal/mobile/v1/";
 map(`${rpc}application-read/route`, "POST", next, "documents/{kind}/pdf", "pdf_proof", full);
 map(`${rpc}document-ai/route`, "POST", next, "documents/{kind}/ai", "live_documents_view", "TestDocumentAIFullStackHTTPS; optional GET receipt recovery with DOSSIER_GO_DOCUMENT_AI_LOOKUP (TestStandaloneDocumentAIReceipt, TestStandaloneFlutterDocumentsHTTPS).");
@@ -91,9 +91,9 @@ map(`${rpc}document-change/route`, "POST", next, "documents/{kind}/changes", "li
 map(`${rpc}unit-regeneration/route`, "POST", next, "documents/{kind}/regenerations", "live_documents_view", "TestRegenerationFullStackHTTPSAndStartup");
 map(`${rpc}agent-review/route`, "POST", next, "agent-drafts/{id}", "agent_review", full);
 map(`${rpc}position-search/route`, "POST", next, "positions/search", "portal_search", full);
-map(`${rpc}interview/route`, "POST", next, "calendar/change", "schedule_interview", "TestInterviewReviewAndConfirmation");
-map(`${rpc}reply/route`, "POST", next, "gmail/reply", "reply_editor", "TestGmailReply");
-map(`${rpc}reply-draft/route`, "POST", next, "gmail/draft", "reply_editor", "google.db.test.ts");
+map(`${rpc}interview/route`, "POST", next, "calendar/change", "schedule_interview", "Bridge required: TestInterviewReviewAndConfirmation covers Calendar changes.");
+map(`${rpc}reply/route`, "POST", next, "gmail/reply", "reply_editor", "Bridge required: TestGmailReply covers the signed RPC. TestStandaloneMailStatus covers native receipt recovery.");
+map(`${rpc}reply-draft/route`, "POST", next, "gmail/draft", "reply_editor", "TestStandaloneReplyDraft + TestStandaloneReplyRace: standalone local draft replacement.");
 map("app/api/pdf/[id]/route", "GET", next, "documents/{kind}/pdf", "pdf_proof", full);
 map("app/api/mobile/v1/[...path]/route", "PATCH", next, "applications/{id}/status", "live_screen", full);
 map("app/api/mobile/v1/[...path]/route", "DELETE", next, "session", "live_screen", full);
@@ -163,27 +163,32 @@ map(`${app}resume/actions`, "deleteTheme duplicateTheme importTheme saveTheme", 
 map(`${app}resume/actions`, "saveResumeSections", next, "profile/resume-sections", "resume_sections", "TestStandaloneResumeSections (one change at a time)");
 map(`${app}resume/actions`, "setBaseResumeLanguage setBaseTheme setFitBaseResume setTailoringCaps", next, "profile/resume-settings", "resume_settings", "TestStandaloneResumeSettings");
 map(`${app}settings/actions`, "saveExcludedEmployers", go, "workspace", "workspace_preferences", "TestWorkspacePreferencesAgentAndStartups");
-map(`${app}settings/actions`, "addConnectorRedirect addDocumentLanguage browsePortals checkUpdates deleteEverything disconnectApps installFromCatalog installPortalConfig keepWithdrawnPortal listAiModels listScoringAiModels makePersonalToken previewPortal removeConnectorRedirect removePortal restoreGuidanceText revokeToken saveAiProvider saveAiThinking saveAiTimeout saveApiKey saveGuidanceText saveOpenRouterScoringModel savePortalField savePortalKey saveScorer saveScoringAiProvider saveScoringApiKey saveScoringKey setConnector setPortalOn testAiConnection testPortal testScoringAiConnection testScoringModel updatePortal updateSettings", next);
+map(`${app}settings/actions`, "addConnectorRedirect addDocumentLanguage browsePortals checkUpdates deleteEverything disconnectApps installFromCatalog installPortalConfig keepWithdrawnPortal listAiModels listScoringAiModels makePersonalToken previewPortal removeConnectorRedirect removePortal restoreGuidanceText saveAiProvider saveAiThinking saveAiTimeout saveApiKey saveGuidanceText saveOpenRouterScoringModel savePortalField savePortalKey saveScorer saveScoringAiProvider saveScoringApiKey saveScoringKey setConnector setPortalOn testAiConnection testPortal testScoringAiConnection testScoringModel updatePortal updateSettings", next);
+map(`${app}settings/actions`, "revokeToken", next, "DELETE /api/browser/v1/tokens/{id}", "connected_apps", "TestStandaloneWeb: same-origin browser only. Revoke a single credential and refresh the list separately. Token creation and disconnect-all remain open.");
 map(`${app}settings/notifications-actions`, "copyWebhookSecret deleteNotificationChannel regenerateNotificationSecret resumeNotificationChannel saveNotificationChannel setNotificationEvent setNotificationOnlyNew testNotificationChannel", next);
 map(`${app}startups/actions`, "lookUpStartupAddresses refreshStartupsNow", next);
 map(`${app}startups/actions`, "removeStartupForGood saveStartupNotes setStartupStatus", go, "workspace", "workspace_records", "TestWorkspacePreferencesAgentAndStartups");
 map("lib/announcements/actions", "dismissAnnouncement", next);
 map("lib/update-actions", "dismissUpdate", next);
-map("lib/auth/actions", "signOut", next);
+map("lib/auth/actions", "signOut", next, "POST /logout", "live_screen", "TestStandalonePairing + TestStandaloneWeb: the form redirects to /login. Flutter uses DELETE /api/mobile/v1/session. Other browser sessions and paired devices remain active.");
 map("lib/jobs/actions", "cancel retry", next);
 map("lib/google/actions", "applySuggestedStatus checkInbox disconnectGoogleAccount loadFreeSlots rereadEmail saveGoogleClient saveGoogleSettings startDraftingReply", next);
 map("app/(setup)/welcome/actions", "connectAi findLocalAi saveSetupGuide", next);
-map("app/login/actions", "signIn signInWithForm", next);
+map("app/login/actions", "signIn signInWithForm", next, "POST /login", null, "TestStandalonePairing + TestStandaloneBoundaries + TestStandaloneLoginReservations: Go HTML form, persistent and known-browser cookies and database throttling. Redirect to the dashboard or pairing; legacy next paths and welcome toast differ.");
 map("app/oauth/authorize/actions", "answerConnector", next);
 for (const endpoint of [
-  "desktop/browser-sign-in", "desktop/sign-in", "downloads/[id]", "export", "google/callback",
-  "google/connect", "health", "jobs/[id]", "jobs/[id]/events", "oauth/metadata", "oauth/protected-resource", "session",
+  "desktop/browser-sign-in", "desktop/sign-in", "export", "google/callback",
+  "google/connect", "jobs/[id]", "jobs/[id]/events", "oauth/metadata", "oauth/protected-resource",
 ]) map(`app/api/${endpoint}/route`, "GET", next);
+map("app/api/health/route", "GET", next, "GET /api/health", null, "TestStandaloneHealthProjection + TestTransportAndSecurityHeaders: public 200/503 projection with a three-second database deadline.");
+map("app/api/session/route", "GET", next, "GET /api/session", null, "TestStandaloneBrowserSessionProbe: desktop-browser-wait.tsx checks response.ok. Requires an active Go browser session. Passwordless desktop handoff remains open.");
+map("app/api/downloads/[id]/route", "GET", next, "profile/documents.zip", "live_screen", "TestStandalonePDFArchive + TestStandaloneWeb: Settings downloads a bounded archive for one profile directly. Legacy one-use job URLs still need the old handler.");
 for (const endpoint of ["desktop/browser-link", "import", "oauth/register", "oauth/token", "profile/import"]) {
   map(`app/api/${endpoint}/route`, "POST", next);
 }
 map("app/api/mcp/route", "GET POST DELETE", next);
-map("app/api/pdf/route", "GET POST", next);
+map("app/api/pdf/route", "GET", next, "documents/{kind}/pdf", "live_documents_view", "TestStandalonePDFEndpoint + TestStandaloneBasePDF: application and email attachment links use authenticated bytes. Base résumé uses profile/resume.pdf with explicit profile.");
+map("app/api/pdf/route", "POST", next, "documents/{kind}/pdf", "live_documents_view", "TestStandaloneFlutterHTTPS: DownloadPdfButton requests a temporary link; Flutter downloads bytes directly via GET. Keep the legacy URL handler for old clients.");
 const clients = {desktop:"Desktop client", jobs:"Web job viewer", google:"Google authorization", internal:"Go signed RPC",
   mobile:"Paired app / approval page", oauth:"OAuth client", mcp:"MCP client", pdf:"Web print/export",
   health:"Service probe", session:"Web session client", profile:"Profile import", downloads:"Web download",
@@ -195,18 +200,24 @@ const ordered = [...actions.values(), ...routes].sort((a,b) => {
 });
 const counts = {Migrate:0, Retain:0, Decide:0};
 const openapi = read("backend/openapi.yaml");
-const registered = new Set([...read("backend/internal/api/server.go").matchAll(/"(GET|POST|DELETE|PATCH|PUT) (\/api\/(?:mobile|web)\/v1\/[^"]+)"/g)].map(m => `${m[1]} ${m[2]}`));
+const server = read("backend/internal/api/server.go");
+const registered = new Set([...server.matchAll(/"(GET|POST|DELETE|PATCH|PUT) (\/api\/(?:mobile|web)\/v1\/[^"]+)"/g)].map(m => `${m[1]} ${m[2]}`));
+const standalone = read("backend/internal/api/standalone.go");
+const browserContract = read("backend/browser.openapi.yaml");
+// Both the asset handler and the exact root form serve GET /.
+const otherRoutes = new Set([...standalone.matchAll(/mux\.HandleFunc\("((?:GET|POST|DELETE|PATCH|PUT) \/[^"]*)"/g)].map(m => m[1].replace("/{$}", "/")));
+if (server.includes('mux.HandleFunc("GET /api/health"')) otherRoutes.add("GET /api/health");
 const documented = new Set();
 let current;
-for (const line of openapi.split("\n")) {
+for (const line of `${openapi}\n${browserContract}`.split("\n")) {
   if (/^  \//.test(line)) current = line.trim().slice(0, -1);
   const method = /^    (get|post|delete|patch|put):/.exec(line);
-  if (method && /^\/api\/(mobile|web)\/v1\//.test(current)) documented.add(`${method[1].toUpperCase()} ${current}`);
+  if (method && current) documented.add(`${method[1].toUpperCase()} ${current}`);
 }
 const mobileCount = [...registered].filter(route => route.includes(" /api/mobile/")).length;
 if (!mobileCount) throw Error("Missing mobile route definitions");
-for (const route of new Set([...registered, ...documented])) {
-  if (!registered.has(route) || !documented.has(route)) throw Error(`Go/OpenAPI mismatch: ${route}`);
+for (const route of new Set([...registered, ...otherRoutes, ...documented])) {
+  if ((!registered.has(route) && !otherRoutes.has(route)) || !documented.has(route)) throw Error(`Go/OpenAPI mismatch: ${route}`);
 }
 const positionActions = new Map([
   ["savePostingForLater", "positions/{id}/save"],
@@ -219,7 +230,7 @@ for (const [name, endpoint] of positionActions) {
   const route = `POST /api/mobile/v1/${endpoint}`;
   if (!registered.has(route)) throw Error(`Missing position operation: ${route}`);
 }
-let previousPath;
+let previousPath, unmapped = 0, bridgeActions = 0, bridgeRoutes = 0;
 for (const item of ordered) {
   const {path, name, callers} = item;
   if (path !== previousPath) {
@@ -231,8 +242,15 @@ for (const item of ordered) {
   mappings.delete(key);
   const web = endpoint?.startsWith("/api/web/v1/");
   if (owner === go && (!endpoint || (!web && !screen) || !test)) throw Error(`Incomplete migration mapping: ${key}`);
-  if (endpoint && (web ? !registered.has(`POST ${endpoint}`) : !openapi.includes(`/${endpoint}:`))) throw Error(`Check path ${endpoint}`);
+  if (!endpoint) unmapped++;
+  else if (/^[A-Z]+ \//.test(endpoint)) {
+    if (!otherRoutes.has(endpoint) || !test) throw Error(`Check standalone route ${endpoint}`);
+  } else if (web ? !registered.has(`POST ${endpoint}`) : !openapi.includes(`/${endpoint}:`)) throw Error(`Check path ${endpoint}`);
   if (screen) read(`mobile/lib/features/${screen}.dart`);
+  if (test?.startsWith("Bridge required:")) {
+    if (callers) bridgeActions++;
+    else bridgeRoutes++;
+  }
   const client = callers ? [...callers].sort().map(p => `\`${p.slice(4)}\``).join("<br>") : clients[path.split("/")[3]];
   counts[owner]++;
   const goPath = web ? `web-only opt-in: POST ${endpoint}` : endpoint ?? "—";
@@ -243,6 +261,10 @@ const title = `${actions.size} server actions and ${routes.length} HTTP methods.
 const output = `# Web operation inventory
 
 ${title}
+
+${unmapped} of ${ordered.length} operations have no mapped Go path. ${ordered.length - unmapped} have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+
+Among the mapped operations, ${bridgeActions} actions and ${bridgeRoutes} internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 

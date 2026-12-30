@@ -2,6 +2,10 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 114 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
+106 of 297 operations have no mapped Go path. 191 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+
+Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
+
 Generated from production TypeScript modules with a top-level use-server directive and explicit API method exports. Excludes dev pages, test fixtures, generated code, implicit HTTP methods and direct data reads from server components. Action callers are static references or imports relative to src; route callers are expected client categories. Trace dynamic use and external consumers before removal.
 
 Current entry owner: Next.js for every module. The mobile catch-all forwards to Go; internal mobile routes execute in Next. `rememberListView` and `reorderBoard` also have web-only opt-in Go handlers, but their Next.js server actions remain the web entry points; these optional handlers are not a full cutover. Review the transaction owner separately before switching callers.
@@ -32,7 +36,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | deleteRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
 | dismissAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | agent-drafts/{id} | agent_review | TestStandaloneAgentDecision (prepared drafts only) |
 | moveRecurringSearch | `app/(app)/settings/recurring-searches.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
-| prepareAgentDraft | `app/(app)/agent/agent-screen.tsx`<br>`app/(app)/jobs/agent-draft.tsx` | Retain | agent-candidates/{id}/prepare | agent_review | draft.db.test.ts |
+| prepareAgentDraft | `app/(app)/agent/agent-screen.tsx`<br>`app/(app)/jobs/agent-draft.tsx` | Retain | agent-candidates/{id}/prepare | agent_review | Bridge required: candidate preparation still runs in Next (draft.db.test.ts). |
 | restoreAgentCandidate | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
 | runAgentNow | `app/(app)/agent/agent-screen.tsx` | Retain | — | — | Gap |
 | saveAgentSettings | `app/(app)/settings/agent-section.tsx` | Migrate | workspace | workspace_agent | TestWorkspacePreferencesAgentAndStartups |
@@ -261,7 +265,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | removeConnectorRedirect | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
 | removePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
 | restoreGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
-| revokeToken | `app/(app)/settings/personal-tokens.tsx` | Retain | — | — | Gap |
+| revokeToken | `app/(app)/settings/personal-tokens.tsx` | Retain | DELETE /api/browser/v1/tokens/{id} | connected_apps | TestStandaloneWeb: same-origin browser only. Revoke a single credential and refresh the list separately. Token creation and disconnect-all remain open. |
 | saveAiProvider | `app/(app)/settings/ai-provider-section.tsx`<br>`app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
 | saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
@@ -339,7 +343,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| GET | Web download | Retain | — | — | Gap |
+| GET | Web download | Retain | profile/documents.zip | live_screen | TestStandalonePDFArchive + TestStandaloneWeb: Settings downloads a bounded archive for one profile directly. Legacy one-use job URLs still need the old handler. |
 
 ## [`src/app/api/export/route.ts`](<../src/app/api/export/route.ts>)
 
@@ -363,7 +367,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| GET | Service probe | Retain | — | — | Gap |
+| GET | Service probe | Retain | GET /api/health | — | TestStandaloneHealthProjection + TestTransportAndSecurityHeaders: public 200/503 projection with a three-second database deadline. |
 
 ## [`src/app/api/import/route.ts`](<../src/app/api/import/route.ts>)
 
@@ -399,7 +403,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| POST | Go signed RPC | Retain | calendar/change | schedule_interview | TestInterviewReviewAndConfirmation |
+| POST | Go signed RPC | Retain | calendar/change | schedule_interview | Bridge required: TestInterviewReviewAndConfirmation covers Calendar changes. |
 
 ## [`src/app/api/internal/mobile/v1/position-search/route.ts`](<../src/app/api/internal/mobile/v1/position-search/route.ts>)
 
@@ -411,13 +415,13 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| POST | Go signed RPC | Retain | gmail/draft | reply_editor | google.db.test.ts |
+| POST | Go signed RPC | Retain | gmail/draft | reply_editor | TestStandaloneReplyDraft + TestStandaloneReplyRace: standalone local draft replacement. |
 
 ## [`src/app/api/internal/mobile/v1/reply/route.ts`](<../src/app/api/internal/mobile/v1/reply/route.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| POST | Go signed RPC | Retain | gmail/reply | reply_editor | TestGmailReply |
+| POST | Go signed RPC | Retain | gmail/reply | reply_editor | Bridge required: TestGmailReply covers the signed RPC. TestStandaloneMailStatus covers native receipt recovery. |
 
 ## [`src/app/api/internal/mobile/v1/unit-regeneration/route.ts`](<../src/app/api/internal/mobile/v1/unit-regeneration/route.ts>)
 
@@ -488,8 +492,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| GET | Web print/export | Retain | — | — | Gap |
-| POST | Web print/export | Retain | — | — | Gap |
+| GET | Web print/export | Retain | documents/{kind}/pdf | live_documents_view | TestStandalonePDFEndpoint + TestStandaloneBasePDF: application and email attachment links use authenticated bytes. Base résumé uses profile/resume.pdf with explicit profile. |
+| POST | Web print/export | Retain | documents/{kind}/pdf | live_documents_view | TestStandaloneFlutterHTTPS: DownloadPdfButton requests a temporary link; Flutter downloads bytes directly via GET. Keep the legacy URL handler for old clients. |
 
 ## [`src/app/api/profile/import/route.ts`](<../src/app/api/profile/import/route.ts>)
 
@@ -501,14 +505,14 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| GET | Web session client | Retain | — | — | Gap |
+| GET | Web session client | Retain | GET /api/session | — | TestStandaloneBrowserSessionProbe: desktop-browser-wait.tsx checks response.ok. Requires an active Go browser session. Passwordless desktop handoff remains open. |
 
 ## [`src/app/login/actions.ts`](<../src/app/login/actions.ts>)
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| signIn | `app/login/login-form.tsx` | Retain | — | — | Gap |
-| signInWithForm | `app/login/login-form.tsx` | Retain | — | — | Gap |
+| signIn | `app/login/login-form.tsx` | Retain | POST /login | — | TestStandalonePairing + TestStandaloneBoundaries + TestStandaloneLoginReservations: Go HTML form, persistent and known-browser cookies and database throttling. Redirect to the dashboard or pairing; legacy next paths and welcome toast differ. |
+| signInWithForm | `app/login/login-form.tsx` | Retain | POST /login | — | TestStandalonePairing + TestStandaloneBoundaries + TestStandaloneLoginReservations: Go HTML form, persistent and known-browser cookies and database throttling. Redirect to the dashboard or pairing; legacy next paths and welcome toast differ. |
 
 ## [`src/app/oauth/authorize/actions.ts`](<../src/app/oauth/authorize/actions.ts>)
 
@@ -533,7 +537,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| signOut | `app/(app)/sidebar.tsx` | Retain | — | — | Gap |
+| signOut | `app/(app)/sidebar.tsx` | Retain | POST /logout | live_screen | TestStandalonePairing + TestStandaloneWeb: the form redirects to /login. Flutter uses DELETE /api/mobile/v1/session. Other browser sessions and paired devices remain active. |
 
 ## [`src/lib/fact-actions.ts`](<../src/lib/fact-actions.ts>)
 
@@ -550,20 +554,20 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 |---|---|---|---|---|---|
 | applySuggestedStatus | `components/email/conversation.tsx` | Retain | — | — | Gap |
 | checkInbox | `app/(app)/inbox/inbox-screen.tsx`<br>`app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
-| confirmInterview | `components/email/conversation.tsx` | Retain | calendar/schedule | schedule_interview | TestInterviewReviewAndConfirmation |
+| confirmInterview | `components/email/conversation.tsx` | Retain | calendar/schedule | schedule_interview | Bridge required: TestInterviewReviewAndConfirmation. Local interview dates have no Calendar effect. |
 | disconnectGoogleAccount | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
 | dismissEmail | `app/(app)/inbox/inbox-screen.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
 | linkEmail | `app/(app)/inbox/inbox-screen.tsx`<br>`components/email/conversation.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
 | loadFreeSlots | `components/email/conversation.tsx` | Retain | — | — | Gap |
 | markHandled | `components/email/conversation.tsx` | Migrate | inbox/messages | saved_mail | TestApplicationReadFullStackHTTPS |
 | rereadEmail | `components/email/conversation.tsx` | Retain | — | — | Gap |
-| reviewMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
+| reviewMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | Bridge required: google.db.test.ts. TestStandaloneMailStatus covers a saved receipt, not delivery. |
 | saveGoogleClient | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
 | saveGoogleSettings | `app/(app)/settings/google-section.tsx` | Retain | — | — | Gap |
-| saveReplyDraft | `components/email/conversation.tsx` | Retain | gmail/draft | reply_editor | google.db.test.ts |
-| sendMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
-| sendReplyEmail | `components/email/conversation.tsx` | Retain | gmail/reply | reply_editor | TestGmailReply |
-| sendWithGmail | `app/(app)/applications/[id]/send-with-gmail.tsx` | Retain | gmail/delivery | application_delivery | google.db.test.ts |
+| saveReplyDraft | `components/email/conversation.tsx` | Retain | gmail/draft | reply_editor | TestStandaloneReplyDraft + TestStandaloneReplyRace: local drafts with linked-thread checks. |
+| sendMessageWithGmail | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | gmail/delivery | application_delivery | Bridge required: google.db.test.ts. TestStandaloneMailStatus covers a saved receipt, not delivery. |
+| sendReplyEmail | `components/email/conversation.tsx` | Retain | gmail/reply | reply_editor | Bridge required: TestGmailReply. Standalone native clients can check saved receipts only. |
+| sendWithGmail | `app/(app)/applications/[id]/send-with-gmail.tsx` | Retain | gmail/delivery | application_delivery | Bridge required: google.db.test.ts. TestStandaloneMailStatus covers a saved receipt, not delivery. |
 | startDraftingReply | `components/email/conversation.tsx` | Retain | — | — | Gap |
 
 ## [`src/lib/jobs/actions.ts`](<../src/lib/jobs/actions.ts>)

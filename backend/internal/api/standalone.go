@@ -28,6 +28,7 @@ func (s *Server) standaloneRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", s.browserPost)
 	mux.HandleFunc("POST /pair", s.browserPost)
 	mux.HandleFunc("POST /logout", s.browserPost)
+	mux.HandleFunc("GET /api/session", s.browserSessionProbe)
 	if s.config.SourceArchive != "" {
 		mux.HandleFunc("GET /vitae-source.zip", s.sourceArchive)
 		mux.HandleFunc("GET /vitae-license.txt", func(w http.ResponseWriter, r *http.Request) {

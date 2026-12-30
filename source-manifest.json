@@ -129,7 +129,7 @@
   ],
   "backend/browser.openapi.yaml": [
     "100644",
-    "89de8f223b6d2e3195608b74e7dc36c41a0d4e39fa36886c22feee468960c324"
+    "e088bb937a1f4fba4a8f47eb4c3426ce8d757651c93005d7007b54af526fbecf"
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
@@ -381,7 +381,7 @@
   ],
   "backend/internal/api/browser.go": [
     "100644",
-    "bfcffae7e2280c52dca39f28c347c077ababed610968081f9ab93c073c7b0ed5"
+    "f07a3fbce1114d64a828730821e94dfee35c63d86145eb3aa79e87b2c2c43313"
   ],
   "backend/internal/api/custom_format_integration_test.go": [
     "100644",
@@ -841,7 +841,7 @@
   ],
   "backend/internal/api/standalone.go": [
     "100644",
-    "8a7b06f3d725c9b3692cb70b0d570c0e4f321689e024441be132b2fb80655741"
+    "fee12b7e463c47dfbcecce9acecae2f237121cb1ed4a341bc9d8c8ce9041a74c"
   ],
   "backend/internal/api/standalone.html": [
     "100644",
@@ -853,7 +853,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "836bef87fb0eb7287911d0445ee2fe7dfa7c3c340522e852f4cd3484b4ba7e6b"
+    "da2e7feb87640a5d90f33c52c253ca93befa773eebe2403a46a62dc666071570"
   ],
   "backend/internal/api/targeted_refinement_integration_test.go": [
     "100644",
@@ -2589,7 +2589,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "aa426ad311e62f3334c0952601fd905ccb69d1fd09f70903aa8256f66d17e65e"
+    "49386ac537f1a017a2eafb94a744fbc4300898892a8ccf7cb2fa998620f37e56"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2617,7 +2617,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "59065562dfa278f1d9208a1d024a3f26cb7264223b6c0ceb5a539dca6b57b427"
+    "e2f2f7da4a80b02c50f4404c58dfbe14e9aad1284a83608776bb7c114bca3c81"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -4509,7 +4509,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "bfc1a095072d6d5850c8c5c7068d8126a9f05c2137263c9391fb252132ce6b28"
+    "726e878b893818245c5d51b4c926f6c235c5c25f372bd25cdc616d13aaeb7e97"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",

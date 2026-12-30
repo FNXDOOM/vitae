@@ -43,17 +43,31 @@ func (s *Server) browserTokens(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) browserBootstrap(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r, s.config.TrustProxy) {
+// The compatibility probe only reports sign-in. A device credential or a
+// legacy pairing cookie cannot establish a revocable browser session.
+func (s *Server) browserSessionProbe(w http.ResponseWriter, r *http.Request) {
+	if s.activeBrowserID(w, r) != "" {
+		s.writeJSON(w, r, http.StatusOK, map[string]bool{"signedIn": true})
+	}
+}
+
+func (s *Server) activeBrowserID(w http.ResponseWriter, r *http.Request) string {
+	if !sameOrigin(r, s.config.TrustProxy) || len(r.Header.Values("Authorization")) != 0 {
 		w.WriteHeader(http.StatusForbidden)
-		return
+		return ""
 	}
 	session, valid := s.browserSession(r)
 	if !valid || session.WebID == "" {
 		w.WriteHeader(http.StatusUnauthorized)
-		return
+		return ""
 	}
-	s.writeJSON(w, r, http.StatusOK, map[string]string{"id": session.WebID})
+	return session.WebID
+}
+
+func (s *Server) browserBootstrap(w http.ResponseWriter, r *http.Request) {
+	if id := s.activeBrowserID(w, r); id != "" {
+		s.writeJSON(w, r, http.StatusOK, map[string]string{"id": id})
+	}
 }
 
 // Never fall back from bearer credentials to cookies. Each tab must send

@@ -21,6 +21,12 @@ info:
     for GET /api/mobile/v1/applications/{id}/document-chat/changes.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
+  /:
+    get:
+      summary: Open the browser sign-in page or the configured Flutter application
+      responses:
+        '200': {description: Browser form or signed-in Flutter entry page}
+        '303': {description: Sign in before opening Flutter}
   /vitae-source.zip:
     get:
       summary: Download the operator's reviewed source archive without signing in
@@ -129,6 +135,23 @@ paths:
         '204': {description: Revoked or already gone}
         '401': {description: Sign in again}
         '403': {description: Same-origin browser session required}
+  /api/session:
+    get:
+      summary: Check whether the browser has an active standalone session
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Active browser session. No scope or credentials returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signedIn]
+                properties:
+                  signedIn: {type: boolean, enum: [true]}
+        '401': {description: "Missing, invalid, expired or revoked web session"}
+        '403': {description: Foreign origin or Authorization header}
   /api/browser/v1/session:
     get:
       security: [{session: []}]
@@ -143,7 +166,7 @@ paths:
                 properties:
                   id: {type: string}
         '401': {description: Web session missing or expired}
-        '403': {description: Foreign origin}
+        '403': {description: Foreign origin or Authorization header}
 components:
   securitySchemes:
     scope:

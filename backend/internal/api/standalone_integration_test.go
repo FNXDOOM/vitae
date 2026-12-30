@@ -537,6 +537,69 @@ func form(t *testing.T, e *testAPI, path, origin, cookies string, values url.Val
 	})
 }
 
+func TestStandaloneBrowserSessionProbe(t *testing.T) {
+	const probe = "/api/session"
+	if r := newTestAPI(t).request(t, "GET", probe, nil, nil); r.Code != 404 {
+		t.Fatal("probe enabled outside standalone", r.Code)
+	}
+	e := standaloneAPI(t)
+	check := func(headers map[string]string, want int) {
+		t.Helper()
+		r := e.request(t, "GET", probe, nil, headers)
+		if r.Code != want || !strings.Contains(r.Header().Get("Cache-Control"), "no-store") || len(r.Result().Cookies()) != 0 {
+			t.Fatal("session probe", r.Code, want)
+		}
+		if want == 200 {
+			data := decodeBody[map[string]bool](t, r)
+			if len(data) != 1 || !data["signedIn"] {
+				t.Fatal("unexpected browser session projection")
+			}
+		}
+	}
+	check(nil, 401)
+	check(bearer(e.issueToken(t, false)), 403)
+	check(map[string]string{"Cookie": e.browserCookie(t)}, 401)
+	r := form(t, e, "/login", localOrigin, "", url.Values{"password": {fixturePassword}})
+	var cookie string
+	for _, c := range r.Result().Cookies() {
+		if c.Name == auth.SessionCookieName() {
+			cookie = c.Name + "=" + c.Value
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no web session")
+	}
+	h := map[string]string{"Cookie": cookie}
+	check(h, 200)
+	check(map[string]string{"Cookie": cookie, "Origin": "https://other.example"}, 403)
+	check(map[string]string{"Cookie": cookie, "Sec-Fetch-Site": "cross-site"}, 403)
+	check(map[string]string{"Cookie": cookie, "Authorization": "Bearer invalid"}, 403)
+	if r := e.request(t, "GET", "http://dossier.example"+probe, nil, h); r.Code != 400 {
+		t.Fatal("plaintext session probe", r.Code)
+	}
+	if r := form(t, e, "/logout", localOrigin, cookie, nil); r.Code != 303 {
+		t.Fatal("logout", r.Code)
+	}
+	check(h, 401)
+}
+
+func TestStandaloneHealthProjection(t *testing.T) {
+	e := standaloneAPI(t)
+	check := func(code int, status, db string) {
+		t.Helper()
+		r := e.request(t, "GET", "http://dossier.example/api/health", nil, nil)
+		data := decodeBody[map[string]string](t, r)
+		if r.Code != code || len(data) != 3 || data["status"] != status || data["db"] != db || data["version"] != e.server.config.Version || !strings.Contains(r.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("health response", r.Code)
+		}
+	}
+	check(200, "ok", "ok")
+	if err := e.database.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(503, "unavailable", "unreachable")
+}
+
 func TestStandalonePairing(t *testing.T) {
 	e := standaloneAPI(t)
 	p := e.createPairing(t)
