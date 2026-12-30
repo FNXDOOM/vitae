@@ -68,13 +68,18 @@ func (s *Store) messageInputs(ctx context.Context, tx *sql.Tx, scope domain.Docu
 	var updated timestamp
 	var sent nullTimestamp
 	var status, zone, posted string
+	var frozen, extracted jsonColumn
+	var language, company, location, posting string
 	var busy bool
 	app := scope.ApplicationID
-	err := tx.QueryRowContext(ctx, s.rebind(`SELECT status,title,role,salary,"sentAt","updatedAt",COALESCE((SELECT value FROM "Setting" WHERE "key"='browserTimeZone'),''),
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT frozen,extracted,language,company,location,"postingText",
+ status,title,role,salary,"sentAt","updatedAt",COALESCE((SELECT value FROM "Setting" WHERE "key"='browserTimeZone'),''),
  EXISTS(SELECT 1 FROM "Job" WHERE ("applicationId"=? OR "key"=?) AND id<>? AND type='write-message' AND status IN ('QUEUED','RUNNING'))
  OR EXISTS(SELECT 1 FROM "GmailReplyDelivery" WHERE "incomingHash"=? AND ("sentId" IS NULL OR TRIM("sentId")=''))
  FROM "Application" WHERE id=? AND "profileId"=? AND "archivedAt" IS NULL AND "awaitingReview"=false`),
-		app, "message:"+app, scope.JobID, "follow-up:"+auth.HashToken(app), app, scope.ProfileID).Scan(&status, &m.Title, &m.Role, &posted, &sent, &updated, &zone, &busy)
+		app, "message:"+app, scope.JobID, "follow-up:"+auth.HashToken(app), app, scope.ProfileID).Scan(
+		&frozen, &extracted, &language, &company, &location, &posting,
+		&status, &m.Title, &m.Role, &posted, &sent, &updated, &zone, &busy)
 	if err != nil {
 		return m, notFoundOrWrap("message application", err)
 	}
@@ -134,7 +139,23 @@ func (s *Store) messageInputs(ctx context.Context, tx *sql.Tx, scope domain.Docu
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return m, err
 	}
-	m.SourceHash, err = domain.CanonicalMobileJSONHash([]any{status, sent.Pointer(), zone, offer, id, stamp.Time, units.Raw})
+	// Bind the approved prompt before enqueue. A profile or fact edit need
+	// not advance the application clock while the request waits for a worker.
+	if frozen.Valid {
+		if _, _, _, ok := readExistingSnapshot(frozen); !ok {
+			return m, ErrConflict
+		}
+	}
+	profile, err := s.loadDocumentRawProfile(ctx, tx, DocumentExecution{ProfileID: scope.ProfileID, Frozen: frozen.Raw})
+	if err != nil {
+		return m, err
+	}
+	facts, err := s.currentDocumentFacts(ctx, tx, app)
+	if err != nil {
+		return m, err
+	}
+	m.SourceHash, err = scoreHash([]any{status, sent.Pointer(), zone, offer, id, stamp.Time, units.Raw,
+		profile, facts, frozen.Raw, extracted.Raw, language, company, location, posting})
 	return m, err
 }
 

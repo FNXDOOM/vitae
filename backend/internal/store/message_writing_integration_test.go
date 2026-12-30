@@ -12,6 +12,21 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
 
+func TestMessageWritingQueuedInputs(t *testing.T) {
+	e, r, _ := documentFixture(t, "app-sent")
+	s := e.Store.WithMessageWriting()
+	r.Operation, r.Scope.Kind, r.Message = string(store.WriteMessage), store.MessageScope, &store.MessageCommand{Kind: "follow-up"}
+	start, err := s.StartDocumentJob(t.Context(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(`UPDATE "Profile" SET headline='Changed while queued' WHERE id='profile-1'`)
+	exec, ok, err := s.ClaimDocument(t.Context(), start.JobID, e.Now)
+	if err != nil || !ok || !exec.Changed {
+		t.Fatal("queued draft accepted changed profile", err)
+	}
+}
+
 func TestMessageWritingFences(t *testing.T) {
 	e, r, _ := documentFixture(t, "app-sent")
 	ctx := t.Context()
