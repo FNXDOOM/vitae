@@ -548,6 +548,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.sentAt == null &&
           _capabilities['documents.appearance.read'] == true,
       changeAppearance: _capabilities['documents.appearance.change'] == true,
+      sentCopy:
+          item.sentAt != null &&
+          _capabilities['documents.sentCopy.edit'] == true,
       sections:
           item.stage == DossierStage.draft &&
           item.sentAt == null &&
@@ -670,6 +673,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.appearance == next.appearance &&
         open.changeAppearance == next.changeAppearance &&
         open.sections == next.sections &&
+        open.sentCopy == next.sentCopy &&
         open.changeSections == next.changeSections &&
         open.addSection == next.addSection &&
         open.createSection == next.createSection &&
@@ -839,6 +843,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       appearance: scope.appearance,
       changeAppearance: scope.changeAppearance,
       sections: scope.sections,
+      sentCopy: scope.sentCopy,
       changeSections: scope.changeSections,
       addSection: scope.addSection,
       createSection: scope.createSection,
@@ -2451,6 +2456,7 @@ class _LiveDetailsScope {
     required this.appearance,
     required this.changeAppearance,
     required this.sections,
+    required this.sentCopy,
     required this.changeSections,
     required this.addSection,
     required this.createSection,
@@ -2506,6 +2512,7 @@ class _LiveDetailsScope {
   final bool styles;
   final bool appearance, changeAppearance;
   final bool sections, changeSections, addSection, createSection, addItem;
+  final bool sentCopy;
   final DraftEntryAccess entries;
   final bool gmail;
   final bool webApplication;

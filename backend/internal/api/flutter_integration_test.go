@@ -79,6 +79,11 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.DraftCustomSections = true
 	e.server.config.DraftCustomItems = true
 	e.server.config.DraftHeader = true
+	e.server.config.SentCopyEdits = true
+	db.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"sentAt",frozen,"createdAt","updatedAt")
+		VALUES ('sent-edit','profile-1','Designer','Archive Studio','Designer','SENT',?,`+db.JSONPlaceholder()+`,?,?)`, decisionStamp, sentFixture, decisionStamp, decisionStamp)
+	db.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
+		VALUES ('sent-resume','sent-edit','RESUME','[{"id":"experience:1","label":"Role","text":"Saved wording"}]',?)`, decisionStamp)
 	e.server.config.DraftEntryDetails = true
 	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('desk-linked','profile-1','Workshop','Hosted events',?)`, decisionStamp)
@@ -104,6 +109,9 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	var private bool
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" a JOIN "Document" d ON d."applicationId"=a.id WHERE a.id='sent-edit' AND CAST(a.frozen AS TEXT) LIKE '%Corrected role%' AND CAST(a.frozen AS TEXT) LIKE '%Stored theme%' AND CAST(a.frozen AS TEXT) LIKE '%LETTER%' AND CAST(d.units AS TEXT) LIKE '%Saved wording%')`).Scan(&private); err != nil || !private {
+		t.Fatal("sent-copy details or delivery settings", err)
+	}
 	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%' AND CAST(frozen AS TEXT) LIKE '%Private workshop%' AND CAST(sections AS TEXT) LIKE '%project:desk-linked%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer') AND EXISTS(SELECT 1 FROM "Project" WHERE id='desk-linked' AND name='Workshop')`).Scan(&private); err != nil || !private {
 		t.Fatal("draft header isolation", err)
 	}

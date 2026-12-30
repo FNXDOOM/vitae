@@ -43,6 +43,7 @@ func (s *Store) rewriteVersionTime(ctx context.Context, tx *sql.Tx, id string, r
 // documentWrite exists for one transaction attempt only. Re-read both
 // revisions and all version state after a serialization failure.
 type documentWrite struct {
+	sentCopy                 bool
 	s                        *Store
 	tx                       *sql.Tx
 	ctx                      context.Context

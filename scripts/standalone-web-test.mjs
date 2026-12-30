@@ -360,6 +360,21 @@ try {
   await Promise.all([synced(), click("Back")]);
   await page.getByRole("button", { name: /Resume.*19 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
+  await page.getByRole("button", { name: /Review documents for Forma Studio/ }).click({ timeout: 10000 });
+  await click("Edit sent copy");
+  await click("Edit résumé header");
+  await fillDraft("Headline", "Web correction");
+  await click("Review");
+  const [sentHeader] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-header?") && res.request().method() === "POST"),
+    click("Save header"),
+  ]);
+  if (sentHeader.status() !== 204 || !sentHeader.request().headers()["idempotency-key"] ||
+      !sentHeader.request().headers()["x-vitae-web-session"]) throw Error("Sent copy save failed");
+  // Flutter also announces this status in a separate live region.
+  await page.getByText("Sent copy updated. Nothing was resent.", { exact: true }).last().waitFor({ timeout: 10000 });
+  await click("Back");
+  await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");
   await click("Dismiss");

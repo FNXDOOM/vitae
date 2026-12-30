@@ -15,6 +15,7 @@ class ResumeSectionsScreen extends StatefulWidget {
     required this.name,
     required this.writable,
     this.application,
+    this.sent = false,
     this.addSection = false,
     this.createSection = false,
     this.addItem = false,
@@ -26,6 +27,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final Device device;
   final String profile, name;
   final bool writable;
+  final bool sent;
   final bool addSection;
   final bool createSection;
   final bool addItem;
@@ -41,21 +43,30 @@ class ResumeSectionsScreen extends StatefulWidget {
 class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   ResumeSections? data;
   Json? pending;
+  bool savedCopy = false;
   final drafts = <String, String>{};
   bool busy = false;
   String? problem;
   bool get active => widget.current?.call() ?? true;
   bool get editable =>
-      widget.writable && active && !busy && problem == null && data != null;
+      widget.writable &&
+      active &&
+      !busy &&
+      problem == null &&
+      (widget.sent || data != null);
 
   @override
   void initState() {
     super.initState();
-    load();
+    if (!widget.sent) load();
   }
 
   Future<void> load() async {
     if (busy || pending != null || !active) return;
+    if (widget.sent) {
+      setState(() => problem = null);
+      return;
+    }
     setState(() {
       busy = true;
       problem = null;
@@ -291,7 +302,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     bool current() =>
         mounted &&
         active &&
-        widget.entries.header &&
+        (widget.sent || widget.entries.header) &&
         widget.writable &&
         widget.device == device &&
         widget.profile == profile &&
@@ -299,12 +310,19 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     if (app == null || !current() || !editable || drafts.isNotEmpty) return;
     setState(() => busy = true);
     try {
-      final preview = await widget.api.draftHeader(device, profile, app);
+      final preview = await widget.api.draftHeader(
+        device,
+        profile,
+        app,
+        sent: widget.sent,
+      );
       if (!mounted || !current()) return;
       setState(() => busy = false);
       final edit = await Navigator.push<Json>(
         context,
-        MaterialPageRoute(builder: (_) => DraftHeaderForm(preview: preview)),
+        MaterialPageRoute(
+          builder: (_) => DraftHeaderForm(preview: preview, sent: widget.sent),
+        ),
       );
       if (edit != null && current() && editable) {
         await send({'revision': preview.revision, 'confirm': true, ...edit});
@@ -333,7 +351,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         widget.device == device &&
         widget.profile == profile &&
         widget.writable &&
-        action.enabled(widget.entries);
+        (widget.sent
+            ? action == DraftEntryAction.edit
+            : action.enabled(widget.entries));
     if (app == null || !editable || !current() || drafts.isNotEmpty) return;
     setState(() => busy = true);
     try {
@@ -342,6 +362,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         profile,
         app,
         action,
+        sent: widget.sent,
       );
       if (!mounted || !current()) return;
       setState(() => busy = false);
@@ -410,6 +431,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       if (action == DraftEntryAction.add || action == DraftEntryAction.edit) {
         DraftEntryChoice? linked;
         if (action == DraftEntryAction.edit &&
+            !widget.sent &&
             widget.entries.combined &&
             widget.entries.skills &&
             const {
@@ -434,7 +456,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         entry = await Navigator.push<Json>(
           context,
           MaterialPageRoute(
-            builder: (_) => DraftEntryForm(choice: choice, skills: linked),
+            builder: (_) => DraftEntryForm(
+              choice: choice,
+              skills: linked,
+              sent: widget.sent,
+            ),
           ),
         );
         if (entry == null) return;
@@ -517,11 +543,13 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       busy = true;
       problem = null;
       pending = body;
+      savedCopy = false;
     });
     try {
       widget.onWrite?.call();
       if (body.containsKey('header') || body['useProfile'] == true) {
-        if (!widget.entries.header || widget.application == null) {
+        if ((!widget.sent && !widget.entries.header) ||
+            widget.application == null) {
           throw const FormatException();
         }
         await widget.api.saveDraftHeader(
@@ -529,6 +557,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           widget.profile,
           widget.application!,
           body,
+          sent: widget.sent,
         );
       } else if (body.containsKey('entry') ||
           body.containsKey('unitId') ||
@@ -550,7 +579,10 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
             : body['share'] == true
             ? DraftEntryAction.push
             : DraftEntryAction.pull;
-        if (!action.enabled(widget.entries) || widget.application == null) {
+        if ((widget.sent
+                ? action != DraftEntryAction.edit
+                : !action.enabled(widget.entries)) ||
+            widget.application == null) {
           throw const FormatException();
         }
         await widget.api.saveDraftEntry(
@@ -559,6 +591,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           widget.application!,
           action,
           body,
+          sent: widget.sent,
         );
       } else if (body['confirm'] == true) {
         final allowed = body.containsKey('item')
@@ -592,7 +625,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           pending = null;
           problem = e.status == 409
               ? body['confirm'] == true
-                    ? 'The profile or draft changed, or another edit is in progress. Reload before continuing.'
+                    ? widget.sent
+                          ? 'The saved copy changed, is incomplete, or is busy. Review it again before editing.'
+                          : 'The profile or draft changed, or another edit is in progress. Reload before continuing.'
                     : 'The layout changed. Reload before making another change.'
               : e.message;
         } else {
@@ -607,6 +642,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       busy = false;
       pending = null;
       if (body['action'] == 'TITLE') drafts.remove(body['section']);
+      savedCopy = widget.sent;
       data = null;
     });
     await load();
@@ -791,7 +827,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.application == null ? 'Résumé sections' : 'Draft sections',
+            widget.sent
+                ? 'Edit sent copy'
+                : widget.application == null
+                ? 'Résumé sections'
+                : 'Draft sections',
           ),
         ),
         body: SafeArea(
@@ -809,7 +849,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                       if (pending == null)
                         OutlinedButton(
                           onPressed: load,
-                          child: const Text('Reload sections'),
+                          child: Text(
+                            widget.sent ? 'Review again' : 'Reload sections',
+                          ),
                         )
                       else if (widget.writable)
                         FilledButton(
@@ -819,7 +861,43 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                     ],
                   ),
                 ),
-              if (state != null && active)
+              if (widget.sent && active)
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      if (savedCopy)
+                        Semantics(
+                          liveRegion: true,
+                          child: const Text(
+                            'Sent copy updated. Nothing was resent.',
+                          ),
+                        ),
+                      Text(
+                        widget.name,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Changes affect this application’s saved copy and future exports. The original delivery settings and shared profile stay unchanged. Nothing will be resent.',
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: editable ? editHeader : null,
+                        icon: const Icon(Icons.edit),
+                        label: const Text('Edit résumé header'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: editable
+                            ? () => entryAction(DraftEntryAction.edit)
+                            : null,
+                        icon: const Icon(Icons.edit),
+                        label: const Text('Edit entry details'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (!widget.sent && state != null && active)
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.all(20),

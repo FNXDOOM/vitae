@@ -38,7 +38,7 @@ func headerOf(b snapshotBasics) *domain.DraftHeader {
 func (w *documentWrite) draftHeader(profile snapshotProfile, revision string, head sql.NullString, edit *domain.DraftSectionAddition, out *domain.DraftSectionChoices) error {
 	before := currentCopy(w.frozen)
 	out.Header = headerOf(profile.Basics)
-	if before.Own {
+	if before.Own && !w.sentCopy {
 		fields, err := w.s.loadSnapshotProfileFieldsTx(w.ctx, w.tx)
 		if err != nil {
 			return err

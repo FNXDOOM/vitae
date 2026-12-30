@@ -41,6 +41,7 @@ class LiveDocumentsView extends StatefulWidget {
     this.appearance = false,
     this.changeAppearance = false,
     this.sections = false,
+    this.sentCopy = false,
     this.changeSections = false,
     this.addSection = false,
     this.createSection = false,
@@ -84,6 +85,7 @@ class LiveDocumentsView extends StatefulWidget {
   final bool styles;
   final bool appearance, changeAppearance;
   final bool sections, changeSections, addSection, createSection, addItem;
+  final bool sentCopy;
   final DraftEntryAccess entries;
   final String draftName;
   final PdfOutput pdfOutput;
@@ -1587,7 +1589,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
   Future<void> _draftSections() async {
     final generation = _scopeGeneration;
     final owner = widget.isScopeCurrent;
-    final writable = widget.changeSections;
+    final sent = widget.sentCopy;
+    final writable = sent || widget.changeSections;
     final add = widget.addSection;
     final create = widget.createSection;
     final item = widget.addItem;
@@ -1596,8 +1599,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         mounted &&
         generation == _scopeGeneration &&
         (owner?.call() ?? true) &&
-        widget.sections &&
-        widget.changeSections == writable &&
+        widget.sentCopy == sent &&
+        (sent || widget.sections && widget.changeSections == writable) &&
         widget.addSection == add &&
         widget.createSection == create &&
         widget.addItem == item &&
@@ -1615,6 +1618,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           application: widget.applicationId,
           name: widget.draftName,
           writable: writable,
+          sent: sent,
           addSection: add,
           createSection: create,
           addItem: item,
@@ -1627,7 +1631,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       ),
     );
     if (attempted && current()) {
-      if (add || create || item || entries != noDraftEntries) {
+      if (sent || add || create || item || entries != noDraftEntries) {
         _refreshAllDocuments();
       } else {
         _refreshAppearance();
@@ -2052,14 +2056,19 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                     icon: const Icon(Icons.palette_outlined),
                     label: const Text('Draft appearance'),
                   ),
-                if (widget.sections &&
+                if ((widget.sections || widget.sentCopy) &&
                     documents.any((doc) => doc.kind == DocumentKind.resume))
                   TextButton.icon(
-                    onPressed: _reading || widget.changeSections && !_canStartAI
+                    onPressed:
+                        _reading ||
+                            (widget.sentCopy || widget.changeSections) &&
+                                !_canStartAI
                         ? null
                         : _draftSections,
                     icon: const Icon(Icons.view_list_outlined),
-                    label: const Text('Draft sections'),
+                    label: Text(
+                      widget.sentCopy ? 'Edit sent copy' : 'Draft sections',
+                    ),
                   ),
                 if (documents.length >= 2 &&
                     widget.chat &&

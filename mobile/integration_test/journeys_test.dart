@@ -522,6 +522,20 @@ void main() {
         await t.pageBack();
         await settle(t);
         await tap(t, find.byTooltip('Close documents'));
+        await tap(t, find.text('Archive Studio'));
+        await tap(t, find.text('Edit sent copy'));
+        await tap(t, find.text('Edit entry details'));
+        await tap(t, find.text('Experience: Role'));
+        await t.enterText(
+          find.byKey(const ValueKey('draft-role')),
+          'Corrected role',
+        );
+        await tap(t, find.text('Review details'));
+        await tap(t, find.text('Save details'));
+        await wait(t, find.text('Sent copy updated. Nothing was resent.'));
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.byTooltip('Close documents'));
         await tap(t, find.text('Tile Workshop'));
         await tap(t, find.text('Email'));
         await wait(t, find.text('Original subject'));

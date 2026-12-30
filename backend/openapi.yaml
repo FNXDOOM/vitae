@@ -3700,7 +3700,7 @@ paths:
       operationId: draftEntryDetails
       summary: Review editable details of existing unsent résumé entries
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &entryDetailsRead
         '200':
           description: Choices in document order, excluding body text, verification notes and skill IDs.
           content:
@@ -3807,6 +3807,75 @@ paths:
               oneOf:
                 - required: [header]
                 - required: [useProfile]
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-header:
+    parameters: *entryParams
+    get:
+      operationId: sentResumeHeader
+      summary: Read only the stored sent copy's editable header
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Frozen contact details without a live profile replacement
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, choices, header]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: *entryRevision
+                  choices: { type: array, maxItems: 0, items: { type: object } }
+                  header: { $ref: '#/components/schemas/DraftHeader' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: editSentResumeHeader
+      summary: Change the saved header without resending or changing delivery settings
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, header]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                header: { $ref: '#/components/schemas/DraftHeader' }
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-entry-details:
+    parameters: *entryParams
+    get:
+      operationId: sentEntryDetails
+      summary: Review existing title lines on the saved sent résumé
+      security: [{ bearerAuth: [] }]
+      responses: *entryDetailsRead
+    post:
+      operationId: editSentEntryDetails
+      summary: Edit one saved title line without changing wording, skills or delivery settings
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, unitId, entry]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                unitId: *entryUnit
+                entry: { $ref: '#/components/schemas/DraftEntryDetails' }
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-custom-sections:
     parameters:

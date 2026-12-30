@@ -48,6 +48,8 @@ const (
 	PullEntry     SectionOperation = "draftProfilePull"
 	PushEntry     SectionOperation = "draftProfilePush"
 	EditHeader    SectionOperation = "draftHeader"
+	SentHeader    SectionOperation = "sentHeader"
+	SentEntry     SectionOperation = "sentEntryDetails"
 	EditEntry     SectionOperation = "draftEntryDetails"
 	EntrySkills   SectionOperation = "draftEntrySkills"
 	SyncProfile   SectionOperation = "draftProfileSync"

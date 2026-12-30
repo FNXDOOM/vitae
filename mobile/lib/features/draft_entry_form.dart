@@ -3,7 +3,13 @@ import '../data/live_api.dart';
 import 'draft_sync.dart';
 
 class DraftEntryForm extends StatefulWidget {
-  const DraftEntryForm({super.key, required this.choice, this.skills});
+  const DraftEntryForm({
+    super.key,
+    required this.choice,
+    this.skills,
+    this.sent = false,
+  });
+  final bool sent;
   final DraftEntryChoice choice;
   final DraftEntryChoice? skills;
   @override
@@ -126,7 +132,9 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
               : 'Discard changes?',
         ),
         content: Text(
-          save && selection != null
+          save && widget.sent
+              ? 'Save these details on the sent copy? The résumé wording, delivery settings and shared profile stay unchanged. Nothing will be resent.'
+              : save && selection != null
               ? detailsChanged
                     ? 'Save these details and the skill selection together? This application will keep its own profile copy and layout. The shared profile and résumé wording stay unchanged.'
                     : 'Save the skill selection to this résumé’s layout? The profile and résumé wording stay unchanged.'

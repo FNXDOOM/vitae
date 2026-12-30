@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 140 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 144 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
@@ -54,8 +54,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
-| editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entry-details | resume_sections | Partial: DOSSIER_GO_DRAFT_ENTRY_DETAILS edits unsent title lines. With DOSSIER_GO_DRAFT_ENTRY_SKILLS, linked skills and details save and restore together. Separate draft-entry-skills remains available. TestDraftEntryDetails, TestDraftSync and Windows/Web journeys. Retain sent copies. |
-| editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-header | resume_sections | Partial: Edit résumé header or copy reviewed profile contacts into an unsent draft. DOSSIER_GO_DRAFT_HEADER. TestDraftHeader and Windows/Web journeys. Retain sent copies. |
+| editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entry-details | resume_sections | Partial: DOSSIER_GO_DRAFT_ENTRY_DETAILS edits unsent title lines. With DOSSIER_GO_DRAFT_ENTRY_SKILLS, linked skills and details save and restore together. DOSSIER_GO_SENT_COPY_EDITS enables sent-entry-details without skill changes. TestDraftEntryDetails, TestDraftSync, TestSentCopy and Windows/Web journeys. Retain sent skill edits. |
+| editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-header | resume_sections | Edit a draft header or copy reviewed profile contacts with DOSSIER_GO_DRAFT_HEADER. DOSSIER_GO_SENT_COPY_EDITS enables sent-header for manual corrections while preserving delivery settings. TestDraftHeader, TestSentCopy and Windows/Web journeys. |
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
 | goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-restore | document_history | TestStandaloneDocumentGroup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_RESTORE; HistoryPanel and undoLatest version groups; chat fallback tracked separately) |

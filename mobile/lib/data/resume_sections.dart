@@ -131,16 +131,18 @@ extension LiveResumeSections on LiveApi {
   Future<HeaderPreview> draftHeader(
     Device device,
     String profile,
-    String app,
-  ) async {
+    String app, {
+    bool sent = false,
+  }) async {
     final data = await _request(
       'GET',
-      'applications/${Uri.encodeComponent(app)}/draft-header',
+      'applications/${Uri.encodeComponent(app)}/${sent ? 'sent-header' : 'draft-header'}',
       device: device,
       query: {'profileId': profile},
       expectedStatuses: {200},
     );
     final shared = data.containsKey('profileHeader');
+    if (sent && shared) throw const FormatException();
     _expectProjectionFields(data, {
       'profileId',
       'applicationId',
@@ -193,18 +195,27 @@ extension LiveResumeSections on LiveApi {
     Device device,
     String profile,
     String app,
-    Json body,
-  ) => _saveDraftPreference(device, profile, app, 'draft-header', body);
+    Json body, {
+    bool sent = false,
+  }) => _saveDraftPreference(
+    device,
+    profile,
+    app,
+    sent ? 'sent-header' : 'draft-header',
+    body,
+  );
 
   Future<({String revision, List<DraftEntryChoice> choices})> draftEntryChoices(
     Device device,
     String profile,
     String app,
-    DraftEntryAction action,
-  ) async {
+    DraftEntryAction action, {
+    bool sent = false,
+  }) async {
+    if (sent && action != DraftEntryAction.edit) throw const FormatException();
     final data = await _request(
       'GET',
-      'applications/${Uri.encodeComponent(app)}/${action.path}',
+      'applications/${Uri.encodeComponent(app)}/${sent ? 'sent-entry-details' : action.path}',
       device: device,
       query: {'profileId': profile},
       expectedStatuses: {200},
@@ -289,8 +300,19 @@ extension LiveResumeSections on LiveApi {
     String profile,
     String app,
     DraftEntryAction action,
-    Json body,
-  ) => _saveDraftPreference(device, profile, app, action.path, body);
+    Json body, {
+    bool sent = false,
+  }) {
+    if (sent && action != DraftEntryAction.edit) throw const FormatException();
+    return _saveDraftPreference(
+      device,
+      profile,
+      app,
+      sent ? 'sent-entry-details' : action.path,
+      body,
+    );
+  }
+
   Future<
     ({
       String revision,

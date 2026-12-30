@@ -98,7 +98,7 @@ func customItemChoices(doc *DocumentRenderContext) ([]domain.DraftSectionChoice,
 func (w *documentWrite) beginOwnedEdit(profile snapshotProfile, before versionCopy) error {
 	if before.Own {
 		held, ok := validSnapshotCopyJSON(w.frozen.Raw)
-		if !ok || held.object["themes"] != nil {
+		if !ok || (held.object["themes"] != nil) != w.sentCopy {
 			return ErrConflict
 		}
 		old, ok := decodeSnapshotSchemaJSON(held.object["profile"])

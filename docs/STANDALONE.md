@@ -170,7 +170,15 @@ Under **Draft sections**, these independent switches default off. Each requires 
 - `DOSSIER_GO_DRAFT_PROFILE_PUSH` (`documents.sections.pushEntry`): **Copy to shared profile** shows the current wording before inserting one draft-only entry. This can affect other applications. Existing rows are never overwritten. Entries with outstanding verification notes, linked skills or incompatible profile limits cannot be shared. Profile limits include 300 UTF-16 units for certification names, 3,000 for citations and 5,000 for education notes.
 - **Custom sections:** Import one missing Entries or Lines item with **Update from profile**. For Inline, use **Add from profile** for the section. Individual detail refresh is limited to built-in entries. Sharing a draft-only entry or line creates its draft-owned section if needed, leaving siblings private. **Copy all lines** creates a new shared Inline section from the displayed nonblank lines (up to 500, each at most 3,000 UTF-16 units). Restoring a draft leaves shared records intact. Conflicting section formats and existing shared IDs prevent transfer.
 
-Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for custom entry transfers and sent copies.
+Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for sent-copy transfers.
+
+### Edit a sent résumé
+
+`DOSSIER_GO_SENT_COPY_EDITS=true` requires standalone mode and `DOSSIER_GO_DOCUMENT_WRITES=true`. It defaults off and works independently of draft settings. On a writable connection (`documents.sentCopy.edit`), open **Docs → Edit sent copy**. Review and confirm a change to the saved résumé header or the details of an existing entry. Contact details belong to this application’s profile copy, so future cover letter exports can also reflect the change. Nothing is sent, scheduled or written to the shared profile.
+
+The `sent-header` and `sent-entry-details` routes require a recorded send time, an active application outside agent review, a résumé and a valid frozen profile with themes, paper and date format. An incomplete snapshot returns 409. The editor never fills gaps from the current profile. It keeps the delivery settings, section layout, skill selections, tailored wording and verification notes. It does not offer profile synchronization, transfers, new entries or layout changes.
+
+Each save creates a résumé history version. Use **Retry same change** after an uncertain response. On conflict, review a new preview. PostgreSQL may reject edits during concurrent writes. Check conflict rates and latency before wider use. To roll back, switch off sent-copy editing and restart. Keep copies, versions and receipts. Draft routes remain restricted to unsent drafts.
 
 ### Create a section for one application
 

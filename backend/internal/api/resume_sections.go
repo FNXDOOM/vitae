@@ -35,6 +35,18 @@ func (s *Server) draftCustomItems(w http.ResponseWriter, r *http.Request) {
 func (s *Server) entryEnabled(flag bool) bool {
 	return flag && s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites
 }
+func (s *Server) sentCopyEnabled() bool {
+	return s.config.Standalone && s.config.GoDocumentWrites && s.config.SentCopyEdits
+}
+
+func (s *Server) sentHeader(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentHeader)
+}
+
+func (s *Server) sentEntryDetails(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentEntry)
+}
+
 func (s *Server) draftEntryDetails(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.EditEntry)
 }
@@ -70,18 +82,18 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "skills") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["skills"], &edit.Selection) == nil
 	case domain.SyncProfile:
 		return edit, resumeFields(fields).exact("revision", "confirm", "take") && json.Unmarshal(fields["take"], &edit.Selection) == nil
-	case domain.EditEntry:
+	case domain.EditEntry, domain.SentEntry:
 		if json.Unmarshal(fields["unitId"], &edit.UnitID) != nil || json.Unmarshal(fields["entry"], &edit.Entry) != nil {
 			return nil, false
 		}
 		if resumeFields(fields).exact("revision", "confirm", "unitId", "entry") {
 			return edit, true
 		}
-		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry", "skills", "skillsRevision") &&
+		return edit, op == domain.EditEntry && resumeFields(fields).exact("revision", "confirm", "unitId", "entry", "skills", "skillsRevision") &&
 			json.Unmarshal(fields["skills"], &edit.Selection) == nil && edit.Selection != nil &&
 			json.Unmarshal(fields["skillsRevision"], &edit.SkillsRevision) == nil && draftRevision.MatchString(edit.SkillsRevision)
-	case domain.EditHeader:
-		if string(fields["useProfile"]) == "true" {
+	case domain.EditHeader, domain.SentHeader:
+		if op == domain.EditHeader && string(fields["useProfile"]) == "true" {
 			edit.UseProfile = true
 			return edit, resumeFields(fields).exact("revision", "confirm", "useProfile")
 		}
@@ -141,6 +153,8 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
 	enabled := map[domain.SectionOperation]bool{
+		domain.SentHeader:    s.sentCopyEnabled(),
+		domain.SentEntry:     s.sentCopyEnabled(),
 		domain.EntrySkills:   s.entryEnabled(s.config.DraftEntrySkills),
 		domain.SyncProfile:   s.entryEnabled(s.config.DraftProfileSync),
 		domain.EditEntry:     s.entryEnabled(s.config.DraftEntryDetails),

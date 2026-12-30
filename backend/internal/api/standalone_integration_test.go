@@ -417,6 +417,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftCustomSections = true
 	e.server.config.DraftCustomItems = true
 	e.server.config.DraftHeader = true
+	e.server.config.SentCopyEdits = true
 	e.server.config.DraftEntryDetails = true
 	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
@@ -443,6 +444,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.database.Exec(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"createdAt")
 		VALUES ('web-reply','web-style','AI','Changed the introduction.',`+e.database.JSONPlaceholder()+`,?)`,
 		`[{"document":"RESUME","unitId":"summary","text":"Draft proof","previousText":"Earlier introduction"}]`, decisionStamp)
+	e.database.Exec(`UPDATE "Application" SET frozen=`+e.database.JSONPlaceholder()+` WHERE id='app-sent'`, sentFixture)
+	e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
+		VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"}]',?)`, decisionStamp)
 	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
 		renderer, err := pdf.NewChromium(executable, 25*time.Second)
 		if err != nil {
@@ -453,8 +457,6 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		}
 		e.server.config.PDFRead, e.server.config.BasePDF, e.server.config.PDFArchive = true, true, true
 		e.server.config.PDFStyles = true
-		e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
-			VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"}]',?)`, decisionStamp)
 	}
 	enableStandaloneDecisions(e)
 	pendingDecision(e.database, "profile-1", "web-dismiss", "dismiss")
@@ -496,6 +498,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser message was not saved once", err)
 	}
 	var formatted bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND CAST(frozen AS TEXT) LIKE '%Web correction%' AND CAST(frozen AS TEXT) LIKE '%Stored theme%' AND CAST(frozen AS TEXT) LIKE '%LETTER%') AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentHeader:%')=1`).Scan(&formatted); err != nil || !formatted {
+		t.Fatal("sent header or frozen settings", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
 		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=19
 		AND EXISTS(SELECT 1 FROM "DocumentVersion" WHERE "documentId"='web-resume' AND CAST(state AS TEXT) LIKE '%Private studio%' AND CAST(state AS TEXT) LIKE '%project:web-sync%' AND CAST(units AS TEXT) LIKE '%Private studio project%')

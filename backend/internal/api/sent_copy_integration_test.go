@@ -1,0 +1,128 @@
+//go:build integration
+
+package api
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/storetest"
+)
+
+const sentFixture = `{"profile":{"basics":{"name":"Saved","headline":"Original","summary":"Private summary"},"experience":[{"id":"1","role":"Designer","company":"Studio","descriptor":"","location":"North","skillIds":[],"bullets":"Original bullets"}]},"edited":[],"added":[],"themes":{"RESUME":{"name":"Stored theme","future":42}},"paper":"LETTER","dateFormat":"NUMERIC","entrySkills":false,"includeReferences":true,"followedBase":true,"extension":{"preserve":"yes"}}`
+
+func TestSentCopy(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	const base = "/api/mobile/v1/applications/app-sent/"
+	const query = "?profileId=profile-1"
+	const header = base + "sent-header" + query
+	const details = base + "sent-entry-details" + query
+	for _, path := range []string{header, details} {
+		for _, method := range []string{"GET", "POST"} {
+			if r := e.request(t, method, path, nil, nil); r.Code != 404 {
+				t.Fatal("disabled", r.Code)
+			}
+		}
+	}
+	c := &e.server.config
+	c.GoDocumentWrites, c.SentCopyEdits, c.DraftSections, c.DraftHeader, c.DraftEntryDetails = true, true, true, true, true
+	token := e.issueToken(t, false)
+	writer, reader := bearer(token), bearer(e.issueToken(t, true))
+	for _, path := range []string{base + "draft-header" + query, base + "draft-entry-details" + query, base + "sent-header?profileId=profile-2", "/api/mobile/v1/applications/app-other/sent-header?profileId=profile-2"} {
+		if r := e.request(t, "GET", path, nil, writer); r.Code != 404 {
+			t.Fatal(path, r.Code)
+		}
+	}
+	setCopy := func(raw string) {
+		db.Exec(`UPDATE "Application" SET frozen=`+db.JSONPlaceholder()+` WHERE id='app-sent'`, raw)
+	}
+	for _, raw := range []string{`{"profile":{"basics":{}}}`, strings.Replace(sentFixture, `"LETTER"`, `"invalid"`, 1)} {
+		setCopy(raw)
+		if r := e.request(t, "GET", header, nil, writer); r.Code != 409 {
+			t.Fatal("unsafe snapshot", r.Code, r.Body)
+		}
+	}
+	setCopy(sentFixture)
+	db.Exec(`UPDATE "Application" SET sections='{"order":[],"off":[],"skillsOf":{"experience:1":["go"]},"future":42}',"showPhoto"=false,"followThemeLayout"=true WHERE id='app-sent'`)
+	preview := func(path string) map[string]any {
+		t.Helper()
+		r := e.request(t, "GET", path, nil, writer)
+		if r.Code != 200 || strings.Contains(r.Body.String(), "Private summary") || strings.Contains(r.Body.String(), "Original bullets") || strings.Contains(r.Body.String(), "profileHeader") {
+			t.Fatal("preview", r.Code, r.Body)
+		}
+		return decodeBody[map[string]any](t, r)
+	}
+	post := func(path, key string, body map[string]any, code int, replayed bool) {
+		t.Helper()
+		writer["Idempotency-Key"] = key
+		r := e.request(t, "POST", path, body, writer)
+		if r.Code != code || (r.Header().Get("Idempotency-Replayed") == "true") != replayed {
+			t.Fatal(key, r.Code, r.Body)
+		}
+	}
+	check := func(headline, role string) {
+		t.Helper()
+		var raw []byte
+		var unchanged bool
+		err := db.DB.QueryRow(`SELECT frozen,"sentAt" IS NOT NULL AND status='SCREENING' AND "showPhoto"=false AND "followThemeLayout"=true AND CAST(sections AS TEXT) LIKE '%future%' AND CAST(sections AS TEXT) LIKE '%experience:1%' AND EXISTS(SELECT 1 FROM "Profile" WHERE id='profile-1' AND headline='Product designer') AND EXISTS(SELECT 1 FROM "Document" WHERE id='doc-resume' AND CAST(units AS TEXT) LIKE '%Led Go projects%' AND CAST(units AS TEXT) LIKE '%Check%' AND CAST(trimmed AS TEXT) LIKE '%Old bullet%') FROM "Application" WHERE id='app-sent'`).Scan(&raw, &unchanged)
+		var got, want map[string]any
+		if err != nil || !unchanged || json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(sentFixture), &want) != nil {
+			t.Fatal("delivery state", err)
+		}
+		p := got["profile"].(map[string]any)
+		if p["basics"].(map[string]any)["headline"] != headline || p["experience"].([]any)[0].(map[string]any)["role"] != role {
+			t.Fatal("wrong copy")
+		}
+		for _, k := range []string{"profile", "edited", "added"} {
+			delete(got, k)
+			delete(want, k)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatal("changed frozen settings", got)
+		}
+	}
+	h := preview(header)
+	fields := h["header"].(map[string]any)
+	fields["headline"] = "Corrected"
+	body := map[string]any{"revision": h["revision"], "confirm": true, "header": fields}
+	reader["Idempotency-Key"] = "readonly-sent-header"
+	if r := e.request(t, "POST", header, body, reader); r.Code != 403 {
+		t.Fatal("reader", r.Code)
+	}
+	post(header, "reject-sent-refresh", map[string]any{"revision": h["revision"], "confirm": true, "useProfile": true}, 400, false)
+	setCopy(strings.Replace(sentFixture, "LETTER", "A4", 1))
+	post(header, "stale-sent-preview", body, 409, false)
+	setCopy(sentFixture)
+	db.SeedJob(storetest.JobFixture{ID: "sent-writer", ApplicationID: "app-sent", Key: "sent-writer", Type: "refine", Input: `{}`})
+	post(header, "correct-sent-header", body, 409, false)
+	check("Original", "Designer")
+	db.Exec(`DELETE FROM "Job" WHERE id='sent-writer'`)
+	post(header, "correct-sent-header", body, 204, false)
+	post(header, "correct-sent-header", body, 204, true)
+	check("Corrected", "Designer")
+	_, versions, _ := resumeState(t, e)
+	p := preview(details)
+	entry := p["choices"].([]any)[0].(map[string]any)["fields"].(map[string]any)
+	entry["role"] = "Lead"
+	edit := map[string]any{"revision": p["revision"], "confirm": true, "entry": entry, "unitId": "experience:1"}
+	c.DraftEntrySkills = true
+	edit["skills"], edit["skillsRevision"] = []string{}, p["revision"]
+	post(details, "reject-sent-layout", edit, 400, false)
+	delete(edit, "skills")
+	delete(edit, "skillsRevision")
+	post(details, "correct-sent-details", edit, 204, false)
+	post(details, "correct-sent-details", edit, 204, true)
+	check("Corrected", "Lead")
+	_, _, restore := resumeState(t, e)
+	restore["change"] = map[string]string{"operation": "restore", "versionId": versions[0].ID}
+	if r := postResume(t, e, token, "restore-sent-details", restore); r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
+	}
+	check("Corrected", "Designer")
+	db.Exec(`UPDATE "Application" SET "archivedAt"=? WHERE id='app-sent'`, db.Now)
+	post(header, "correct-sent-header", body, 404, false)
+}

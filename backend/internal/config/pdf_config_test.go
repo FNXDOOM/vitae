@@ -73,6 +73,18 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("draft items without document writes")
 	}
 	delete(env, "DOSSIER_GO_DRAFT_CUSTOM_ITEMS")
+	delete(env, "DOSSIER_GO_DRAFT_SECTIONS")
+	env["DOSSIER_GO_SENT_COPY_EDITS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("sent edits without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.SentCopyEdits || cfg.DraftSections {
+		t.Fatal("independent sent edits", err)
+	}
+	delete(env, "DOSSIER_GO_SENT_COPY_EDITS")
+	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
+	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
 	for _, flag := range []string{"DOSSIER_GO_DRAFT_ENTRY_SKILLS", "DOSSIER_GO_DRAFT_PROFILE_SYNC", "DOSSIER_GO_DRAFT_ENTRY_DETAILS", "DOSSIER_GO_DRAFT_HEADER", "DOSSIER_GO_DRAFT_ENTRIES", "DOSSIER_GO_DRAFT_PROFILE_PUSH", "DOSSIER_GO_DRAFT_PROFILE_PULL"} {
 		env[flag] = "true"
 		if _, err := parse(); err == nil {

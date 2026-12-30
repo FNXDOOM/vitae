@@ -277,6 +277,8 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 			return !s.entryEnabled(s.config.DraftEntrySkills)
 		case "draft-profile-sync":
 			return !s.entryEnabled(s.config.DraftProfileSync)
+		case "sent-header", "sent-entry-details":
+			return !s.sentCopyEnabled()
 		case "draft-entry-details":
 			return !s.entryEnabled(s.config.DraftEntryDetails)
 		case "draft-header":

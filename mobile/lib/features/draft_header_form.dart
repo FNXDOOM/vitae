@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/live_api.dart';
 
 class DraftHeaderForm extends StatefulWidget {
-  const DraftHeaderForm({super.key, required this.preview});
+  const DraftHeaderForm({super.key, required this.preview, this.sent = false});
+  final bool sent;
   final HeaderPreview preview;
   @override
   State<DraftHeaderForm> createState() => _DraftHeaderFormState();
@@ -53,6 +54,8 @@ class _DraftHeaderFormState extends State<DraftHeaderForm> {
         title: Text(
           discard
               ? 'Discard header edits?'
+              : widget.sent
+              ? 'Save the header on the sent copy?'
               : refresh
               ? 'Replace this draft’s header?'
               : 'Save this draft’s header?',
@@ -77,8 +80,10 @@ class _DraftHeaderFormState extends State<DraftHeaderForm> {
                       Text('${link['label']}: ${link['url']}'),
                     const SizedBox(height: 12),
                   ],
-                  const Text(
-                    'This application keeps its own profile copy. Later profile changes require a manual refresh. The shared profile stays unchanged.',
+                  Text(
+                    widget.sent
+                        ? 'This changes the saved copy only. Nothing will be resent.'
+                        : 'This application keeps its own profile copy. Later profile changes require a manual refresh. The shared profile stays unchanged.',
                   ),
                 ],
               ),
