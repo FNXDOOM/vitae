@@ -16,6 +16,9 @@ func (s *Server) composerAllowed(method, action string) bool {
 		return false
 	}
 	switch action {
+	case "changes":
+		return s.config.DocumentSetRefinement && s.emailRefinementReady() && s.documentWritesReady() &&
+			(method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
 	case "posting":
 		return method == http.MethodPost && s.config.DocumentChat && s.config.PostingReply
 	case "questions":
@@ -28,12 +31,9 @@ func (s *Server) composerAllowed(method, action string) bool {
 }
 
 func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
-	action := "questions"
-	if strings.HasSuffix(r.Pattern, "/posting") {
-		action = "posting"
-	}
+	action := r.Pattern[strings.LastIndexByte(r.Pattern, '/')+1:]
 	identity := identityFrom(r)
-	if !s.composerAllowed(r.Method, action) || action == "questions" && !s.documentClientAllowed(identity) {
+	if !s.composerAllowed(r.Method, action) || action != "posting" && !s.documentClientAllowed(identity) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -46,6 +46,9 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := domain.DocumentJobScope{ApplicationID: app, ProfileID: profile, TokenID: identity.ID, Kind: store.QuestionScope}
+	if action == "changes" {
+		scope.Kind = store.DocumentSetScope
+	}
 	now := s.now().UTC()
 	if r.Method == http.MethodGet {
 		result, err := s.store.DocumentAIReceipt(r.Context(), scope, keys[0], now)
@@ -62,6 +65,26 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var revision, text string
+	var originals store.DocumentSet
+	if action == "changes" {
+		var docs domain.JSONObject
+		if string(fields["confirm"]) != "true" || json.Unmarshal(fields["originals"], &docs) != nil || len(docs) < 2 || len(docs) > 3 {
+			s.writeValidationError(w, r, map[string]string{"originals": "Confirm two or three saved documents."})
+			return
+		}
+		originals = make(store.DocumentSet, len(docs))
+		for name, raw := range docs {
+			kind, err := domain.ParseDocumentKind(name)
+			var doc store.DocumentOriginal
+			if err != nil || string(kind) != name || !profileFields(raw).exact("id", "revision") || json.Unmarshal(raw, &doc) != nil || !validID(doc.ID) {
+				s.writeValidationError(w, r, map[string]string{"originals": "Choose saved documents with their revisions."})
+				return
+			}
+			originals[kind] = doc
+		}
+		delete(fields, "confirm")
+		delete(fields, "originals")
+	}
 	if !resumeFields(fields).exact("expectedApplicationRevision", "text") || json.Unmarshal(fields["expectedApplicationRevision"], &revision) != nil ||
 		json.Unmarshal(fields["text"], &text) != nil || strings.TrimSpace(text) == "" || !validUnitString(text, 2000) {
 		s.writeValidationError(w, r, map[string]string{"text": "Send a message of up to 2000 characters with its application revision."})
@@ -83,5 +106,9 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	s.startDocumentJob(w, r, store.DocumentStartRequest{Scope: scope, Operation: "ask", ExpectedRevision: revision, Request: text, IdempotencyKey: keys[0], Now: now})
+	operation := "ask"
+	if action == "changes" {
+		operation = string(store.DocumentRefineSet)
+	}
+	s.startDocumentJob(w, r, store.DocumentStartRequest{Scope: scope, Operation: operation, Originals: originals, ExpectedRevision: revision, Request: text, IdempotencyKey: keys[0], Now: now})
 }

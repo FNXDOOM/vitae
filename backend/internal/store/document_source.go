@@ -14,10 +14,12 @@ import (
 )
 
 type checkedDocument struct {
-	appRevision time.Time
-	units       jsonColumn
-	trimmed     jsonColumn
-	sections    jsonColumn
+	drafts        []setDraft
+	documentsHash string
+	appRevision   time.Time
+	units         jsonColumn
+	trimmed       jsonColumn
+	sections      jsonColumn
 }
 
 func lockDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution DocumentExecution) error {
@@ -62,6 +64,13 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
+	if execution.Operation == DocumentRefineSet {
+		current.drafts, current.documentsHash, err = s.documentSetInputs(ctx, tx, execution.Scope, execution.Originals)
+		if errors.Is(err, ErrConflict) {
+			return true, current, nil
+		}
+		return err == nil && execution.drafts != nil && !reflect.DeepEqual(current.drafts, execution.drafts), current, err
+	}
 	if execution.Operation == DocumentAsk {
 		return execution.Scope.Kind != QuestionScope || execution.Original != nil || execution.TargetUnitID != "", current, nil
 	}
@@ -139,7 +148,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	}
 	binding, err := (DocumentStartRequest{
 		Operation: string(execution.Operation), Scope: scope,
-		ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
+		ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Originals: execution.Originals, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
 	}).operationHash()
 	if err != nil {
 		return err
@@ -154,7 +163,7 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	if execution.Operation == DocumentWriteEmail {
 		kind = "write-email"
 	}
-	if execution.Operation == DocumentRefine || execution.Operation == DocumentAsk {
+	if execution.Operation == DocumentRefine || execution.Operation == DocumentAsk || execution.Operation == DocumentRefineSet {
 		kind = "refine"
 	}
 	var input jsonColumn
@@ -185,8 +194,16 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		if hash != saved.EmailHash || !reflect.DeepEqual(current, execution.Email) {
 			return ErrConflict
 		}
-	} else if execution.Operation == DocumentAsk {
-		if saved.Mode != "ask" || saved.Viewing != "" || saved.Kind != "" || saved.Target != nil {
+	} else if execution.Operation == DocumentAsk || execution.Operation == DocumentRefineSet {
+		if execution.Operation == DocumentRefineSet {
+			digest, err := domain.CanonicalMobileJSONHash(execution.drafts)
+			if err != nil {
+				return err
+			}
+			if !saved.validDocumentSet() || !reflect.DeepEqual(saved.Originals, execution.Originals) || digest != saved.DocumentsHash {
+				return ErrConflict
+			}
+		} else if saved.Mode != "ask" || saved.Viewing != "" || saved.Kind != "" || saved.Target != nil {
 			return ErrConflict
 		}
 		history, hash, err := s.questionHistory(ctx, tx, saved)

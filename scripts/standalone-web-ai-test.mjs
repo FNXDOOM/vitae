@@ -132,6 +132,16 @@ try {
     click("Confirm change"),
   ]);
   if (undo.status() !== 200 || JSON.parse(undo.request().postData()).change.operation !== "undoEmailRewrite") throw Error("Email undo failed");
+  await click("Refine drafts together");
+  await page.getByRole("textbox", { name: /What should change/ }).fill("Shorten these drafts together", { timeout: 10000 });
+  const groupResponse = method => page.waitForResponse(r => r.url().includes("/app-empty/document-chat/changes?") && r.request().method() === method, { timeout: 12000 });
+  const [group] = await Promise.all([groupResponse("POST"), click("Start")]);
+  const command = JSON.parse(group.request().postData());
+  if (group.status() !== 202 || command.confirm !== true || Object.keys(command.originals).length !== 3) throw Error("Missing confirmed document set");
+  const [checked] = await Promise.all([groupResponse("GET"), click("Check status")]);
+  if ((await checked.json()).status !== "DONE") await click("Check status");
+  await click("Document conversation");
+  await page.getByRole("group", { name: /Shortened all three\./ }).waitFor({ timeout: 10000 });
   if (starts !== 1 || errors.length) throw Error(`Unexpected starts or browser errors: ${starts}, ${errors.join("; ")}`);
 } finally {
   await browser.close();

@@ -411,6 +411,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/document-chat/posting", s.requireDevice(s.documentComposer, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/document-chat/questions", s.requireDevice(s.documentComposer, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/document-chat/questions", s.requireDevice(s.documentComposer, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/document-chat/changes", s.requireDevice(s.documentComposer, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/document-chat/changes", s.requireDevice(s.documentComposer, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai", s.requireDevice(s.handleDocumentAI, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}", s.requireDevice(s.handleDocumentAI, false))

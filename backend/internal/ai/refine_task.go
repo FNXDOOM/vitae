@@ -45,9 +45,16 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 		candidateFacts(profile, execution.Facts), creativityRule(options), languageRule(options.Language), untrustedPostingRule, guidanceFor("house-style", options),
 	)
 	var emailPrompt string
+	group := input.Viewing == store.DocumentSetScope
+	if group {
+		looking = "the selected drafts together"
+		instructions = joinPrompt(instructions, "Only revise the supplied units. Only change tone when revising a supplied letter paragraph. For EMAIL, revise only the one-line subject and message body. Never change a recipient. No email will be sent.")
+	}
 	if input.Viewing == domain.DocumentKindEmail {
 		looking = "the application email"
 		instructions = joinPrompt(instructions, "Only revise the supplied EMAIL subject or body. The subject must be one line. Never change the recipient or letter tone. No email will be sent.")
+	}
+	if len(input.Email) > 0 {
 		// Do not send recipient fields, labels or private verification metadata.
 		parts := make([]map[string]string, 0, len(input.Email))
 		for _, unit := range input.Email {
@@ -62,14 +69,21 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	parts := []string{
 		"The candidate's profile:\n" + profileForPrompt(profile),
 		"The job:\n" + job.forResume(),
-		"The resume's units:\n" + marshalIndent(input.Resume),
-		"The cover letter's units:\n" + marshalIndent(input.Letter),
+		"The resume's units:\n" + promptWording(input.Resume),
+		"The cover letter's units:\n" + promptWording(input.Letter),
 		emailPrompt,
 		applicationFacts(execution.Facts),
 		"(I'm looking at " + looking + ".) " + execution.Request,
 	}
+	var messages []ChatMessage
+	if group {
+		for _, turn := range execution.Conversation {
+			messages = append(messages, ChatMessage{Role: turn.Role, Content: turn.Text})
+		}
+	}
+	messages = append(messages, ChatMessage{Role: "user", Content: joinPrompt(parts...)})
 	response, err := provider.Complete(ctx, CompletionRequest{Task: "refine-chat", System: instructions, SchemaName: "refinement",
-		Messages: []ChatMessage{{Role: "user", Content: joinPrompt(parts...)}}, Schema: refineSchema(), Creativity: options.Creativity})
+		Messages: messages, Schema: refineSchema(), Creativity: options.Creativity})
 	if err != nil {
 		return DocumentAnswer{}, err
 	}
@@ -81,7 +95,7 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	if answer.Declined {
 		return output, nil
 	}
-	if answer.Tone != nil && execution.TargetUnitID == "" && input.Viewing == domain.DocumentKindCoverLetter {
+	if answer.Tone != nil && execution.TargetUnitID == "" && (input.Viewing == domain.DocumentKindCoverLetter || group && len(input.Letter) > 0) {
 		tone := strings.ToUpper(strings.TrimSpace(*answer.Tone))
 		switch tone {
 		case "WARM", "DIRECT", "FORMAL":
@@ -94,10 +108,10 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	last := map[string]int{}
 	for _, raw := range answer.Edits {
 		kind := domain.DocumentKind(raw.Document)
-		if kind != input.Viewing || !store.EditableRefinementUnit(raw.UnitID) || execution.TargetUnitID != "" && raw.UnitID != execution.TargetUnitID {
+		if !group && kind != input.Viewing || !store.EditableRefinementUnit(raw.UnitID) || execution.TargetUnitID != "" && raw.UnitID != execution.TargetUnitID {
 			continue
 		}
-		if unit, found := input.currentUnit(raw.UnitID); found {
+		if unit, found := input.currentUnit(kind, raw.UnitID); found {
 			text := trim(raw.Text)
 			if text == "" || text == unit.Text || englishClosing && raw.UnitID == "sign-off" {
 				continue
@@ -120,8 +134,8 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	// synthesize a missing unit or replace a localized closing with English.
 	if englishClosing {
 		text := toneSignOff(output.Tone)
-		if unit, ok := input.currentUnit("sign-off"); ok && unit.Text != text {
-			output.Edits = append(output.Edits, store.DocumentEdit{Document: input.Viewing, UnitID: unit.ID, Text: text, PreviousText: unit.Text, PreviousUnverified: unit.Unverified})
+		if unit, ok := input.currentUnit(domain.DocumentKindCoverLetter, "sign-off"); ok && unit.Text != text {
+			output.Edits = append(output.Edits, store.DocumentEdit{Document: domain.DocumentKindCoverLetter, UnitID: unit.ID, Text: text, PreviousText: unit.Text, PreviousUnverified: unit.Unverified})
 		}
 	}
 	if options.Strict && len(output.Edits) > 0 {
@@ -141,9 +155,19 @@ func refineComplete(ctx context.Context, provider Provider, input RefinementInpu
 	return output, nil
 }
 
-func (input RefinementInput) currentUnit(id string) (domain.DocumentUnit, bool) {
+// Keep verification and line mappings local for claim checking and undo.
+func promptWording(units []domain.DocumentUnit) string {
+	public := append([]domain.DocumentUnit(nil), units...)
+	for i := range public {
+		public[i].Unverified = nil
+		public[i].Serves = nil
+	}
+	return marshalIndent(public)
+}
+
+func (input RefinementInput) currentUnit(kind domain.DocumentKind, id string) (domain.DocumentUnit, bool) {
 	var units []domain.DocumentUnit
-	switch input.Viewing {
+	switch kind {
 	case domain.DocumentKindResume:
 		units = input.Resume
 	case domain.DocumentKindCoverLetter:

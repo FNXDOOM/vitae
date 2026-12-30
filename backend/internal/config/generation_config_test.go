@@ -215,6 +215,20 @@ func TestEmailRefinementGate(t *testing.T) {
 	if cfg, err := parse(); err != nil || !cfg.EmailRefinement {
 		t.Fatal("recovery", err)
 	}
+	env["DOSSIER_GO_DOCUMENT_SET_REFINEMENT"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("set without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DocumentSetRefinement {
+		t.Fatal("set recovery", err)
+	}
+	delete(env, "DOSSIER_GO_EMAIL_REFINEMENT")
+	if _, err := parse(); err == nil {
+		t.Fatal("set without email refinement")
+	}
+	env["DOSSIER_GO_EMAIL_REFINEMENT"] = "true"
+	delete(env, "DOSSIER_GO_DOCUMENT_SET_REFINEMENT")
 	for _, flag := range []string{"DOSSIER_GO_DOCUMENT_CHAT", "DOSSIER_GO_STANDALONE", "DOSSIER_GO_DOCUMENT_AI_LOOKUP", "DOSSIER_GO_DOCUMENT_AI_STATUS"} {
 		delete(env, flag)
 		if _, err := parse(); err == nil {

@@ -53,6 +53,8 @@ class LiveDocumentsView extends StatefulWidget {
     this.documentAIStatusEnabled = true,
     this.documentAILookup = false,
     this.askRevision,
+    this.refineSetRevision,
+    this.refineSetStatus = false,
     this.postingRevision,
     this.isScopeCurrent,
     this.regenerationStore,
@@ -93,6 +95,8 @@ class LiveDocumentsView extends StatefulWidget {
   final bool documentAIStatusEnabled;
   final bool documentAILookup;
   final String? askRevision, postingRevision;
+  final String? refineSetRevision;
+  final bool refineSetStatus;
 
   /// Revalidates the owning route's scope before starts and async completions.
   final bool Function()? isScopeCurrent;
@@ -194,6 +198,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         oldWidget.documentAIStatusEnabled != widget.documentAIStatusEnabled ||
         oldWidget.documentAILookup != widget.documentAILookup ||
         oldWidget.askRevision != widget.askRevision ||
+        oldWidget.refineSetRevision != widget.refineSetRevision ||
+        oldWidget.refineSetStatus != widget.refineSetStatus ||
         oldWidget.postingRevision != widget.postingRevision ||
         oldWidget.regenerationStatusEnabled !=
             widget.regenerationStatusEnabled ||
@@ -350,9 +356,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       (widget.isScopeCurrent?.call() ?? true);
 
   DocumentKind _documentKind(RegenerationKind kind) => switch (kind) {
-    RegenerationKind.question => throw StateError(
-      'Questions have no document.',
-    ),
+    RegenerationKind.question || RegenerationKind.documentSet =>
+      throw StateError('Chat requests have no single document.'),
     RegenerationKind.resume => DocumentKind.resume,
     RegenerationKind.email => DocumentKind.email,
     RegenerationKind.coverLetter => DocumentKind.coverLetter,
@@ -1001,6 +1006,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   bool _canCheckDocument(RegenerationAttemptRecord saved) =>
       widget.documentAIStatusEnabled &&
+      (saved.scope.kind != RegenerationKind.documentSet ||
+          widget.refineSetStatus && widget.documentAILookup) &&
       (saved.scope.kind != RegenerationKind.email ||
           (saved.scope.unitId == 'writeEmail'
               ? widget.emailWritingStatus
@@ -1013,12 +1020,21 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
 
   Future<void> _documentAI(
     DocumentKind? kind, {
+    List<DocumentSummary>? originals,
     bool writeEmail = false,
     DocumentDetail? detail,
     DocumentUnit? target,
     RegenerationAttemptRecord? saved,
   }) async {
-    final ask = kind == null;
+    final refineSet =
+        originals != null || saved?.scope.kind == RegenerationKind.documentSet;
+    final ask = kind == null && !refineSet;
+    if (refineSet &&
+        (kind != null ||
+            !widget.refineSetStatus ||
+            originals != null && (saved != null || originals.length < 2))) {
+      return;
+    }
     if (writeEmail &&
         (kind != DocumentKind.email ||
             target != null ||
@@ -1033,7 +1049,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         (detail == null || !_canRefineEmail(detail))) {
       return;
     }
-    if (ask &&
+    if (kind == null &&
         (detail != null ||
             target != null ||
             !widget.documentAILookup ||
@@ -1053,6 +1069,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     }
     final revision = ask
         ? widget.askRevision
+        : refineSet
+        ? widget.refineSetRevision
         : detail == null || writeEmail
         ? widget.generateRevision
         : widget.refineRevision;
@@ -1089,6 +1107,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                 ? (detail == null
                       ? 'Write application email?'
                       : 'Rewrite application email?')
+                : refineSet
+                ? 'Refine drafts together?'
                 : kind == null
                 ? 'Ask about this job'
                 : target == null
@@ -1100,7 +1120,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                   'Your provider will receive your profile, job posting, application facts and cover letter paragraphs. '
                   '${detail == null ? "Review the recipient from the posting or linked startup." : "This replaces the subject and message. The recipient stays unchanged and the previous draft stays in history."} No email will be sent.',
                 )
-              : detail == null && !ask
+              : detail == null && kind != null
               ? const Text(
                   'Use your configured AI provider to write this document from your profile and the job posting.',
                 )
@@ -1112,6 +1132,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                       const Text(
                         'Your provider will receive your question, profile, job posting, application facts and up to 10 earlier messages. Private notes stay out. No document will change.',
                       ),
+                    if (originals != null)
+                      Text(
+                        'Your provider will receive these drafts: ${originals.map((d) => _kindLabel(d.kind)).join(", ")}. It will also receive your instructions, profile, job details, application facts and up to 10 earlier messages. Review the changes in Document conversation. No email will be sent.',
+                      ),
                     if (target != null)
                       const Text(
                         "Your AI provider will receive this part, your profile and job details. Only this part can change.",
@@ -1122,7 +1146,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                             ? 'Your provider will receive the subject, message, profile, job details and instructions. The recipient stays unchanged. No email will be sent.'
                             : 'The recipient stays unchanged. No email will be sent.',
                       ),
-                    if (!ask && target == null && kind != DocumentKind.email)
+                    if (kind != null &&
+                        target == null &&
+                        kind != DocumentKind.email)
                       const Text(
                         'Your provider will receive the document, profile, job details and instructions to revise this draft.',
                       ),
@@ -1152,7 +1178,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         ),
       );
       if (confirmed != true || !current() || !_canStartAI) return;
-      if (!writeEmail && (detail != null || ask)) {
+      if (!writeEmail && (detail != null || kind == null)) {
         if (text.isEmpty) {
           setState(
             () => _wholeMessage = ask
@@ -1171,12 +1197,16 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             device,
             profile,
             application,
-            kind == null
+            refineSet
+                ? RegenerationKind.documentSet
+                : kind == null
                 ? RegenerationKind.question
                 : kind == DocumentKind.email
                 ? RegenerationKind.email
                 : RegenerationKind.fromDocumentKind(kind)!,
-            writeEmail
+            refineSet
+                ? 'refineSet'
+                : writeEmail
                 ? 'writeEmail'
                 : ask
                 ? 'ask'
@@ -1213,16 +1243,18 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       final DocumentAIResult result;
       try {
         if (kind == null) {
-          result = await widget.api.applicationQuestion(
+          result = await widget.api.documentChatRequest(
             device,
             profile,
             application,
             record.idempotencyKey,
+            refineSet: refineSet,
+            originals: originals,
             revision: saved == null ? revision : null,
             text: saved == null ? instruction : null,
           );
           if (saved?.jobId != null && saved!.jobId != result.jobId) {
-            throw const FormatException('Question job changed.');
+            throw const FormatException('Document chat job changed.');
           }
         } else if (saved == null) {
           result = await widget.api.startDocumentAI(
@@ -1256,7 +1288,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         }
       } on LiveError catch (error) {
         if (saved != null ||
-            !ask && !device.browser && kind != DocumentKind.email) {
+            kind != null && !device.browser && kind != DocumentKind.email) {
           rethrow;
         }
         await store.rejectDocumentStart(record, error);
@@ -1287,7 +1319,12 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
       if (!current()) return;
       setState(() => _whole = result.isConfirmedSuccess ? null : next);
       if (result.isConfirmedSuccess) {
-        if (kind == null) {
+        if (refineSet) {
+          setState(
+            () => _wholeMessage = 'Review the reply in Document conversation.',
+          );
+          _refreshAllDocuments();
+        } else if (kind == null) {
           setState(
             () => _wholeMessage = 'Answer saved in Document conversation.',
           );
@@ -1902,6 +1939,10 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
             RegenerationAttemptPhase.pending
                 when record.scope.kind == RegenerationKind.question =>
               'Check whether your answer is ready.',
+            RegenerationAttemptPhase.pending
+                when record.scope.kind == RegenerationKind.documentSet &&
+                    _canCheckDocument(record) =>
+              'Check whether your drafts are ready.',
             RegenerationAttemptPhase.starting when _canCheckDocument(record) =>
               'Check whether Vitae received your request. This will not send it again.',
             RegenerationAttemptPhase.pending when !_canCheckDocument(record) =>
@@ -1916,7 +1957,8 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           if (_canCheckDocument(record))
             TextButton(
               onPressed: () => _documentAI(
-                record.scope.kind == RegenerationKind.question
+                record.scope.kind == RegenerationKind.question ||
+                        record.scope.kind == RegenerationKind.documentSet
                     ? null
                     : _documentKind(record.scope.kind),
                 saved: record,
@@ -1981,6 +2023,18 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
                         : _draftSections,
                     icon: const Icon(Icons.view_list_outlined),
                     label: const Text('Draft sections'),
+                  ),
+                if (documents.length >= 2 &&
+                    widget.chat &&
+                    widget.refineSetRevision != null &&
+                    widget.refineSetStatus &&
+                    widget.documentAILookup)
+                  TextButton.icon(
+                    onPressed: _canStartAI && !_reading
+                        ? () => _documentAI(null, originals: documents)
+                        : null,
+                    icon: const Icon(Icons.edit_note_outlined),
+                    label: const Text('Refine drafts together'),
                   ),
                 if (widget.restoreGroup &&
                     widget.writeRevision != null &&

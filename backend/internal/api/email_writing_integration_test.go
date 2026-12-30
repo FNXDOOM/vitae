@@ -25,12 +25,21 @@ func checkPriorEmail(t *testing.T, e *testAPI, body string) {
 		t.Fatal("missing rewrite", err)
 	}
 	var raw string
-	if err := e.database.DB.QueryRow(`SELECT units FROM "DocumentVersion" WHERE "documentId"='draft-email' AND cause='REFINED'`).Scan(&raw); err != nil {
+	if err := e.database.DB.QueryRow(`SELECT units FROM "DocumentVersion" WHERE "documentId"='draft-email' AND cause='REFINED' ORDER BY "createdAt" LIMIT 1`).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	units := domain.ParseDocumentUnits([]byte(raw))
 	if len(units) != 3 || units[0].Text != "private@example.invalid" || units[1].Text != "New subject" || units[2].Text != body {
 		t.Fatal("lost refined email version")
+	}
+	if err := e.database.DB.QueryRow(`SELECT units FROM "DocumentVersion" WHERE "documentId"='draft-email' AND cause='UNDONE'`).Scan(&raw); err != nil || !strings.Contains(raw, body) {
+		t.Fatal("lost undone email", err)
+	}
+	var ok bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='draft-letter' AND CAST(units AS TEXT) LIKE '%New paragraph%')
+		AND EXISTS(SELECT 1 FROM "Document" WHERE id='draft-cv' AND CAST(units AS TEXT) LIKE '%New summary%')
+		AND NOT EXISTS(SELECT 1 FROM "GmailReplyDelivery")`).Scan(&ok); err != nil || !ok {
+		t.Fatal("lost undo or group changes", err)
 	}
 }
 

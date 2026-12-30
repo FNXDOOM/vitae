@@ -543,6 +543,12 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 		if !identity.ReadOnly && documentClient && s.composerAllowed(http.MethodPost, "questions") {
 			allowed["documents.ask"] = true
 		}
+		if documentClient && s.composerAllowed(http.MethodGet, "changes") {
+			allowed["documents.refineSetStatus"] = true
+			if !identity.ReadOnly && s.composerAllowed(http.MethodPost, "changes") {
+				allowed["documents.refineSet"] = true
+			}
+		}
 		if s.config.GoDocumentWrites && !identity.ReadOnly {
 			allowed["documents.undoMessage"] = true
 		}

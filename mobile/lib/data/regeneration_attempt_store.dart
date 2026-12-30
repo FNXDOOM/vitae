@@ -156,6 +156,8 @@ class RegenerationAttemptRecord {
     }
     if (scope.kind == RegenerationKind.question
         ? scope.unitId != 'ask'
+        : scope.kind == RegenerationKind.documentSet
+        ? scope.unitId != 'refineSet'
         : scope.kind == RegenerationKind.email
         ? scope.unitId != 'refine' && scope.unitId != 'writeEmail'
         : !scope.kind.allowsUnit(scope.unitId)) {

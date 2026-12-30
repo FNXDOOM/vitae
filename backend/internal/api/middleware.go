@@ -222,7 +222,7 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 	}
 	parts := strings.Split(strings.TrimSuffix(path[len(prefix):], "/"), "/")
 	if s.config.Standalone && len(request.Header.Values(webScopeHeader)) != 0 &&
-		(len(parts) == 3 && parts[1] == "document-chat" && parts[2] == "questions" ||
+		(len(parts) == 3 && parts[1] == "document-chat" && (parts[2] == "questions" || parts[2] == "changes") ||
 			len(parts) >= 4 && parts[1] == "documents" && parts[3] == "ai") &&
 		!s.documentClientAllowed(domain.Identity{Web: true}) {
 		return true

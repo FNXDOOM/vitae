@@ -314,6 +314,7 @@ enum RegenerationKind {
   resume('RESUME'),
   coverLetter('COVER_LETTER'),
   email('EMAIL'),
+  documentSet('DOCUMENT_SET'),
   question('QUESTION');
 
   const RegenerationKind(this.wireName);
@@ -337,7 +338,9 @@ enum RegenerationKind {
   bool allowsUnit(String unitId) {
     if (unitId.isEmpty || unitId.length > 200) return false;
     return switch (this) {
-      RegenerationKind.question || RegenerationKind.email => false,
+      RegenerationKind.question ||
+      RegenerationKind.documentSet ||
+      RegenerationKind.email => false,
       RegenerationKind.resume => !const [
         'publication:',
         'certification:',
@@ -2954,28 +2957,48 @@ class LiveApi {
     return (items: items, before: next);
   }
 
-  Future<DocumentAIResult> applicationQuestion(
+  Future<DocumentAIResult> documentChatRequest(
     Device device,
     String profile,
     String applicationId,
     String key, {
     String? revision,
     String? text,
+    required bool refineSet,
+    List<DocumentSummary>? originals,
   }) async {
     if ((text == null) != (revision == null) ||
+        (refineSet && text != null) != (originals != null) ||
+        originals != null &&
+            (originals.length < 2 ||
+                originals.length > 3 ||
+                originals.map((d) => d.kind).toSet().length !=
+                    originals.length ||
+                originals.map((d) => d.id).toSet().length !=
+                    originals.length) ||
         !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
-      throw const FormatException('Invalid question request.');
+      throw const FormatException('Invalid document chat request.');
     }
     return DocumentAIResult(
       await _request(
         text == null ? 'GET' : 'POST',
-        'applications/${Uri.encodeComponent(applicationId)}/document-chat/questions',
+        'applications/${Uri.encodeComponent(applicationId)}/document-chat/${refineSet ? "changes" : "questions"}',
         device: device,
         query: {'profileId': profile},
         headers: {'Idempotency-Key': key},
         body: text == null
             ? null
-            : {'text': text, 'expectedApplicationRevision': revision},
+            : {
+                'text': text,
+                'expectedApplicationRevision': revision,
+                if (originals != null) ...{
+                  'confirm': true,
+                  'originals': {
+                    for (final d in originals)
+                      d.kind.wireName: {'id': d.id, 'revision': d.revision},
+                  },
+                },
+              },
         expectedStatuses: text == null ? const {200} : const {200, 202},
       ),
     );

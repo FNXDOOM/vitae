@@ -244,6 +244,7 @@ func (s *Store) UndoMessage(ctx context.Context, token, profile, app, key, messa
 	}
 	var replay bool
 	emailReply := strings.HasPrefix(message, emailReplyPrefix)
+	setReply := strings.HasPrefix(message, setReplyPrefix)
 	// Legacy IDs do not identify the affected documents until after the
 	// snapshot. They can include email edits alongside a letter or résumé.
 	err = s.applicationTransactionWithLocks(ctx, s.lockEmailWriters, func(tx *sql.Tx) error {
@@ -266,12 +267,14 @@ func (s *Store) UndoMessage(ctx context.Context, token, profile, app, key, messa
 		if edits == nil || revision != m.UndoRevision {
 			return ErrConflict
 		}
-		if emailReply {
+		if emailReply || setReply {
 			if err := s.checkEmailDraft(ctx, tx, domain.DocumentJobScope{ApplicationID: app, ProfileID: profile}); err != nil {
 				return err
 			}
 			for _, edit := range edits {
-				if edit.Document != domain.DocumentKindEmail || !validEmailEdit(edit.UnitID, edit.PreviousText) {
+				if setReply && !setUnit(edit.Document, edit.UnitID) ||
+					emailReply && edit.Document != domain.DocumentKindEmail ||
+					edit.Document == domain.DocumentKindEmail && !validEmailEdit(edit.UnitID, edit.PreviousText) {
 					return ErrConflict
 				}
 			}

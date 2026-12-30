@@ -100,6 +100,8 @@ Widget viewerApp(
   bool restoreGroup = false,
   bool chat = false,
   String? askRevision,
+  String? refineSetRevision,
+  bool refineSetStatus = false,
   String? postingRevision,
   bool undoMessage = false,
   bool refineUnit = false,
@@ -145,6 +147,8 @@ Widget viewerApp(
           restoreGroup: restoreGroup,
           chat: chat,
           askRevision: askRevision,
+          refineSetRevision: refineSetRevision,
+          refineSetStatus: refineSetStatus,
           postingRevision: postingRevision,
           undoMessage: undoMessage,
           refineUnit: refineUnit,
@@ -650,6 +654,96 @@ void main() {
         original,
       ).rejectDocumentStart(record, const LiveError('Stale', 409));
       expect(await saved(original).readAll(), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'lost draft set response recovers without saving or reposting wording',
+    (tester) async {
+      const revision = '2026-12-19T13:34:56.123Z';
+      final posts = <http.Request>[];
+      final api = LiveApi(
+        server,
+        client: MockClient((r) async {
+          if (r.url.path.endsWith('/documents')) {
+            return reply({
+              'items': [documentSummary(), documentSummary('doc-2', 'EMAIL')],
+            });
+          }
+          expect(r.url.path, endsWith('/app-1/document-chat/changes'));
+          if (r.method == 'POST') {
+            posts.add(r);
+            throw http.ClientException('Lost response');
+          }
+          expect(r.method, 'GET');
+          expect(r.body, isEmpty);
+          expect(
+            r.headers['Idempotency-Key'],
+            posts.single.headers['Idempotency-Key'],
+          );
+          return reply({'jobId': 'job_set_123', 'status': 'DONE'});
+        }),
+      );
+      addTearDown(api.close);
+      Future<void> tap(String label) async {
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      final device = Device(Uri.parse(server), 'device-token');
+      await tester.pumpWidget(
+        viewerApp(
+          api,
+          device: device,
+          chat: true,
+          documentAILookup: true,
+          refineSetStatus: true,
+          refineSetRevision: revision,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap('Refine drafts together');
+      await tap('Cancel');
+      expect(posts, isEmpty);
+      await tap('Refine drafts together');
+      await tester.enterText(find.byType(TextField), 'Private instruction');
+      await tap('Start');
+      expect(jsonDecode(posts.single.body), {
+        'expectedApplicationRevision': revision,
+        'text': 'Private instruction',
+        'confirm': true,
+        'originals': {
+          'RESUME': {'id': 'doc-1', 'revision': documentSummary()['revision']},
+          'EMAIL': {'id': 'doc-2', 'revision': documentSummary()['revision']},
+        },
+      });
+      final store = RegenerationAttemptStore(
+        queue: regenerationQueue,
+      ).forDocuments();
+      expect(
+        jsonEncode((await store.readAll()).single.toJson()),
+        isNot(contains('Private instruction')),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        viewerApp(api, documentAILookup: true, refineSetStatus: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Refine drafts together'), findsNothing);
+      expect(find.text('Find request'), findsNothing);
+      await tester.pumpWidget(
+        viewerApp(
+          api,
+          device: device,
+          documentAILookup: true,
+          refineSetStatus: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap('Find request');
+      expect(await store.readAll(), isEmpty);
+      expect(posts, hasLength(1));
     },
   );
 

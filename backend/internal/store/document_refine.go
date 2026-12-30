@@ -85,13 +85,7 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			continue
 		}
 		appliedReferences = append(appliedReferences, refinedReference{Document: edit.Document, UnitID: edit.UnitID})
-		unit := &units[found]
-		edit.PreviousUnverified = unit.Unverified
-		lines := &chatLineHistory{Before: unit.Serves}
-		updateServesAfterEdit(unit, edit.Text, edit.Serves)
-		lines.After = unit.Serves
-		unit.Text, unit.Unverified = edit.Text, edit.Unverified
-		appliedEdits = append(appliedEdits, savedChatEdit{DocumentEdit: edit, Lines: lines})
+		appliedEdits = append(appliedEdits, applyRefinementEdit(&units[found], edit))
 	}
 	note := ""
 	if len(leftAlone) > 0 {
@@ -157,6 +151,26 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 			return err
 		}
 	}
+	if changed {
+		if _, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM "DocumentVersion" WHERE "documentId"=? AND id NOT IN
+			(SELECT id FROM "DocumentVersion" WHERE "documentId"=? ORDER BY "createdAt" DESC,id DESC LIMIT 50)`), execution.Original.ID, execution.Original.ID); err != nil {
+			return err
+		}
+	}
+	answer.Reply += note
+	return s.saveRefinementReply(ctx, tx, execution, answer, now, result, appliedReferences, appliedEdits, previousTone)
+}
+
+func applyRefinementEdit(unit *domain.DocumentUnit, edit DocumentEdit) savedChatEdit {
+	edit.PreviousUnverified = unit.Unverified
+	lines := &chatLineHistory{Before: unit.Serves}
+	updateServesAfterEdit(unit, edit.Text, edit.Serves)
+	lines.After = unit.Serves
+	unit.Text, unit.Unverified = edit.Text, edit.Unverified
+	return savedChatEdit{DocumentEdit: edit, Lines: lines}
+}
+
+func (s *Store) saveRefinementReply(ctx context.Context, tx *sql.Tx, execution DocumentExecution, answer DocumentAnswer, now time.Time, result *DocumentOutcome, appliedReferences []refinedReference, appliedEdits []savedChatEdit, previousTone string) error {
 	editsJSON, err := json.Marshal(appliedEdits)
 	if err != nil {
 		return err
@@ -171,6 +185,8 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	prefix := "chat_"
 	if execution.Scope.Kind == domain.DocumentKindEmail {
 		prefix = emailReplyPrefix
+	} else if execution.Scope.Kind == DocumentSetScope {
+		prefix = setReplyPrefix
 	}
 	messageID, err := randomid.New(prefix)
 	if err != nil {
@@ -185,7 +201,7 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"previousTone","writtenWith","createdAt")
-		VALUES (?,?,'AI',?,`+s.jsonPlaceholder()+`,?,?,?)`), messageID, execution.Scope.ApplicationID, answer.Reply+note, editPayload, undoTone, answer.PromptVersion, timestampArg(s.dialect, stamp)); err != nil {
+		VALUES (?,?,'AI',?,`+s.jsonPlaceholder()+`,?,?,?)`), messageID, execution.Scope.ApplicationID, answer.Reply, editPayload, undoTone, answer.PromptVersion, timestampArg(s.dialect, stamp)); err != nil {
 		return err
 	}
 	response, err := json.Marshal(struct {
@@ -197,12 +213,6 @@ func (s *Store) completeDocumentRefine(ctx context.Context, tx *sql.Tx, executio
 	}
 	if err := s.commitDocumentAttempt(ctx, tx, execution, response, now); err != nil {
 		return err
-	}
-	if changed {
-		if _, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM "DocumentVersion" WHERE "documentId"=? AND id NOT IN
-			(SELECT id FROM "DocumentVersion" WHERE "documentId"=? ORDER BY "createdAt" DESC,id DESC LIMIT 50)`), execution.Original.ID, execution.Original.ID); err != nil {
-			return err
-		}
 	}
 	result.MessageID, result.Edited = messageID, len(appliedReferences)
 	return nil

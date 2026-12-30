@@ -559,6 +559,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       restoreGroup: _capabilities['documents.restoreGroup'] == true,
       chat: _capabilities['documents.chat'] == true,
       ask: _capabilities['documents.ask'] == true,
+      refineSet:
+          item.stage == DossierStage.draft &&
+          item.sentAt == null &&
+          _capabilities['documents.refineSet'] == true,
+      refineSetStatus: _capabilities['documents.refineSetStatus'] == true,
       postingReply: _capabilities['documents.postingReply'] == true,
       messageDraft: _capabilities['applications.messageDraft.read'] == true,
       changeMessageDraft:
@@ -646,6 +651,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.restoreGroup == next.restoreGroup &&
         open.chat == next.chat &&
         open.ask == next.ask &&
+        open.refineSet == next.refineSet &&
+        open.refineSetStatus == next.refineSetStatus &&
         open.postingReply == next.postingReply &&
         open.messageDraft == next.messageDraft &&
         open.changeMessageDraft == next.changeMessageDraft &&
@@ -653,6 +660,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         (!(next.appearance ||
                 next.sections ||
                 next.ask ||
+                next.refineSet ||
                 next.postingReply ||
                 next.messageDraft ||
                 next.generate ||
@@ -789,6 +797,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       restoreGroup: scope.restoreGroup,
       chat: scope.chat,
       askRevision: scope.ask ? item.revision : null,
+      refineSetRevision: scope.refineSet ? item.revision : null,
+      refineSetStatus: scope.refineSetStatus,
       postingRevision: scope.postingReply ? item.revision : null,
       undoMessage: scope.undoMessage,
       generateRevision: scope.generate ? item.revision : null,
@@ -2365,6 +2375,8 @@ class _LiveDetailsScope {
     required this.restoreGroup,
     required this.chat,
     required this.ask,
+    required this.refineSet,
+    required this.refineSetStatus,
     required this.postingReply,
     required this.messageDraft,
     required this.changeMessageDraft,
@@ -2412,6 +2424,7 @@ class _LiveDetailsScope {
   final bool restoreGroup;
   final bool chat, undoMessage;
   final bool ask, postingReply;
+  final bool refineSet, refineSetStatus;
   final bool messageDraft, changeMessageDraft;
   final bool generate;
   final bool pdf;

@@ -44,6 +44,7 @@ type Config struct {
 	EmailWriting                  bool
 	UndoEmailRewrite              bool
 	DocumentQuestions             bool
+	DocumentSetRefinement         bool
 	PostingReply                  bool
 	MessageDrafts                 bool
 	InterviewDate                 bool
@@ -212,6 +213,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_EMAIL_WRITING":           &configuration.EmailWriting,
 		"DOSSIER_GO_UNDO_EMAIL_REWRITE":      &configuration.UndoEmailRewrite,
 		"DOSSIER_GO_DOCUMENT_QUESTIONS":      &configuration.DocumentQuestions,
+		"DOSSIER_GO_DOCUMENT_SET_REFINEMENT": &configuration.DocumentSetRefinement,
 		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_MESSAGE_DRAFTS":          &configuration.MessageDrafts,
 		"DOSSIER_GO_INTERVIEW_DATE":          &configuration.InterviewDate,
@@ -370,6 +372,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.EmailRefinement && (!configuration.DocumentChat || !configuration.DocumentAILookup) {
 		problems = append(problems, "DOSSIER_GO_EMAIL_REFINEMENT requires standalone document chat and AI receipt lookup")
+	}
+	if configuration.DocumentSetRefinement && (!configuration.EmailRefinement || !configuration.GoDocumentWrites) {
+		problems = append(problems, "DOSSIER_GO_DOCUMENT_SET_REFINEMENT requires email refinement and document writes")
 	}
 	if configuration.EmailWriting && !configuration.DocumentAILookup {
 		problems = append(problems, "DOSSIER_GO_EMAIL_WRITING requires standalone document AI receipt lookup")

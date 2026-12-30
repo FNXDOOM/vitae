@@ -16,6 +16,9 @@ info:
     draft or rewriting the subject and body requires DOSSIER_GO_EMAIL_WRITING.
     Undo requires DOSSIER_GO_UNDO_EMAIL_REWRITE and document writes in the
     original session. These operations preserve saved recipients and send no mail.
+    Grouped draft changes require DOSSIER_GO_DOCUMENT_SET_REFINEMENT,
+    email refinement and document writes. Use the original session and key
+    for GET /api/mobile/v1/applications/{id}/document-chat/changes.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /vitae-source.zip:

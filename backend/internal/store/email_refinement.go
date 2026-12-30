@@ -31,6 +31,8 @@ func documentJobPrefix(scope domain.DocumentJobScope) string {
 	}
 	if scope.Kind == domain.DocumentKindEmail {
 		prefix += "mail_"
+	} else if scope.Kind == DocumentSetScope {
+		prefix += "set_"
 	}
 	return prefix
 }
@@ -41,7 +43,8 @@ const emailReplyPrefix = "chat_mail_"
 // before the queue limit, without parsing potentially malformed legacy JSON.
 const enabledDocumentJobs = ` AND (? OR substr(j.id,1,8)<>'job_web_')
 	AND (? OR j.type='write-email' OR (substr(j.id,1,9)<>'job_mail_' AND substr(j.id,1,13)<>'job_web_mail_'))
-	AND (? OR j.type<>'write-email')`
+	AND (? OR j.type<>'write-email')
+	AND (? OR (substr(j.id,1,8)<>'job_set_' AND substr(j.id,1,12)<>'job_web_set_'))`
 
 func emailJob(id string) bool {
 	return strings.HasPrefix(id, "job_mail_") || strings.HasPrefix(id, "job_web_mail_")
@@ -50,6 +53,12 @@ func emailJob(id string) bool {
 // Legacy delivery reservations and email writers need not update the
 // application. Stabilize both tables before taking a PostgreSQL snapshot.
 func (s *Store) documentAITransaction(ctx context.Context, kind domain.DocumentKind, task DocumentOperation, operation func(*sql.Tx) error) error {
+	if kind == DocumentSetScope {
+		if task != DocumentRefineSet || !s.documentSetRefinement || !s.emailRefinement {
+			return ErrUnauthorized
+		}
+		return s.applicationTransactionWithLocks(ctx, s.lockDocumentSet, operation)
+	}
 	if kind != domain.DocumentKindEmail {
 		return s.inApplicationTransaction(ctx, operation)
 	}

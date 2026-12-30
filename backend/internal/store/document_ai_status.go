@@ -19,6 +19,10 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 		if !emailJob(scope.JobID) {
 			return "", ErrNotFound
 		}
+	} else if scope.Kind == DocumentSetScope {
+		if !documentSetJob(scope.JobID) || !s.documentSetRefinement {
+			return "", ErrNotFound
+		}
 	} else if scope.Kind != domain.DocumentKindResume && scope.Kind != domain.DocumentKindCoverLetter && scope.Kind != QuestionScope {
 		return "", ErrNotFound
 	}
@@ -34,7 +38,7 @@ func (s *Store) DocumentAIStatus(ctx context.Context, scope domain.DocumentJobSc
 				AND m.kind='DOCUMENT_AI' AND m."unitId"='application'
 			WHERE j.id=? AND j.type IN ('write-document','write-email','refine') AND a.id=? AND a."profileId"=?
 				AND a."archivedAt" IS NULL AND a."awaitingReview"=false`+enabledDocumentJobs),
-			scope.JobID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting).Scan(&input, &phase)
+			scope.JobID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement).Scan(&input, &phase)
 		if err != nil {
 			return notFoundOrWrap("document job", err)
 		}
@@ -75,7 +79,7 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 				AND m.kind='DOCUMENT_AI' AND m."unitId"='application'
 			WHERE r."key"=? AND r."tokenId"=? AND j.type IN ('write-document','write-email','refine')
 				AND a.id=? AND a."profileId"=? AND a."archivedAt" IS NULL AND a."awaitingReview"=false`+enabledDocumentJobs),
-			digest, scope.TokenID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting).Scan(&id, &jobType, &raw, &binding, &phase)
+			digest, scope.TokenID, scope.ApplicationID, scope.ProfileID, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement).Scan(&id, &jobType, &raw, &binding, &phase)
 		if err != nil {
 			return notFoundOrWrap("document receipt", err)
 		}
@@ -88,7 +92,13 @@ func (s *Store) DocumentAIReceipt(ctx context.Context, scope domain.DocumentJobS
 		}
 		request := DocumentStartRequest{Scope: scope, Operation: "generate", IdempotencyKey: key,
 			ExpectedRevision: saved.MobileScope.ExpectedRevision, Original: saved.MobileScope.Original, Request: saved.Request}
-		if jobType == "write-email" {
+		if scope.Kind == DocumentSetScope {
+			if !s.documentSetRefinement || !documentSetJob(id) || jobType != "refine" || !saved.validDocumentSet() {
+				return ErrNotFound
+			}
+			request.Operation = string(DocumentRefineSet)
+			request.Originals = saved.Originals
+		} else if jobType == "write-email" {
 			if saved.Kind != scope.Kind || saved.Target != nil || saved.EmailHash == "" || saved.Mode != "" || saved.Viewing != "" || saved.MessageID != "" {
 				return ErrNotFound
 			}

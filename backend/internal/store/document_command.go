@@ -24,6 +24,7 @@ type DocumentStartRequest struct {
 	Scope            domain.DocumentJobScope
 	ExpectedRevision string
 	Original         *DocumentOriginal
+	Originals        DocumentSet
 	Request          string
 	TargetUnitID     string
 	Operation        string
@@ -68,7 +69,7 @@ func (request DocumentStartRequest) operationHash() (string, error) {
 	hash, err := domain.CanonicalMobileJSONHash(documentCommandInput{
 		Operation: request.Operation, ProfileID: request.Scope.ProfileID, ApplicationID: request.Scope.ApplicationID,
 		Kind: string(request.Scope.Kind), ExpectedRevision: request.ExpectedRevision, Original: request.Original,
-		Request: request.Request, TargetUnitID: request.TargetUnitID,
+		Request: request.Request, TargetUnitID: request.TargetUnitID, Originals: request.Originals,
 	})
 	return "document-ai:" + hash, err
 }
@@ -175,7 +176,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 		var existingRevision nullTimestamp
 		var existingUnits, existingTrimmed jsonColumn
 		var targetLabel any
-		if request.Operation != "ask" {
+		if request.Operation != "ask" && request.Operation != string(DocumentRefineSet) {
 			docErr := tx.QueryRowContext(ctx, s.rebind(`SELECT id,"updatedAt",units,trimmed FROM "Document" WHERE "applicationId"=? AND kind=?`), request.Scope.ApplicationID, string(request.Scope.Kind)).Scan(&existingDoc, &existingRevision, &existingUnits, &existingTrimmed)
 			if docErr != nil && !errors.Is(docErr, sql.ErrNoRows) {
 				return docErr
@@ -258,7 +259,14 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			input.Request = request.Request
 			input.Viewing = request.Scope.Kind
 			input.Mode = "change"
-			if request.Operation == "ask" {
+			if request.Operation == string(DocumentRefineSet) {
+				input.Viewing = ""
+				input.Originals = request.Originals
+				_, input.DocumentsHash, err = s.documentSetInputs(ctx, tx, request.Scope, input.Originals)
+				if err != nil {
+					return err
+				}
+			} else if request.Operation == "ask" {
 				input.Viewing = ""
 				input.Mode = "ask"
 			}
@@ -273,7 +281,7 @@ func (s *Store) StartDocumentJob(ctx context.Context, request DocumentStartReque
 			if _, err := tx.ExecContext(ctx, s.rebind(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,"targetUnit","createdAt") VALUES (?,?,'USER',?,?,?)`), input.MessageID, request.Scope.ApplicationID, request.Request, targetLabel, timestampArg(s.dialect, stamp)); err != nil {
 				return err
 			}
-			if input.Mode == "ask" {
+			if input.Mode == "ask" || input.Originals != nil {
 				_, input.HistoryHash, err = s.questionHistory(ctx, tx, input)
 				if err != nil {
 					return err
@@ -323,6 +331,7 @@ type documentCommandInput struct {
 	Original         *DocumentOriginal `json:"original"`
 	Request          string            `json:"request,omitempty"`
 	TargetUnitID     string            `json:"targetUnitId,omitempty"`
+	Originals        DocumentSet       `json:"originals,omitempty"`
 }
 
 type documentSource struct {
@@ -351,6 +360,8 @@ type documentJobInput struct {
 	MessageID     string              `json:"messageId,omitempty"`
 	HistoryHash   string              `json:"historyHash,omitempty"`
 	EmailHash     string              `json:"emailHash,omitempty"`
+	Originals     DocumentSet         `json:"originals,omitempty"`
+	DocumentsHash string              `json:"documentsHash,omitempty"`
 	WebBinding    string              `json:"webBinding,omitempty"`
 }
 
@@ -359,13 +370,20 @@ func documentRevisionUTC(value time.Time) string {
 }
 
 func validateDocumentStart(r DocumentStartRequest) error {
-	if r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" && r.Operation != string(DocumentWriteEmail) {
+	if r.Operation != "generate" && r.Operation != "refine" && r.Operation != "ask" && r.Operation != string(DocumentWriteEmail) && r.Operation != string(DocumentRefineSet) {
 		return ErrValidation
 	}
 	if r.Scope.JobID != "" || !validStoredID(r.Scope.ApplicationID, 100) || !validStoredID(r.Scope.ProfileID, 100) || !validStoredID(r.Scope.TokenID, 100) {
 		return ErrValidation
 	}
-	if r.Operation == string(DocumentWriteEmail) {
+	if r.Operation != string(DocumentRefineSet) && r.Originals != nil {
+		return ErrValidation
+	}
+	if r.Operation == string(DocumentRefineSet) {
+		if r.Scope.Kind != DocumentSetScope || !r.Originals.valid() || r.TargetUnitID != "" || r.Original != nil || documentTrim(r.Request) == "" || utf16Units(r.Request) > 2000 || containsNUL(r.Request) {
+			return ErrValidation
+		}
+	} else if r.Operation == string(DocumentWriteEmail) {
 		if r.Scope.Kind != domain.DocumentKindEmail || r.Request != "" || r.TargetUnitID != "" {
 			return ErrValidation
 		}

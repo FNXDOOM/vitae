@@ -2700,6 +2700,58 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/mobile/v1/applications/{id}/document-chat/changes:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+      - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+    get:
+      tags: [Mobile]
+      summary: Recover a grouped refinement using its original key
+      description: Requires documents.refineSetStatus and the original active pairing or browser session. A missing receipt leaves the request unresolved.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Mobile]
+      summary: Refine two or three confirmed drafts together
+      description: Requires documents.refineSet. Only the submitted documents can change. Saves eligible edits and one reply together. No mail is sent. Use the original key for recovery.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedApplicationRevision, text, originals, confirm]
+              properties:
+                expectedApplicationRevision: { type: string, format: date-time }
+                text: { type: string, minLength: 1, maxLength: 2000, description: Nonblank instructions up to 2000 UTF-16 code units. }
+                confirm: { type: boolean, enum: [true] }
+                originals:
+                  type: object
+                  minProperties: 2
+                  maxProperties: 3
+                  additionalProperties: false
+                  properties:
+                    RESUME: { $ref: '#/components/schemas/DraftOriginal' }
+                    COVER_LETTER: { $ref: '#/components/schemas/DraftOriginal' }
+                    EMAIL: { $ref: '#/components/schemas/DraftOriginal' }
+      responses:
+        '200': { $ref: '#/components/responses/DocumentAI' }
+        '202': { $ref: '#/components/responses/DocumentAI' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { description: Original job expired. Inspect the conversation and versions. }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/document-chat/questions:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }
@@ -4671,6 +4723,13 @@ components:
       properties:
         id: { type: string, pattern: '^[a-zA-Z0-9_-]{1,100}$' }
         name: { type: string }
+    DraftOriginal:
+      type: object
+      additionalProperties: false
+      required: [id, revision]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        revision: { type: string, format: date-time, description: Saved document revision with at most millisecond precision. }
     DocumentChatInput:
       type: object
       additionalProperties: false
@@ -4831,6 +4890,8 @@ components:
         documents.restoreGroup: { type: boolean, default: false, description: Restore a group of document versions atomically. }
         documents.chat: { type: boolean, default: false, description: Read saved conversations for visible applications. }
         documents.ask: { type: boolean, default: false, description: Ask about a job on a writable pairing or enabled Web session. }
+        documents.refineSet: { type: boolean, default: false, description: Confirm changes to two or three unsent drafts. }
+        documents.refineSetStatus: { type: boolean, default: false, description: Recover grouped changes using the original key. }
         documents.postingReply: { type: boolean, default: false, description: Save a message and immediate guidance without AI. }
         applications.messageDraft.read: { type: boolean, default: false }
         applications.interviewDate: { type: boolean, default: false }

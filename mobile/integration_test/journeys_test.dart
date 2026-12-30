@@ -525,6 +525,19 @@ void main() {
         await wait(t, find.text('New subject'));
         expect(find.text('Original body'), findsOneWidget);
         expect(find.text('Undo email rewrite'), findsNothing);
+        await tap(t, find.text('Refine drafts together'));
+        await t.enterText(
+          find.byType(TextField).last,
+          'Shorten these drafts together',
+        );
+        await tap(t, find.text('Start'));
+        await tap(t, find.text('Check status'));
+        if (find.text('Check status').evaluate().isNotEmpty) {
+          await tap(t, find.text('Check status'));
+        }
+        await tap(t, find.text('Document conversation'));
+        await wait(t, find.text('Shortened all three.'));
+        expect(await whole.readAll(), isEmpty);
       },
     );
     return;

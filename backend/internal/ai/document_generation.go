@@ -24,7 +24,13 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		return store.DocumentAnswer{}, store.ErrConflict
 	}
 	var refinement RefinementInput
-	if execution.Operation == store.DocumentWriteEmail {
+	if execution.Operation == store.DocumentRefineSet {
+		approved, err := execution.SetWording()
+		if err != nil {
+			return store.DocumentAnswer{}, err
+		}
+		refinement = RefinementInput{Viewing: store.DocumentSetScope, Resume: approved[domain.DocumentKindResume], Letter: approved[domain.DocumentKindCoverLetter], Email: approved[domain.DocumentKindEmail]}
+	} else if execution.Operation == store.DocumentWriteEmail {
 		if execution.Scope.Kind != domain.DocumentKindEmail {
 			return store.DocumentAnswer{}, store.ErrConflict
 		}
@@ -90,7 +96,7 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		return writeEmail(ctx, provider, parsed, execution, job, options)
 	case store.DocumentGenerate:
 		return factory.generateDocument(ctx, provider, parsed, execution, profile, job, options)
-	case store.DocumentRefine:
+	case store.DocumentRefine, store.DocumentRefineSet:
 		return refineComplete(ctx, provider, refinement, parsed, execution, job, options)
 	case store.DocumentAsk:
 		return answerQuestion(ctx, provider, parsed, execution, job, options)

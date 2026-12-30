@@ -40,6 +40,24 @@ func enableComposerFixture(t *testing.T, e *testAPI, questions bool) *atomic.Int
 		}
 		calls.Add(1)
 		raw, err := io.ReadAll(r.Body)
+		if strings.Contains(string(raw), "Shorten these drafts together") {
+			for _, private := range []string{"PRIVATE-FRAME", "private@example.invalid", "PRIVATE-NOTE", "PRIVATE-LINE"} {
+				if strings.Contains(string(raw), private) {
+					t.Error("private metadata in group prompt")
+				}
+			}
+			if !strings.Contains(string(raw), "Original body") && !strings.Contains(string(raw), "Updated body") {
+				t.Error("missing email body")
+			}
+			for _, required := range []string{"First paragraph", "Original summary", "Earlier request"} {
+				if !strings.Contains(string(raw), required) {
+					t.Error("missing approved group context", required)
+				}
+			}
+			answer := `{"reply":"Shortened all three.","edits":[{"document":"RESUME","unitId":"summary","text":"New summary"},{"document":"COVER_LETTER","unitId":"paragraph:1","text":"New paragraph"},{"document":"COVER_LETTER","unitId":"sender","text":"Changed"},{"document":"EMAIL","unitId":"to","text":"bad@example.invalid"},{"document":"EMAIL","unitId":"body","text":"New email"}],"tone":"DIRECT","declined":false}`
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}, "finish_reason": "stop"}}})
+			return
+		}
 		if strings.Contains(string(raw), "You write the email a candidate") {
 			if err != nil || strings.Contains(string(raw), "PRIVATE-FRAME") || strings.Contains(string(raw), "private@example.invalid") || strings.Contains(string(raw), "Original body") || strings.Contains(string(raw), "PRIVATE-STARTUP") {
 				t.Error("private data in writing prompt")

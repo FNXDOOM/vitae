@@ -100,7 +100,7 @@ func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time, units, documen
 		JOIN "Job" j ON j.id=g."jobId" WHERE j.status='RUNNING'
 		AND ((? AND j.type='regenerate-unit') OR (? AND j.type IN ('write-document','write-email','refine')))
 		`+enabledDocumentJobs+` AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id AND a."supersededAt" IS NULL)`),
-		units, documents, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting)
+		units, documents, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement)
 	if err != nil {
 		return err
 	}

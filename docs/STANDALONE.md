@@ -278,6 +278,16 @@ Enable `DOSSIER_GO_EMAIL_REFINEMENT=true` with standalone document AI, `DOSSIER_
 
 After an interruption use **Find request** or **Check status** on the original pairing or browser session. For recovery only, leave the email, chat and lookup flags enabled with `DOSSIER_GO_DOCUMENT_AI_STATUS=true` and disable document execution. To roll back, drain writes and disable the email flag before restarting. Disabled workers skip both queued and running email jobs. Keep all job, attempt, receipt, chat and version rows. Reconcile uncertain outcomes before switching workers. PostgreSQL briefly locks the job and delivery tables before the transaction snapshot. Contention can refuse a change; check the original request before making another.
 
+## Refining drafts together
+
+Enable `DOSSIER_GO_DOCUMENT_SET_REFINEMENT=true` with email refinement, its dependencies and `DOSSIER_GO_DOCUMENT_WRITES=true`. Browsers also require Web document AI. In **Docs → Refine drafts together**, review the list of two or three saved drafts and enter your instructions. **Start** authorizes the provider request and applies the resulting edits. Flutter includes all listed drafts. The API accepts an explicit subset of at least two.
+
+The provider receives eligible résumé wording, cover letter paragraphs and email subject/body for the listed documents, plus instructions, profile, job details, application facts and up to ten earlier messages. The server excludes the letter frame, email recipient field, omitted parts, verification notes and line mappings. Check other shared text for contact details. No email is sent.
+
+The request binds document IDs and revisions, application revision and the original client. Go rejects competing writers, delivery reservations, sent or frozen applications, and combined document data above 4 MiB. Changed inputs can invalidate the entire result. Review **Document conversation** and use **Undo reply** to reverse the edits together while the drafts remain eligible.
+
+**Find request** and **Check status** use the original key. For recovery only, keep the feature and prerequisites enabled with `DOSSIER_GO_DOCUMENT_AI_STATUS=true` and document execution off. Inspect unknown outcomes before making further changes. For rollback, drain the jobs before disabling the flag and restarting. Keep job, attempt, receipt, conversation and version rows. Disabled workers skip grouped jobs. Do not run a legacy worker alongside Go or let it pick up pending `refine` jobs. PostgreSQL briefly locks job, delivery, document, version and chat tables during submission, reservation and save. No schema change is required.
+
 ## Independent whole-document generation and refinement (standalone)
 
 With the provider/model configured locally, set `DOSSIER_GO_STANDALONE=true`, `DOSSIER_GO_REGENERATION_ENABLED=true` and `DOSSIER_GO_DOCUMENT_AI=true`. Leave `DOSSIER_NEXT_INTERNAL_URL` empty and do not run competing AI workers. Startup requires a real provider configuration. It does not contact a provider for readiness. The same shared bounded worker handles opted-in unit writes. Read-only clients cannot start a document task. Browser access requires a separate opt-in.

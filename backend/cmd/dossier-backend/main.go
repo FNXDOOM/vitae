@@ -88,6 +88,9 @@ func run() (err error) {
 		if configuration.EmailWriting {
 			database = database.WithEmailWriting()
 		}
+		if configuration.DocumentSetRefinement {
+			database = database.WithDocumentSetRefinement()
+		}
 	}
 	if err := database.Migrate(startupContext, time.Now().UTC()); err != nil {
 		return fmt.Errorf("migrate database: %w", err)

@@ -29,6 +29,8 @@ type DocumentExecution struct {
 	AttemptRevision     int64
 	ExpectedRevision    string
 	Original            *DocumentOriginal
+	Originals           DocumentSet
+	drafts              []setDraft
 	Request             string
 	TargetUnitID        string
 	MessageID           string
@@ -86,7 +88,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 		WHERE j.type IN ('write-document','write-email','refine') AND j.status='QUEUED'
 		AND a.phase='QUEUED' AND a.kind='DOCUMENT_AI' AND a."unitId"='application'
 		AND a."providerStarted"=FALSE AND a."supersededAt" IS NULL
-		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, limit)
+		`+enabledDocumentJobs+` ORDER BY j."createdAt",j.id LIMIT ?`), s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +108,7 @@ func (s *Store) QueuedDocumentIDs(ctx context.Context, limit int) ([]string, err
 // construction and final-version comparison. No provider is constructed here.
 func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) (DocumentExecution, bool, error) {
 	var execution DocumentExecution
-	if emailJob(jobID) && !s.emailRefinement && !s.emailWriting {
+	if emailJob(jobID) && !s.emailRefinement && !s.emailWriting || documentSetJob(jobID) && !s.documentSetRefinement {
 		return execution, false, ErrUnauthorized
 	}
 	err := s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
@@ -140,6 +142,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		}
 		if strings.HasPrefix(jobID, webDocumentJobPrefix) != strings.HasPrefix(execution.Scope.TokenID, "web_") ||
 			emailJob(jobID) != (execution.Scope.Kind == domain.DocumentKindEmail) ||
+			documentSetJob(jobID) != (execution.Scope.Kind == DocumentSetScope) ||
 			input.WebBinding != s.webDocumentBinding(execution.Scope.TokenID, jobID) {
 			return errors.Join(ErrLegacyExecution, ErrUnauthorized)
 		}
@@ -162,7 +165,20 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 		} else if execution.Scope.Kind == domain.DocumentKindEmail && (jobType != "refine" || input.Target != nil && !emailPart(input.Target.UnitID)) {
 			return fmt.Errorf("%w: email job shape", ErrLegacyExecution)
 		}
-		if execution.Scope.Kind == QuestionScope {
+		if execution.Scope.Kind == DocumentSetScope {
+			if jobType != "refine" || !input.validDocumentSet() {
+				return ErrLegacyExecution
+			}
+			execution.Operation, execution.Request, execution.MessageID, execution.Originals = DocumentRefineSet, input.Request, input.MessageID, input.Originals
+			var digest string
+			execution.Conversation, digest, err = s.questionHistory(ctx, tx, input)
+			if errors.Is(err, ErrConflict) || err == nil && digest != input.HistoryHash {
+				return errors.Join(ErrLegacyExecution, ErrConflict)
+			}
+			if err != nil {
+				return err
+			}
+		} else if execution.Scope.Kind == QuestionScope {
 			if jobType != "refine" || input.Mode != "ask" || input.Target != nil || input.Viewing != "" || input.Kind != "" || execution.Original != nil ||
 				!validStoredID(input.MessageID, 100) || documentTrim(input.Request) == "" || utf16Units(input.Request) > 2000 || containsNUL(input.Request) {
 				return fmt.Errorf("%w: question shape", ErrLegacyExecution)
@@ -206,7 +222,7 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		step := "Writing"
-		if execution.Operation == DocumentRefine {
+		if execution.Operation == DocumentRefine || execution.Operation == DocumentRefineSet {
 			step = "Refining"
 		} else if execution.Operation == DocumentAsk {
 			step = "Answering"
@@ -240,6 +256,10 @@ func (s *Store) ClaimDocument(ctx context.Context, jobID string, now time.Time) 
 			return err
 		}
 		execution.Changed = changed
+		if !changed && execution.Operation == DocumentRefineSet {
+			execution.drafts = source.drafts
+			execution.Changed = source.documentsHash != input.DocumentsHash
+		}
 		if !changed && (execution.Operation == DocumentRefine || execution.Operation == DocumentWriteEmail) {
 			execution.OriginalUnits = append([]byte(nil), source.units.Raw...)
 		}

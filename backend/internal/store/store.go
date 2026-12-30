@@ -38,6 +38,7 @@ type Store struct {
 	webDocumentFingerprint string
 	emailRefinement        bool
 	emailWriting           bool
+	documentSetRefinement  bool
 }
 
 // Open opens and pings an existing PostgreSQL or SQLite Vitae database.
