@@ -142,7 +142,11 @@ On PostgreSQL, draft appearance and section edits can return a conflict while an
 
 Creating a section gives this application its own copy of the profile. Later changes to the shared profile do not automatically update that copy. The shared profile and other applications stay unchanged. The new section and its first item are saved together. Restore the résumé version from before creation to recover the previous copy or return to the live profile. Review later edits before restoring.
 
-Only unsent drafts are eligible. Keep the previous editor for sent copies and adding more items. A stale revision, incompatible saved fields or an overlapping writer can cause a conflict. Reload before trying another edit. If the outcome is uncertain, use **Retry same change** on the original connection. To roll back, disable this flag and restart. Retain the application copy, versions and receipts.
+To add more items, enable `DOSSIER_GO_DRAFT_CUSTOM_ITEMS=true` with the same prerequisites. This switch works independently of creating sections. Choose **Add item to custom section**, select a heading and review the item. Saving shows the entire section, including previously hidden content. Inline items append to the tailored wording. Entries and Lines appear after the last matching item. Restore an omitted inline section first. Sections with 500 items cannot accept more.
+
+Draft Lines and Inline items accept up to 10,000 UTF-16 units. Entries accept 3,000 for the title and 10,000 for details. The shared profile editor still limits item titles to 3,000. Adding an item does not copy it to the shared profile.
+
+Only unsent drafts are eligible. Keep the previous editor for sent copies and built-in entries. A stale revision, incompatible saved fields or an overlapping writer can cause a conflict. Reload before trying another edit. If the outcome is uncertain, use **Retry same change** on the original connection. To roll back, disable the relevant flag and restart. Retain the application copy, versions and receipts.
 
 ### Add a section from the profile
 

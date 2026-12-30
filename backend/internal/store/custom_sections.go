@@ -86,13 +86,17 @@ func (s *Store) loadCustomSection(
 }
 
 func validCustomItem(item *domain.CustomItem) bool {
+	return validCustomItemWithTitleLimit(item, 3000)
+}
+
+func validCustomItemWithTitleLimit(item *domain.CustomItem, limit int) bool {
 	if item == nil || item.ID == "" {
 		return false
 	}
 	validYear := func(n *int) bool { return n == nil || *n >= 1900 && *n <= 2100 }
 	validMonth := func(n *int) bool { return n == nil || *n >= 1 && *n <= 12 }
 	dates := validYear(item.StartYear) && validYear(item.EndYear) && validMonth(item.StartMonth) && validMonth(item.EndMonth)
-	titles := validBasicText(item.Title, 3000) && validBasicText(item.Subtitle, 300)
+	titles := validBasicText(item.Title, limit) && validBasicText(item.Subtitle, 300)
 	return dates && titles && validBasicText(item.Details, 10000) && validBasicText(item.Link, 500)
 }
 

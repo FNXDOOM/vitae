@@ -17,13 +17,23 @@ typedef ResumeSections = ({
 });
 
 extension LiveResumeSections on LiveApi {
-  Future<({String revision, Map<String, String> choices})> draftSectionChoices(
+  Future<
+    ({
+      String revision,
+      Map<String, String> choices,
+      Map<String, String> formats,
+    })
+  >
+  draftSectionChoices(
     Device device,
     String profile,
     String app, {
     bool custom = false,
+    bool items = false,
   }) async {
-    final operation = custom
+    final operation = items
+        ? 'draft-custom-items'
+        : custom
         ? 'draft-custom-sections'
         : 'draft-section-additions';
     final data = await _request(
@@ -47,16 +57,25 @@ extension LiveResumeSections on LiveApi {
       throw const FormatException('Invalid profile section choices.');
     }
     final choices = <String, String>{};
+    final formats = <String, String>{};
     for (final row in data['choices'] as List) {
       if (row is! Json) throw const FormatException('Invalid section.');
-      _expectProjectionFields(row, {'key', 'name'});
+      _expectProjectionFields(row, {'key', 'name', if (items) 'format'});
       final key = _requiredProjectionString(row, 'key');
+      if (items) {
+        final format = _requiredProjectionString(row, 'format');
+        if (!key.startsWith('custom:') ||
+            !const {'INLINE', 'ENTRIES', 'LINES'}.contains(format)) {
+          throw const FormatException('Invalid custom section format.');
+        }
+        formats[key] = format;
+      }
       if (choices.containsKey(key) || key.length > 100) {
         throw const FormatException('Invalid section key.');
       }
       choices[key] = _requiredProjectionString(row, 'name');
     }
-    return (revision: revision, choices: choices);
+    return (revision: revision, choices: choices, formats: formats);
   }
 
   Future<void> addDraftSection(
@@ -69,7 +88,9 @@ extension LiveResumeSections on LiveApi {
     profile,
     app,
     body.containsKey('item')
-        ? 'draft-custom-sections'
+        ? body.containsKey('section')
+              ? 'draft-custom-items'
+              : 'draft-custom-sections'
         : 'draft-section-additions',
     body,
   );

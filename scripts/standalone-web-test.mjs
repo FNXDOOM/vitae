@@ -286,9 +286,20 @@ try {
   if (refreshedLayout.status() !== 200 || !(await refreshedLayout.json()).rows.some(row => row.name === "Local talks" && !row.hidden)) {
     throw Error(`Missing custom section after refresh: ${refreshedLayout.status()}`);
   }
+  await click("Add item to custom section");
+  await page.getByText("Local talks (Entries)", { exact: true }).click({ timeout: 10000 });
+  await page.getByLabel("Title", { exact: true }).fill("Second workshop", { timeout: 10000 });
+  await click("Review item");
+  const [appended] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/web-style/draft-custom-items?") && res.request().method() === "POST"),
+    page.waitForResponse(res => res.url().includes("/web-style/draft-sections?") && res.request().method() === "GET"),
+    click("Add item"),
+  ]);
+  if (appended.status() !== 204 || !appended.request().headers()["idempotency-key"] ||
+      !appended.request().headers()["x-vitae-web-session"]) throw Error(`Draft item failed: ${appended.status()}`);
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*9 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*10 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

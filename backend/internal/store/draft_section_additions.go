@@ -27,36 +27,30 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 	return emailLockError(err)
 }
 
-// Preview and save derive the same choices. Only section keys and headings
-// leave the server. Even changes to reference contact details expire consent.
-func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter) (domain.DraftSectionChoices, bool, error) {
-	return s.sectionAddition(ctx, token, profile, app, key, edit, now, format, false)
-}
-
-func (s *Store) DraftCustomSections(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time) (domain.DraftSectionChoices, bool, error) {
-	return s.sectionAddition(ctx, token, profile, app, key, edit, now, nil, true)
-}
-
-func (s *Store) sectionAddition(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, custom bool) (domain.DraftSectionChoices, bool, error) {
+// Preview and save derive the same choices. Choices expose only section keys,
+// headings and, for custom items, formats. Reference changes expire consent.
+func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
 	var result domain.DraftSectionChoices
+	custom := op == domain.CreateSection || op == domain.AddCustomItem
+	if !custom && op != domain.ImportSection {
+		return result, false, ErrValidation
+	}
 	var replay bool
 	var locks transactionLocks
 	var binding, operation string
 	if edit != nil {
-		namespace := "draftSectionAddition"
 		if !edit.Confirm || (edit.Custom != nil) != custom {
 			return result, false, ErrValidation
 		}
 		if custom {
-			namespace = "draftCustomSection"
-			if edit.Section != "" || !validDraftCustomSection(*edit.Custom) {
+			if !validDraftCustomSection(*edit.Custom, edit.Section, op) {
 				return result, false, ErrValidation
 			}
 		} else if edit.Section == "" || snapshotSchemaLength(edit.Section) > 100 {
 			return result, false, ErrValidation
 		}
 		var err error
-		binding, operation, err = writeReceipt(token, profile, app, key, namespace, *edit)
+		binding, operation, err = writeReceipt(token, profile, app, key, string(op), *edit)
 		if err != nil {
 			return result, false, err
 		}
@@ -117,7 +111,15 @@ func (s *Store) sectionAddition(ctx context.Context, token, profile, app, key st
 			if err != nil {
 				return err
 			}
-			result.Revision = auth.HashToken("draft-custom:" + string(source))
+			prefix := "draft-custom:"
+			if op == domain.AddCustomItem {
+				prefix = "draft-item:"
+				result.Choices, err = customItemChoices(doc)
+				if err != nil {
+					return err
+				}
+			}
+			result.Revision = auth.HashToken(prefix + string(source))
 			if edit == nil {
 				return nil
 			}
@@ -127,7 +129,16 @@ func (s *Store) sectionAddition(ctx context.Context, token, profile, app, key st
 			if err := w.checkRevision(); err != nil {
 				return err
 			}
-			return w.createCustomSection(doc.Profile, *edit.Custom)
+			if op == domain.AddCustomItem && !slices.ContainsFunc(result.Choices, func(c domain.DraftSectionChoice) bool { return c.Key == edit.Section && c.Format == edit.Custom.Format }) {
+				return ErrConflict
+			}
+			if err := w.writeCustomItem(doc.Profile, *edit.Custom, edit.Section); err != nil {
+				return err
+			}
+			if op == domain.CreateSection {
+				return nil
+			}
+			return w.showSection(state, edit.Section)
 		}
 		units, err := format(raw, doc.Language)
 		if err != nil {
@@ -157,33 +168,37 @@ func (s *Store) sectionAddition(ctx context.Context, token, profile, app, key st
 		if err := w.addProfileUnits(groups[edit.Section]); err != nil {
 			return err
 		}
-		if !slices.Contains(state.layout.Off, edit.Section) && edit.Section != "references" {
-			return nil
-		}
-		// Only materialize the inherited layout if this addition changes it.
-		if state.raw["order"] == nil {
-			state.raw["order"] = json.RawMessage(`[]`)
-		}
-		off := []string{}
-		for _, k := range state.layout.Off {
-			if k != edit.Section {
-				off = append(off, k)
-			}
-		}
-		state.raw["off"], _ = json.Marshal(off)
-		if edit.Section == "references" {
-			state.raw["withReferences"] = json.RawMessage(`true`)
-		}
-		encoded, err := json.Marshal(state.raw)
-		if err != nil {
-			return err
-		}
-		if _, ok := validSnapshotSectionLayoutJSON(encoded); !ok {
-			return ErrConflict
-		}
-		return oneRow(w.exec(`UPDATE "Application" SET sections=`+s.jsonPlaceholder()+`,"updatedAt"=? WHERE id=? AND "profileId"=?`, string(encoded), timestampArg(s.dialect, nextEntryRevision(now, w.appRevision.Time)), app, profile))
+		return w.showSection(state, edit.Section)
 	})
 	return result, replay && err == nil, err
+}
+
+func (w *documentWrite) showSection(state sectionState, key string) error {
+	if !slices.Contains(state.layout.Off, key) && key != "references" {
+		return nil
+	}
+	// Only materialize the inherited layout if this addition changes it.
+	if state.raw["order"] == nil {
+		state.raw["order"] = json.RawMessage(`[]`)
+	}
+	off := []string{}
+	for _, k := range state.layout.Off {
+		if k != key {
+			off = append(off, k)
+		}
+	}
+	state.raw["off"], _ = json.Marshal(off)
+	if key == "references" {
+		state.raw["withReferences"] = json.RawMessage(`true`)
+	}
+	encoded, err := json.Marshal(state.raw)
+	if err != nil {
+		return err
+	}
+	if _, ok := validSnapshotSectionLayoutJSON(encoded); !ok {
+		return ErrConflict
+	}
+	return oneRow(w.exec(`UPDATE "Application" SET sections=`+w.s.jsonPlaceholder()+`,"updatedAt"=? WHERE id=? AND "profileId"=?`, string(encoded), timestampArg(w.s.dialect, nextEntryRevision(w.now, w.appRevision.Time)), w.request.ApplicationID, w.request.ProfileID))
 }
 
 func (state sectionState) addableGroups(units []domain.DocumentUnit, result *domain.DraftSectionChoices) (map[string][]domain.DocumentUnit, error) {

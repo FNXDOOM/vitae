@@ -77,6 +77,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	seedDocumentSet(e)
 	e.server.config.DraftSections, e.server.config.DraftSectionAdditions = true, true
 	e.server.config.DraftCustomSections = true
+	e.server.config.DraftCustomItems = true
 	db.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('local-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
@@ -96,7 +97,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
-	if err != nil || len(resume.Units) != 3 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" {
+	if err != nil || len(resume.Units) != 4 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" || resume.Units[3].Label != "Second talk" {
 		t.Fatal("profile section readback", err)
 	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)

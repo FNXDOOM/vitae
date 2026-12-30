@@ -13,7 +13,7 @@ func (s *Server) sectionAdditionsEnabled() bool {
 }
 
 func (s *Server) draftSectionAdditions(w http.ResponseWriter, r *http.Request) {
-	s.addSection(w, r, false)
+	s.addSection(w, r, domain.ImportSection)
 }
 
 func (s *Server) draftCustomEnabled() bool {
@@ -21,21 +21,33 @@ func (s *Server) draftCustomEnabled() bool {
 }
 
 func (s *Server) draftCustomSections(w http.ResponseWriter, r *http.Request) {
-	s.addSection(w, r, true)
+	s.addSection(w, r, domain.CreateSection)
 }
 
-func decodeSectionEdit(fields domain.JSONObject, custom bool) (*domain.DraftSectionAddition, bool) {
+func (s *Server) draftItemsEnabled() bool {
+	return s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites && s.config.DraftCustomItems
+}
+
+func (s *Server) draftCustomItems(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.AddCustomItem)
+}
+
+func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*domain.DraftSectionAddition, bool) {
 	edit := &domain.DraftSectionAddition{Confirm: true}
 	if string(fields["confirm"]) != "true" || json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) {
 		return nil, false
 	}
-	if !custom {
+	if op == domain.ImportSection {
 		return edit, len(fields) == 3 && json.Unmarshal(fields["section"], &edit.Section) == nil && edit.Section != ""
 	}
 	c := &domain.DraftCustomSection{}
 	edit.Custom = c
 	var item domain.JSONObject
-	if !resumeFields(fields).exact("revision", "confirm", "title", "format", "item") || json.Unmarshal(fields["title"], &c.Title) != nil || json.Unmarshal(fields["format"], &c.Format) != nil || json.Unmarshal(fields["item"], &item) != nil || json.Unmarshal(fields["item"], &c.Item) != nil {
+	field, value := "title", &c.Title
+	if op == domain.AddCustomItem {
+		field, value = "section", &edit.Section
+	}
+	if !resumeFields(fields).exact("revision", "confirm", field, "format", "item") || json.Unmarshal(fields[field], value) != nil || json.Unmarshal(fields["format"], &c.Format) != nil || json.Unmarshal(fields["item"], &item) != nil || json.Unmarshal(fields["item"], &c.Item) != nil {
 		return nil, false
 	}
 	f := resumeFields(item)
@@ -56,8 +68,8 @@ func decodeSectionEdit(fields domain.JSONObject, custom bool) (*domain.DraftSect
 	return nil, false
 }
 
-func (s *Server) addSection(w http.ResponseWriter, r *http.Request, custom bool) {
-	if custom && !s.draftCustomEnabled() || !custom && !s.sectionAdditionsEnabled() {
+func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
+	if !(op == domain.CreateSection && s.draftCustomEnabled() || op == domain.ImportSection && s.sectionAdditionsEnabled() || op == domain.AddCustomItem && s.draftItemsEnabled()) {
 		w.WriteHeader(404)
 		return
 	}
@@ -72,7 +84,7 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, custom bool)
 	if r.Method == http.MethodPost {
 		var fields domain.JSONObject
 		limit := int64(2048)
-		if custom {
+		if op != domain.ImportSection {
 			limit = 96 << 10
 		}
 		if e := s.decodeJSON(w, r, &fields, limit); e != nil {
@@ -80,21 +92,14 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, custom bool)
 			return
 		}
 		keys := r.Header.Values("Idempotency-Key")
-		edit, ok = decodeSectionEdit(fields, custom)
+		edit, ok = decodeSectionEdit(fields, op)
 		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok {
 			s.writeValidationError(w, r, map[string]string{"section": "Confirm one section and its revision."})
 			return
 		}
 		key = keys[0]
 	}
-	var result domain.DraftSectionChoices
-	var replay bool
-	var err error
-	if custom {
-		result, replay, err = s.store.DraftCustomSections(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC())
-	} else {
-		result, replay, err = s.store.DraftSectionAdditions(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC(), ai.ProfileResumeUnits)
-	}
+	result, replay, err := s.store.DraftSectionAdditions(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC(), ai.ProfileResumeUnits, op)
 	if err != nil {
 		s.storeError(w, r, err)
 		return

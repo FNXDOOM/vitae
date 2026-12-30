@@ -31,9 +31,18 @@ type ResumeSectionEdit struct {
 }
 
 type DraftSectionChoice struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Format string `json:"format,omitempty"`
 }
+
+type SectionOperation string
+
+const (
+	ImportSection SectionOperation = "draftSectionAddition"
+	CreateSection SectionOperation = "draftCustomSection"
+	AddCustomItem SectionOperation = "draftCustomItem"
+)
 
 type DraftSectionChoices struct {
 	ProfileID     string               `json:"profileId"`

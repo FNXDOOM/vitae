@@ -3435,7 +3435,7 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 100 }
                 format: { type: string, enum: [INLINE, LINES, ENTRIES] }
                 item: { type: object }
-              oneOf:
+              oneOf: &draftItemFormats
                 - properties:
                     format: { enum: [INLINE] }
                     item:
@@ -3443,7 +3443,7 @@ paths:
                       additionalProperties: false
                       required: [title]
                       properties:
-                        title: { type: string, minLength: 1, maxLength: 3000 }
+                        title: { type: string, minLength: 1, maxLength: 10000 }
                 - properties:
                     format: { enum: [LINES] }
                     item:
@@ -3451,7 +3451,7 @@ paths:
                       additionalProperties: false
                       required: [title, link]
                       properties:
-                        title: { type: string, minLength: 1, maxLength: 3000 }
+                        title: { type: string, minLength: 1, maxLength: 10000 }
                         link: { type: string, maxLength: 500 }
                 - properties:
                     format: { enum: [ENTRIES] }
@@ -3460,7 +3460,7 @@ paths:
                       additionalProperties: false
                       required: [title, subtitle, details, link, startYear, startMonth, endYear, endMonth, current]
                       properties:
-                        title: { type: string, minLength: 1, maxLength: 200 }
+                        title: { type: string, minLength: 1, maxLength: 3000 }
                         subtitle: { type: string, maxLength: 300 }
                         details: { type: string, maxLength: 10000 }
                         link: { type: string, maxLength: 500 }
@@ -3469,6 +3469,72 @@ paths:
                         endYear: { type: integer, nullable: true, minimum: 1900, maximum: 2100 }
                         endMonth: { type: integer, nullable: true, minimum: 1, maximum: 12 }
                         current: { type: boolean }
+      responses:
+        '204': { description: Applied or replayed. Reload the draft and version history. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/mobile/v1/applications/{id}/draft-custom-items:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: draftCustomItemChoices
+      summary: List custom sections that accept an item on this unsent draft
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Section keys, headings and formats without saved item text.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId, revision, choices]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, format]
+                      properties:
+                        key: {type: string, pattern: '^custom:.+', maxLength: 100}
+                        name: {type: string}
+                        format: {type: string, enum: [INLINE, LINES, ENTRIES]}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: addDraftCustomItem
+      summary: Add one item and show its custom section on this draft
+      description: Requires documents.sections.addItem. Confirm use of an application-owned profile and visibility of the whole section. Retry with the original key and body.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, section, format, item]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                confirm: { type: boolean, enum: [true] }
+                section: { type: string, pattern: '^custom:.+', maxLength: 100 }
+                format: { type: string, enum: [INLINE, LINES, ENTRIES] }
+                item: { type: object }
+              oneOf: *draftItemFormats
       responses:
         '204': { description: Applied or replayed. Reload the draft and version history. }
         '400': { $ref: '#/components/responses/BadRequest' }

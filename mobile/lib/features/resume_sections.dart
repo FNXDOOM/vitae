@@ -14,6 +14,7 @@ class ResumeSectionsScreen extends StatefulWidget {
     this.application,
     this.addSection = false,
     this.createSection = false,
+    this.addItem = false,
     this.current,
     this.onWrite,
   });
@@ -23,6 +24,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final bool writable;
   final bool addSection;
   final bool createSection;
+  final bool addItem;
   final String? application;
   final bool Function()? current;
   final VoidCallback? onWrite;
@@ -180,12 +182,12 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     if (request != null && current()) await send(request);
   }
 
-  Future<void> createSection() async {
+  Future<void> createSection({bool item = false}) async {
     final app = widget.application;
-    if (app == null ||
-        !editable ||
-        !widget.createSection ||
-        drafts.isNotEmpty) {
+    bool allowed() =>
+        widget.application == app &&
+        (item ? widget.addItem : widget.createSection);
+    if (app == null || !editable || !allowed() || drafts.isNotEmpty) {
       return;
     }
     setState(() => busy = true);
@@ -194,33 +196,76 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         widget.device,
         widget.profile,
         app,
-        custom: true,
+        custom: !item,
+        items: item,
       );
-      if (!mounted ||
-          !active ||
-          !widget.createSection ||
-          widget.application != app) {
+      if (!mounted || !active || !allowed()) {
         return;
       }
       setState(() => busy = false);
+      String? key;
+      if (item) {
+        key = await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Choose a custom section'),
+            children: [
+              if (preview.choices.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'No custom section is available. Create a section or restore an omitted inline section first.',
+                  ),
+                ),
+              for (final entry in preview.choices.entries)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, entry.key),
+                  child: Text(
+                    '${entry.value} (${customSectionFormats[preview.formats[entry.key]]})',
+                  ),
+                ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || !editable || !allowed() || key == null) return;
+      }
+      final section = key;
       final result = await Navigator.push<Json>(
         context,
         MaterialPageRoute(
-          builder: (_) => const CustomSectionForm(
-            section: null,
-            writable: true,
-            draftOnly: true,
-          ),
+          builder: (_) => section != null
+              ? CustomItemForm(
+                  item: const {},
+                  writable: true,
+                  format: preview.formats[section]!,
+                  draftTitle: preview.choices[section]!,
+                  appendToDraft: true,
+                )
+              : const CustomSectionForm(
+                  section: null,
+                  writable: true,
+                  draftOnly: true,
+                ),
         ),
       );
-      if (!mounted ||
-          !editable ||
-          !widget.createSection ||
-          widget.application != app ||
-          result == null) {
+      if (!mounted || !editable || !allowed() || result == null) {
         return;
       }
-      await send({...result, 'revision': preview.revision, 'confirm': true});
+      await send({
+        if (section == null)
+          ...result
+        else ...{
+          'section': section,
+          'format': preview.formats[section],
+          'item': result,
+        },
+        'revision': preview.revision,
+        'confirm': true,
+      });
     } catch (e) {
       if (mounted && active) {
         setState(
@@ -245,7 +290,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       widget.onWrite?.call();
       if (body['confirm'] == true) {
         final allowed = body.containsKey('item')
-            ? widget.createSection
+            ? body.containsKey('section')
+                  ? widget.addItem
+                  : widget.createSection
             : widget.addSection;
         if (!allowed || widget.application == null) {
           throw const FormatException();
@@ -273,7 +320,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           pending = null;
           problem = e.status == 409
               ? body['confirm'] == true
-                    ? 'The profile or draft changed, or another edit is in progress. Reload before adding the section.'
+                    ? 'The profile or draft changed, or another edit is in progress. Reload before adding to the draft.'
                     : 'The layout changed. Reload before making another change.'
               : e.message;
         } else {
@@ -530,6 +577,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                                 : null,
                             icon: const Icon(Icons.add),
                             label: const Text('New section for this draft'),
+                          ),
+                        if (widget.writable && widget.addItem)
+                          OutlinedButton.icon(
+                            onPressed: editable && drafts.isEmpty
+                                ? () => createSection(item: true)
+                                : null,
+                            icon: const Icon(Icons.playlist_add),
+                            label: const Text('Add item to custom section'),
                           ),
                         if (widget.writable && !state.followsBase!)
                           OutlinedButton(

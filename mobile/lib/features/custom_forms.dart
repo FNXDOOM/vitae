@@ -334,6 +334,7 @@ class CustomItemForm extends StatefulWidget {
   const CustomItemForm({
     super.key,
     this.draftTitle,
+    this.appendToDraft = false,
     required this.item,
     required this.format,
     required this.writable,
@@ -341,6 +342,7 @@ class CustomItemForm extends StatefulWidget {
 
   final Json item;
   final String? draftTitle;
+  final bool appendToDraft;
   final String format;
   final bool writable;
 
@@ -420,7 +422,9 @@ class _CustomItemFormState extends State<CustomItemForm> {
         if (widget.draftTitle != null &&
             field == 'title' &&
             (value ?? '').trim().isEmpty) {
-          return 'Enter the first item.';
+          return widget.appendToDraft
+              ? 'Enter an item.'
+              : 'Enter the first item.';
         }
         return (value ?? '').length > maximum
             ? 'Maximum $maximum characters'
@@ -470,9 +474,13 @@ class _CustomItemFormState extends State<CustomItemForm> {
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          title: Text('Create ${widget.draftTitle}?'),
-          content: const Text(
-            'This application will use its own profile copy. Later profile changes won’t update it automatically. Your shared profile stays unchanged.',
+          title: Text(
+            widget.appendToDraft
+                ? 'Add to ${widget.draftTitle}?'
+                : 'Create ${widget.draftTitle}?',
+          ),
+          content: Text(
+            '${widget.appendToDraft ? 'The section will be visible on this résumé. ' : ''}This application will use its own profile copy. Later profile changes won’t update it automatically. Your shared profile stays unchanged.',
           ),
           actions: [
             TextButton(
@@ -481,7 +489,7 @@ class _CustomItemFormState extends State<CustomItemForm> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create section'),
+              child: Text(widget.appendToDraft ? 'Add item' : 'Create section'),
             ),
           ],
         ),
@@ -538,6 +546,8 @@ class _CustomItemFormState extends State<CustomItemForm> {
         title: Text(
           widget.draftTitle == null
               ? 'Custom item'
+              : widget.appendToDraft
+              ? 'New item: ${widget.draftTitle}'
               : 'First item: ${widget.draftTitle}',
         ),
       ),
@@ -550,11 +560,7 @@ class _CustomItemFormState extends State<CustomItemForm> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_entries) ...[
-                  _field(
-                    'title',
-                    'Title',
-                    widget.draftTitle == null ? 3000 : 200,
-                  ),
+                  _field('title', 'Title', 3000),
                   _field('subtitle', 'Where or with whom', 300),
                   Row(
                     children: [
@@ -594,10 +600,19 @@ class _CustomItemFormState extends State<CustomItemForm> {
                   _field('details', 'Details', 10000, multiline: true),
                   _field('link', 'Link', 500),
                 ] else if (_lines) ...[
-                  _field('title', 'Text', 3000, multiline: true),
+                  _field(
+                    'title',
+                    'Text',
+                    widget.draftTitle == null ? 3000 : 10000,
+                    multiline: true,
+                  ),
                   _field('link', 'Link', 500),
                 ] else
-                  _field('title', 'Item', 3000),
+                  _field(
+                    'title',
+                    'Item',
+                    widget.draftTitle == null ? 3000 : 10000,
+                  ),
                 if (widget.draftTitle == null)
                   SwitchListTile(
                     key: const ValueKey('custom-onResumes'),
@@ -614,7 +629,11 @@ class _CustomItemFormState extends State<CustomItemForm> {
                     child: FilledButton(
                       onPressed: _hasChanges ? _save : null,
                       child: Text(
-                        widget.draftTitle == null ? 'Save' : 'Review section',
+                        widget.draftTitle == null
+                            ? 'Save'
+                            : widget.appendToDraft
+                            ? 'Review item'
+                            : 'Review section',
                       ),
                     ),
                   ),

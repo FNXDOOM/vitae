@@ -29,92 +29,115 @@ Json layout() => {
 };
 
 void main() {
-  testWidgets(
-    'draft-only inline section requires consent and identical retry',
-    (t) async {
-      final writes = <http.Request>[];
-      final api = LiveApi(
-        origin,
-        client: MockClient((r) async {
-          final base = {
-            'applicationId': 'draft',
-            'profileId': 'p',
-            'revision': 'c' * 64,
-          };
-          if (r.url.path.endsWith('/draft-sections')) {
-            return http.Response(
-              jsonEncode({...layout(), ...base, 'followsBase': true}),
-              200,
+  for (final append in [false, true]) {
+    testWidgets(
+      'draft-only inline ${append ? 'item' : 'section'} requires consent and identical retry',
+      (t) async {
+        final writes = <http.Request>[];
+        final api = LiveApi(
+          origin,
+          client: MockClient((r) async {
+            final base = {
+              'applicationId': 'draft',
+              'profileId': 'p',
+              'revision': 'c' * 64,
+            };
+            if (r.url.path.endsWith('/draft-sections')) {
+              return http.Response(
+                jsonEncode({...layout(), ...base, 'followsBase': true}),
+                200,
+              );
+            }
+            expect(
+              r.url.path,
+              '/api/mobile/v1/applications/draft/draft-custom-${append ? 'items' : 'sections'}',
             );
-          }
-          expect(
-            r.url.path,
-            '/api/mobile/v1/applications/draft/draft-custom-sections',
-          );
-          if (r.method == 'GET') {
-            return http.Response(jsonEncode({...base, 'choices': []}), 200);
-          }
-          writes.add(r);
-          return http.Response('', writes.length == 1 ? 503 : 204);
-        }),
-      );
-      addTearDown(api.close);
-      await t.pumpWidget(
-        MaterialApp(
-          home: ResumeSectionsScreen(
-            api: api,
-            device: device,
-            profile: 'p',
-            application: 'draft',
-            name: 'Example',
-            writable: true,
-            createSection: true,
+            if (r.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'choices': [
+                    if (append)
+                      {
+                        'key': 'custom:s',
+                        'name': 'Interests',
+                        'format': 'INLINE',
+                      },
+                  ],
+                }),
+                200,
+              );
+            }
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }),
+        );
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: ResumeSectionsScreen(
+              api: api,
+              device: device,
+              profile: 'p',
+              application: 'draft',
+              name: 'Example',
+              writable: true,
+              createSection: !append,
+              addItem: append,
+            ),
           ),
-        ),
-      );
-      await t.pumpAndSettle();
-      Future<void> tap(String label) async {
-        final target = find.text(label).last;
-        await t.ensureVisible(target);
-        await t.tap(target);
+        );
         await t.pumpAndSettle();
-      }
+        Future<void> tap(String label) async {
+          final target = find.text(label).last;
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
 
-      expect(find.text('Add from profile'), findsNothing);
-      await tap('New section for this draft');
-      await t.enterText(
-        find.byKey(const ValueKey('custom-title')),
-        'Interests',
-      );
-      await tap('Entries');
-      await tap('Inline');
-      await tap('Next: first item');
-      expect(find.text('Show on resumes'), findsNothing);
-      await t.enterText(find.byKey(const ValueKey('custom-title')), 'Climbing');
-      await t.pump();
-      await tap('Review section');
-      expect(find.textContaining('own profile copy'), findsOneWidget);
-      await tap('Keep editing');
-      expect(writes, isEmpty);
-      await tap('Review section');
-      await tap('Create section');
-      expect(jsonDecode(writes.single.body), {
-        'title': 'Interests',
-        'format': 'INLINE',
-        'item': {'title': 'Climbing'},
-        'revision': 'c' * 64,
-        'confirm': true,
-      });
-      await tap('Retry same change');
-      expect(writes.length, 2);
-      expect(writes.first.body, writes.last.body);
-      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
-      expect(
-        writes.first.headers['Idempotency-Key'],
-        writes.last.headers['Idempotency-Key'],
-      );
-    },
-  );
+        expect(find.text('Add from profile'), findsNothing);
+        if (append) {
+          expect(find.text('New section for this draft'), findsNothing);
+          await tap('Add item to custom section');
+          await tap('Interests (Inline)');
+        } else {
+          await tap('New section for this draft');
+          await t.enterText(
+            find.byKey(const ValueKey('custom-title')),
+            'Interests',
+          );
+          await tap('Entries');
+          await tap('Inline');
+          await tap('Next: first item');
+        }
+        expect(find.text('Show on resumes'), findsNothing);
+        final text = append ? 'a' * 10000 : 'Climbing';
+        await t.enterText(find.byKey(const ValueKey('custom-title')), text);
+        await t.pump();
+        await tap(append ? 'Review item' : 'Review section');
+        expect(find.textContaining('own profile copy'), findsOneWidget);
+        await tap('Keep editing');
+        expect(writes, isEmpty);
+        await tap(append ? 'Review item' : 'Review section');
+        await tap(append ? 'Add item' : 'Create section');
+        expect(jsonDecode(writes.single.body), {
+          if (append) 'section': 'custom:s' else 'title': 'Interests',
+          'format': 'INLINE',
+          'item': {'title': text},
+          'revision': 'c' * 64,
+          'confirm': true,
+        });
+        await tap('Retry same change');
+        expect(writes.length, 2);
+        expect(writes.first.body, writes.last.body);
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+      },
+    );
+  }
   testWidgets(
     'adding references requires consent and retries the original request',
     (tester) async {

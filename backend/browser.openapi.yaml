@@ -34,6 +34,9 @@ info:
     GET and POST /api/mobile/v1/applications/{id}/draft-custom-sections use
     the same browser session protections. POST requires documents.sections.create,
     the revision from that GET, explicit confirmation and an idempotency key.
+    GET and POST /api/mobile/v1/applications/{id}/draft-custom-items use
+    the same protections. POST requires documents.sections.addItem and
+    the section key, format and revision from the matching choices response.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

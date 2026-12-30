@@ -589,6 +589,15 @@ void main() {
         await tap(t, find.text('Review section'));
         await tap(t, find.text('Create section'));
         await wait(t, find.text('Talks'));
+        await tap(t, find.text('Add item to custom section'));
+        await tap(t, find.text('Talks (Entries)'));
+        await t.enterText(
+          find.byKey(const ValueKey('custom-title')),
+          'Second talk',
+        );
+        await tap(t, find.text('Review item'));
+        await tap(t, find.text('Add item'));
+        await wait(t, find.text('Talks'));
         await t.pageBack();
         await settle(t);
         await tap(t, find.text('Resume'));
