@@ -74,7 +74,7 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 		job.Details.Location = execution.Location
 	}
 	options := defaultTaskOptions(values)
-	if execution.Operation == store.DocumentAsk || execution.Operation == store.PrepareInterview {
+	if execution.Operation == store.DocumentAsk || execution.Operation == store.PrepareInterview || execution.Operation == store.WriteMessage {
 		if execution.Language != "" {
 			options.Language = execution.Language
 		}
@@ -92,6 +92,8 @@ func (factory *UnitFactory) GenerateDocument(ctx context.Context, execution stor
 	}
 	provider := factory.createProvider(config)
 	switch execution.Operation {
+	case store.WriteMessage:
+		return writeMessage(ctx, provider, parsed, execution, job, options)
 	case store.PrepareInterview:
 		return prepareInterview(ctx, provider, parsed, execution, job, options)
 	case store.DocumentWriteEmail:

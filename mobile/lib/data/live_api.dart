@@ -316,6 +316,7 @@ enum RegenerationKind {
   email('EMAIL'),
   documentSet('DOCUMENT_SET'),
   interview('INTERVIEW_PREP'),
+  message('MESSAGE_DRAFT'),
   question('QUESTION');
 
   const RegenerationKind(this.wireName);
@@ -341,6 +342,7 @@ enum RegenerationKind {
     return switch (this) {
       RegenerationKind.question ||
       RegenerationKind.interview ||
+      RegenerationKind.message ||
       RegenerationKind.documentSet ||
       RegenerationKind.email => false,
       RegenerationKind.resume => !const [
@@ -3039,6 +3041,40 @@ class LiveApi {
                 },
               },
         expectedStatuses: text == null ? const {200} : const {200, 202},
+      ),
+    );
+  }
+
+  Future<DocumentAIResult> writeMessage(
+    Device device,
+    String profile,
+    String app,
+    String key, {
+    String? revision,
+    String? kind,
+    String? draftRevision,
+  }) async {
+    if ((revision == null) != (kind == null) ||
+        revision == null && draftRevision != null ||
+        !RegExp(r'^[!-~]{16,128}$').hasMatch(key)) {
+      throw const FormatException('Invalid message request.');
+    }
+    return DocumentAIResult(
+      await _request(
+        revision == null ? 'GET' : 'POST',
+        'applications/${Uri.encodeComponent(app)}/message-writing',
+        device: device,
+        query: {'profileId': profile},
+        headers: {'Idempotency-Key': key},
+        body: revision == null
+            ? null
+            : {
+                'kind': kind,
+                'expectedApplicationRevision': revision,
+                'draftRevision': draftRevision,
+                'confirm': true,
+              },
+        expectedStatuses: revision == null ? const {200} : const {200, 202},
       ),
     );
   }

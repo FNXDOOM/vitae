@@ -329,6 +329,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Standalone && s.config.MessageDrafts {
 		allowed["applications.messageDraft.read"] = true
 		allowed["applications.messageDraft.change"] = !identity.ReadOnly
+		if s.messageWritingAllowed(http.MethodGet) && s.documentClientAllowed(identity) {
+			allowed["applications.messageDraft.status"] = true
+			allowed["applications.messageDraft.write"] = !identity.ReadOnly && s.messageWritingAllowed(http.MethodPost)
+		}
 	}
 	if s.config.Standalone && s.config.DraftSections {
 		allowed["documents.sections.read"] = true

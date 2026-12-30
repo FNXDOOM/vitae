@@ -102,7 +102,7 @@ func (s *Store) sweepJobs(ctx context.Context, tx *sql.Tx, now, cutoff time.Time
 		SELECT id FROM "Job" WHERE status IN ('DONE','FAILED') AND `+end+` < ?
 		ORDER BY id LIMIT 500)
 		RETURNING id,type,COALESCE("applicationId",''),
-		CASE WHEN type IN ('regenerate-unit','write-document','write-email','refine','prepare-interview') AND error=? THEN input END`), at, legacyUnknownOutcome)
+		CASE WHEN type IN ('regenerate-unit','write-document','write-email','refine','prepare-interview','write-message') AND error=? THEN input END`), at, legacyUnknownOutcome)
 	if err != nil {
 		return 0, err
 	}

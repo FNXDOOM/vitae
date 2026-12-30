@@ -1,8 +1,8 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 116 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 118 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-105 of 297 operations have no mapped Go path. 192 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+104 of 297 operations have no mapped Go path. 193 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -84,7 +84,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | startRegenerating | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/regenerations | live_documents_view | TestStandaloneUnitGenerationSurvivesCancelledClient + TestRegenerationFullStackHTTPSAndStartup |
 | startWritingDocument | `app/(app)/applications/[id]/write-missing-document.tsx` | Retain | documents/{kind}/ai | live_documents_view | TestStandaloneDocumentGenerationSurvivesCancelledClient + TestDocumentAIFullStackHTTPS (single document; check individual rewrite options) |
 | startWritingEmail | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/ai | live_documents_view | Standalone unsent drafts only. DOSSIER_GO_EMAIL_WRITING with lookup. TestStandaloneEmailWriting + TestEmailWritingFences + TestEmailWritingStartup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Drain before disabling; retain attempts and receipts. Keep the legacy worker stopped. |
-| startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| startWritingMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/message-writing | message_draft | application-view.tsx → Saved message with DOSSIER_GO_MESSAGE_WRITING. TestStandaloneMessageWriting, TestMessageWritingFences, TestStandaloneFlutterMessageHTTPS. Manual drafts only; no delivery or automatic follow-up. Drain and preserve original-key status before rollback. |
 | stopWritingApplication | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
 | tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | Original writable pairing or Web session and exact retained versions. DOSSIER_GO_UNDO_EMAIL_REWRITE with email writing and document writes. TestStandaloneEmailWriting + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Disable undo before email writing; preserve history. |

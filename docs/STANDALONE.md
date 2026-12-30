@@ -60,6 +60,14 @@ The revision includes the application clock and all six legacy message fields. T
 
 After a lost response, choose **Retry change** to repeat the exact request or **Refresh** to check the saved date. To roll back, disable `DOSSIER_GO_INTERVIEW_DATE` and restart. Keep application dates, rounds and receipts. Google Calendar scheduling remains separate.
 
+### Draft a follow-up or offer reply
+
+Enable `DOSSIER_GO_MESSAGE_WRITING` with `DOSSIER_GO_MESSAGE_DRAFTS`, `DOSSIER_GO_DOCUMENT_AI_LOOKUP` and standalone document AI execution. Web clients also require `DOSSIER_GO_WEB_DOCUMENT_AI`. Keep legacy job processing stopped. In **Saved message**, writable clients can request a follow-up in Sent or Screening, or accept, negotiate or decline in Offer. A user can draft a follow-up before the legacy quiet-period reminder. There is no automatic request. Confirm before replacing an existing draft. No mail is sent and no contact is recorded.
+
+The provider receives the candidate’s name, headline, summary, application facts, job requirements, sent date and, for offer replies, the offer salary, start date and posted salary. The recipient is copied locally from the application email when valid. Saved draft wording stays local. A change to the source email, current draft, offer or stage invalidates pending work. Unresolved follow-up deliveries block generation.
+
+After a lost acknowledgement reopen **Saved message** on the original pairing or browser session. **Find draft request** and **Check draft status** use the original key. Never resubmit an uncertain request. For rollback, drain the worker before stopping execution; keep message writing, drafts, lookup and document AI status enabled to check existing receipts. Disable writing and restart to remove the new endpoints. Retain attempts, receipts and drafts.
+
 ### Interview checklists
 
 Enable `DOSSIER_GO_ACTIVITY`, `DOSSIER_GO_INTERVIEW_PREP`, `DOSSIER_GO_DOCUMENT_AI_LOOKUP` and `DOSSIER_GO_INTERVIEW_PREPARATION` with standalone document AI and its worker. Browser clients also require `DOSSIER_GO_WEB_DOCUMENT_AI`. Keep the legacy worker stopped. **Notes, interviews and history → Prepare for interview** asks for confirmation before replacing the highest-numbered round’s checklist and clearing its ticks. Only writable connections can start preparation at the Interview stage.

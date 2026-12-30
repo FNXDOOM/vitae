@@ -47,6 +47,7 @@ type Config struct {
 	DocumentSetRefinement         bool
 	PostingReply                  bool
 	MessageDrafts                 bool
+	MessageWriting                bool
 	InterviewDate                 bool
 	GoDocumentAI                  bool
 	IndependentDocumentAI         bool
@@ -217,6 +218,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_DOCUMENT_SET_REFINEMENT": &configuration.DocumentSetRefinement,
 		"DOSSIER_GO_POSTING_REPLY":           &configuration.PostingReply,
 		"DOSSIER_GO_MESSAGE_DRAFTS":          &configuration.MessageDrafts,
+		"DOSSIER_GO_MESSAGE_WRITING":         &configuration.MessageWriting,
 		"DOSSIER_GO_INTERVIEW_DATE":          &configuration.InterviewDate,
 		"DOSSIER_GO_PDF_STYLES":              &configuration.PDFStyles,
 		"DOSSIER_GO_POSITIONS":               &configuration.Positions,
@@ -359,6 +361,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DocumentQuestions && (!configuration.DocumentChat || !configuration.IndependentDocumentAI || !configuration.DocumentAILookup) {
 		problems = append(problems, "DOSSIER_GO_DOCUMENT_QUESTIONS requires standalone document AI, chat and receipt lookup")
+	}
+	if configuration.MessageWriting && (!configuration.MessageDrafts || !configuration.DocumentAILookup) {
+		problems = append(problems, "DOSSIER_GO_MESSAGE_WRITING requires message drafts and document AI lookup")
 	}
 	if configuration.MessageDrafts && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_MESSAGE_DRAFTS requires standalone mode")

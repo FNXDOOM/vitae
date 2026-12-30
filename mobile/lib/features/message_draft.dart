@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/live_api.dart';
+import '../data/regeneration_attempt_store.dart';
 
 class MessageDraftDialog extends StatefulWidget {
   const MessageDraftDialog({
@@ -11,12 +12,20 @@ class MessageDraftDialog extends StatefulWidget {
     required this.app,
     required this.writable,
     required this.current,
+    this.status = false,
+    this.revision,
+    this.kinds = const [],
+    this.attempts,
   });
 
   final LiveApi api;
   final Device device;
   final String profile, app;
   final bool writable;
+  final bool status;
+  final String? revision;
+  final List<String> kinds;
+  final RegenerationAttemptStore? attempts;
   final bool Function() current;
 
   @override
@@ -29,6 +38,14 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
   SavedMessage? message;
   bool busy = true;
   String? error, confirm;
+  RegenerationAttemptRecord? attempt;
+  bool generated = false, loaded = false;
+  RegenerationAttemptStore get store =>
+      (widget.attempts ?? RegenerationAttemptStore()).forDocuments(
+        device: widget.device,
+        profile: widget.profile,
+        application: widget.app,
+      );
   ({String key, Json change})? pending;
 
   bool get dirty =>
@@ -54,6 +71,7 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
     setState(() {
       busy = true;
       error = null;
+      loaded = false;
     });
     try {
       final saved = await widget.api.applicationMessage(
@@ -65,12 +83,204 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
       message = saved;
       subject.text = saved?.subject ?? '';
       body.text = saved?.body ?? '';
+      if (widget.status) {
+        final records = await store.readAll();
+        if (!current) return;
+        attempt = records
+            .where(
+              (r) => r.scope.matchesDevice(
+                widget.device,
+                widget.profile,
+                widget.app,
+              ),
+            )
+            .firstOrNull;
+      }
+      loaded = true;
     } catch (e) {
       if (!current) return;
       error = e is LiveError ? e.message : 'Could not read the saved message.';
     } finally {
       if (current) setState(() => busy = false);
     }
+  }
+
+  static const labels = {
+    'follow-up': 'Draft a follow-up',
+    'accept': 'Draft an acceptance',
+    'more': 'Ask for more',
+    'decline': 'Decline politely',
+  };
+
+  Future<void> generate([String? kind]) async {
+    if (!current ||
+        !loaded ||
+        busy ||
+        dirty ||
+        pending != null ||
+        !widget.status) {
+      return;
+    }
+    final saved = attempt;
+    if (saved == null) {
+      if (!widget.writable ||
+          widget.revision == null ||
+          !widget.kinds.contains(kind) ||
+          generated) {
+        return;
+      }
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text('${labels[kind]}?'),
+          content: Text(
+            'Your AI provider will receive your name, headline, summary, application facts, job details and sent date${kind == "follow-up" ? "" : ", plus salary and start date"}. ${message == null ? "" : "This replaces your saved message. "}No email will be sent.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Create draft'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !current || busy || dirty || attempt != null) return;
+    } else if (saved.scope.kind != RegenerationKind.message ||
+        saved.phase != RegenerationAttemptPhase.starting &&
+            saved.phase != RegenerationAttemptPhase.pending) {
+      return;
+    }
+    final storage = store;
+    final record =
+        saved ??
+        RegenerationAttemptRecord(
+          scope: RegenerationAttemptScope.fromDevice(
+            widget.device,
+            widget.profile,
+            widget.app,
+            RegenerationKind.message,
+            'writeMessage',
+          ),
+          expectedDocumentRevision: widget.revision!,
+          idempotencyKey: draftKey(),
+          jobId: null,
+          phase: RegenerationAttemptPhase.starting,
+        );
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      if (saved == null) {
+        final reserved = await storage.create(record);
+        if (!current) return;
+        attempt = reserved;
+        if (!identical(record, reserved)) return;
+      } else if (record.phase == RegenerationAttemptPhase.starting) {
+        await storage.checkDocumentStart(record, isCurrent: () => current);
+      } else {
+        await storage.reconcilePending(record, isCurrent: () => current);
+      }
+      if (!current) return;
+      final DocumentAIResult result;
+      try {
+        result = await widget.api.writeMessage(
+          widget.device,
+          widget.profile,
+          widget.app,
+          record.idempotencyKey,
+          revision: saved == null ? widget.revision : null,
+          kind: saved == null ? kind : null,
+          draftRevision: saved == null ? message?.revision : null,
+        );
+      } on LiveError catch (refusal) {
+        if (saved != null) rethrow;
+        await storage.rejectDocumentStart(record, refusal);
+        if (current) {
+          attempt = null;
+          error = refusal.message;
+        }
+        return;
+      }
+      if (!current) return;
+      if (record.jobId != null && record.jobId != result.jobId) {
+        throw const FormatException('Message job changed.');
+      }
+      final next = RegenerationAttemptRecord(
+        scope: record.scope,
+        expectedDocumentRevision: record.expectedDocumentRevision,
+        idempotencyKey: record.idempotencyKey,
+        jobId: result.jobId,
+        phase: switch (result.status) {
+          'FAILED' => RegenerationAttemptPhase.failed,
+          'UNKNOWN' => RegenerationAttemptPhase.ambiguous,
+          _ => RegenerationAttemptPhase.pending,
+        },
+      );
+      if (result.isConfirmedSuccess) {
+        await storage.clear(next, result);
+        if (!current) return;
+        attempt = null;
+        generated = true;
+        message = null;
+        subject.clear();
+        body.clear();
+        await load();
+      } else {
+        await storage.update(next);
+        if (current) attempt = next;
+      }
+    } catch (_) {
+      if (current) {
+        if (attempt == null) loaded = false;
+        error =
+            'Could not confirm the draft request. Reopen Saved message to check.';
+      }
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Widget generationControls() {
+    final saved = attempt;
+    if (saved == null) {
+      if (!widget.writable || widget.revision == null || generated) {
+        return const SizedBox.shrink();
+      }
+      return Wrap(
+        children: [
+          for (final kind in widget.kinds)
+            TextButton(
+              onPressed: () => generate(kind),
+              child: Text(labels[kind]!),
+            ),
+        ],
+      );
+    }
+    if (saved.scope.kind != RegenerationKind.message) {
+      return const Text(
+        'Check the existing AI request before drafting another message.',
+      );
+    }
+    if (saved.phase == RegenerationAttemptPhase.failed) {
+      return const Text('Drafting stopped before contacting your provider.');
+    }
+    if (saved.phase == RegenerationAttemptPhase.ambiguous) {
+      return const Text('Draft outcome unknown. Review the saved message.');
+    }
+    return TextButton(
+      onPressed: () => generate(),
+      child: Text(
+        saved.phase == RegenerationAttemptPhase.starting
+            ? 'Find draft request'
+            : 'Check draft status',
+      ),
+    );
   }
 
   Future<void> submit(String action) async {
@@ -136,7 +346,7 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
     if (dirty || pending != null) {
       setState(() => confirm = 'close');
     } else {
-      Navigator.pop(context);
+      Navigator.pop(context, generated ? 'Draft saved.' : null);
     }
   }
 
@@ -144,9 +354,16 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
   Widget build(BuildContext context) {
     final draft = message;
     final locked =
-        !widget.writable || busy || pending != null || confirm != null;
+        !widget.writable ||
+        busy ||
+        pending != null ||
+        confirm != null ||
+        !loaded ||
+        (attempt?.scope.kind == RegenerationKind.message &&
+            attempt?.phase != RegenerationAttemptPhase.failed);
     return PopScope<String>(
-      canPop: !busy && !dirty && pending == null && confirm == null,
+      canPop:
+          !generated && !busy && !dirty && pending == null && confirm == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !busy) {
           if (confirm != null) {
@@ -210,6 +427,13 @@ class _MessageDraftDialogState extends State<MessageDraftDialog> {
                         : 'Read-only access.',
                 }),
               ],
+              if (widget.status &&
+                  loaded &&
+                  !busy &&
+                  !dirty &&
+                  pending == null &&
+                  confirm == null)
+                generationControls(),
               if (error != null)
                 Semantics(
                   liveRegion: true,

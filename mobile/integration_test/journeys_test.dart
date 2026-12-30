@@ -201,6 +201,24 @@ void main() {
     return;
   }
 
+  if (config['journey'] == 'standalone-message') {
+    testWidgets('Standalone: draft a follow-up without sending', (t) async {
+      await launch(t);
+      await tap(t, find.text('Inbox'));
+      await wait(t, find.text('Portfolio review'));
+      await tap(t, find.text('Forma Studio'));
+      await tap(t, find.text('Saved message'));
+      await tap(t, find.text('Draft a follow-up'));
+      await tap(t, find.text('Create draft'));
+      await tap(t, find.text('Check draft status'));
+      if (find.text('Check draft status').evaluate().isNotEmpty) {
+        await tap(t, find.text('Check draft status'));
+      }
+      await wait(t, find.text('Any news?'));
+      await tap(t, find.text('Close message'));
+    });
+    return;
+  }
   if (config['journey'] == 'standalone-mail') {
     testWidgets('Standalone: check old receipts without sending', (t) async {
       final replies = ReplyReceiptStore(device, profile, application);

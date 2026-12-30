@@ -39,7 +39,7 @@ func (s *Store) StopGoJob(ctx context.Context, jobID, expectedStatus string, now
 			JOIN "Job" j ON j.id=g."jobId"
 			JOIN "MobileRegenerationAttempt" a ON a."jobId"=j.id AND a."applicationId"=j."applicationId"
 			WHERE j.id=? AND ((j.type='regenerate-unit' AND a.kind IN ('RESUME','COVER_LETTER'))
-				OR (j.type IN ('write-document','write-email','refine','prepare-interview') AND a.kind='DOCUMENT_AI' AND a."unitId"='application'))
+				OR (j.type IN ('write-document','write-email','refine','prepare-interview','write-message') AND a.kind='DOCUMENT_AI' AND a."unitId"='application'))
 			AND a."supersededAt" IS NULL AND (? OR (a.phase='QUEUED' AND a."providerStarted"=false)))`),
 			jobID, expectedStatus == "RUNNING").Scan(&owned); err != nil {
 			return err
@@ -98,9 +98,9 @@ func (s *Store) StopUnit(ctx context.Context, jobID, expectedStatus string, now 
 func (s *Store) RecoverGoJobs(ctx context.Context, now time.Time, units, documents bool) error {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`SELECT j.id,j.status FROM "GoJobExecution" g
 		JOIN "Job" j ON j.id=g."jobId" WHERE j.status='RUNNING'
-		AND ((? AND j.type='regenerate-unit') OR (? AND j.type IN ('write-document','write-email','refine','prepare-interview')))
+		AND ((? AND j.type='regenerate-unit') OR (? AND j.type IN ('write-document','write-email','refine','prepare-interview','write-message')))
 		`+enabledDocumentJobs+` AND EXISTS (SELECT 1 FROM "MobileRegenerationAttempt" a WHERE a."jobId"=j.id AND a."supersededAt" IS NULL)`),
-		units, documents, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation)
+		units, documents, s.webDocumentFingerprint != "", s.emailRefinement, s.emailWriting, s.documentSetRefinement, s.interviewPreparation, s.messageWriting)
 	if err != nil {
 		return err
 	}

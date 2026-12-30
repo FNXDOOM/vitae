@@ -14,6 +14,7 @@ import (
 )
 
 type checkedDocument struct {
+	message       MessageInputs
 	interview     PreparationRound
 	drafts        []setDraft
 	documentsHash string
@@ -65,6 +66,13 @@ func checkDocumentSource(ctx context.Context, tx *sql.Tx, s *Store, execution Do
 	current.appRevision = appUpdated.Time
 	current.sections.Raw = append(current.sections.Raw[:0], sections.Raw...)
 	current.sections.Valid = sections.Valid
+	if execution.Operation == WriteMessage {
+		current.message, err = s.messageInputs(ctx, tx, execution.Scope, &execution.Message.Command, execution.Reference)
+		if errors.Is(err, ErrConflict) {
+			return true, current, nil
+		}
+		return execution.Message.SourceHash != "" && execution.Message != current.message, current, err
+	}
 	if execution.Operation == PrepareInterview {
 		current.interview, err = s.preparationRound(ctx, tx, execution.Scope, execution.Original)
 		if errors.Is(err, ErrConflict) {
@@ -154,7 +162,12 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 	if err := s.requireWritableToken(ctx, tx, scope.TokenID, time.Now().UTC()); err != nil {
 		return err
 	}
+	var message *MessageCommand
+	if execution.Operation == WriteMessage {
+		message = &execution.Message.Command
+	}
 	binding, err := (DocumentStartRequest{
+		Message:   message,
 		Operation: string(execution.Operation), Scope: scope,
 		ExpectedRevision: execution.ExpectedRevision, Original: execution.Original, Originals: execution.Originals, Request: execution.Request, TargetUnitID: execution.TargetUnitID,
 	}).operationHash()
@@ -168,6 +181,9 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		statement += ` FOR SHARE`
 	}
 	kind := "write-document"
+	if execution.Operation == WriteMessage {
+		kind = "write-message"
+	}
 	if execution.Operation == PrepareInterview {
 		kind = "prepare-interview"
 	}
@@ -190,7 +206,12 @@ func (s *Store) verifyDocumentInputs(ctx context.Context, tx *sql.Tx, execution 
 		saved.Request != execution.Request || saved.MessageID != execution.MessageID {
 		return ErrConflict
 	}
-	if execution.Operation == PrepareInterview {
+	if execution.Operation == WriteMessage {
+		hash, err := domain.CanonicalMobileJSONHash(execution.Message)
+		if err != nil || !saved.validMessage(scope.JobID) || *saved.Message != execution.Message.Command || hash != saved.MessageHash {
+			return ErrConflict
+		}
+	} else if execution.Operation == PrepareInterview {
 		if !saved.validPreparation(scope.JobID) || !saved.matchesPreparation(execution.Interview) {
 			return ErrConflict
 		}

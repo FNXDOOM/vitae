@@ -420,6 +420,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/documents/{kind}/ai/{jobId}", s.requireDevice(s.handleDocumentAI, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/pdf-styles", s.requireDevice(s.applicationRead("styles"), false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/message-draft", s.requireDevice(s.messageDraft, false))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/message-writing", s.requireDevice(s.messageWriting, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/message-writing", s.requireDevice(s.messageWriting, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/message-draft", s.requireDevice(s.messageDraft, true))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/interview-date", s.requireDevice(s.interviewDate, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-appearance", s.requireDevice(s.draftAppearance, false))

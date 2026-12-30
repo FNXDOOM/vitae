@@ -40,6 +40,18 @@ func (s *Server) documentComposer(w http.ResponseWriter, r *http.Request) {
 	s.composerRequest(w, r, action)
 }
 
+func (s *Server) messageWritingAllowed(method string) bool {
+	return s.config.Standalone && s.config.MessageDrafts && s.config.MessageWriting && s.documentLookupReady() && (method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
+}
+
+func (s *Server) messageWriting(w http.ResponseWriter, r *http.Request) {
+	if !s.messageWritingAllowed(r.Method) || !s.documentClientAllowed(identityFrom(r)) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	s.composerRequest(w, r, "message-writing")
+}
+
 func (s *Server) preparationAllowed(method string) bool {
 	return s.config.InterviewPreparation && s.config.Activity && s.config.InterviewPrep && s.documentLookupReady() &&
 		(method == http.MethodGet || method == http.MethodPost && s.documentAIReady())
@@ -68,6 +80,8 @@ func (s *Server) composerRequest(w http.ResponseWriter, r *http.Request, action 
 		scope.Kind = store.DocumentSetScope
 	} else if action == "interview-preparation" {
 		scope.Kind = store.InterviewScope
+	} else if action == "message-writing" {
+		scope.Kind = store.MessageScope
 	}
 	now := s.now().UTC()
 	if r.Method == http.MethodGet {
@@ -85,6 +99,17 @@ func (s *Server) composerRequest(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	var revision, text string
+	if action == "message-writing" {
+		var cmd store.MessageCommand
+		draft := fields["draftRevision"]
+		if len(fields) != 4 || string(fields["confirm"]) != "true" || json.Unmarshal(fields["expectedApplicationRevision"], &revision) != nil || json.Unmarshal(fields["kind"], &cmd.Kind) != nil ||
+			string(draft) != "null" && (json.Unmarshal(draft, &cmd.Revision) != nil || !draftRevision.MatchString(cmd.Revision)) {
+			s.writeValidationError(w, r, map[string]string{"message": "Confirm the application, message type and current draft."})
+			return
+		}
+		s.startDocumentJob(w, r, store.DocumentStartRequest{Scope: scope, Operation: string(store.WriteMessage), ExpectedRevision: revision, Message: &cmd, IdempotencyKey: keys[0], Now: now})
+		return
+	}
 	if action == "interview-preparation" {
 		var round *store.DocumentOriginal
 		raw := fields["round"]

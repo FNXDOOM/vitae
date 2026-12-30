@@ -570,6 +570,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       refineSetStatus: _capabilities['documents.refineSetStatus'] == true,
       postingReply: _capabilities['documents.postingReply'] == true,
       messageDraft: _capabilities['applications.messageDraft.read'] == true,
+      writeMessage: _capabilities['applications.messageDraft.write'] == true,
+      messageStatus: _capabilities['applications.messageDraft.status'] == true,
       changeMessageDraft:
           _capabilities['applications.messageDraft.change'] == true,
       undoMessage: _capabilities['documents.undoMessage'] == true,
@@ -661,6 +663,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         open.refineSetStatus == next.refineSetStatus &&
         open.postingReply == next.postingReply &&
         open.messageDraft == next.messageDraft &&
+        open.writeMessage == next.writeMessage &&
+        open.messageStatus == next.messageStatus &&
         open.changeMessageDraft == next.changeMessageDraft &&
         open.undoMessage == next.undoMessage &&
         (!(next.appearance ||
@@ -1020,6 +1024,23 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                   profile: profile,
                                   app: item.id,
                                   writable: scope.changeMessageDraft,
+                                  status: scope.messageStatus,
+                                  revision: scope.writeMessage
+                                      ? item.revision
+                                      : null,
+                                  kinds: switch (item.stage) {
+                                    DossierStage.sent ||
+                                    DossierStage.screening => const [
+                                      'follow-up',
+                                    ],
+                                    DossierStage.offer => const [
+                                      'accept',
+                                      'more',
+                                      'decline',
+                                    ],
+                                    _ => const [],
+                                  },
+                                  attempts: _regenerationStore,
                                   current: current,
                                 ),
                         ),
@@ -2390,6 +2411,8 @@ class _LiveDetailsScope {
     required this.refineSetStatus,
     required this.postingReply,
     required this.messageDraft,
+    required this.writeMessage,
+    required this.messageStatus,
     required this.changeMessageDraft,
     required this.undoMessage,
     required this.generate,
@@ -2441,7 +2464,7 @@ class _LiveDetailsScope {
   final bool chat, undoMessage;
   final bool ask, postingReply;
   final bool refineSet, refineSetStatus;
-  final bool messageDraft, changeMessageDraft;
+  final bool messageDraft, changeMessageDraft, writeMessage, messageStatus;
   final bool generate;
   final bool pdf;
   final bool styles;

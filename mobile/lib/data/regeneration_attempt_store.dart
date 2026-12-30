@@ -154,7 +154,9 @@ class RegenerationAttemptRecord {
     if (scope.profileId.isEmpty || scope.applicationId.isEmpty) {
       throw StateError('Invalid regeneration scope.');
     }
-    if (scope.kind == RegenerationKind.interview
+    if (scope.kind == RegenerationKind.message
+        ? scope.unitId != 'writeMessage'
+        : scope.kind == RegenerationKind.interview
         ? scope.unitId != 'prepareInterview'
         : scope.kind == RegenerationKind.question
         ? scope.unitId != 'ask'

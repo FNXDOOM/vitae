@@ -161,6 +161,52 @@ func TestStandaloneFlutterFindHTTPS(t *testing.T) {
 	}
 }
 
+func TestStandaloneFlutterMessageHTTPS(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	for _, client := range []string{"windows", "browser"} {
+		t.Run(client, func(t *testing.T) {
+			dir := ""
+			if client == "browser" {
+				if os.Getenv("DOSSIER_TEST_STANDALONE_WEB") != "1" {
+					t.Skip("requires live Web build")
+				}
+				dir = filepath.Join(root, "mobile", "build", "web")
+			} else if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
+				t.Skip("requires Flutter Windows")
+			}
+			e := standaloneWithFiles(t, dir, "")
+			if client == "browser" {
+				e.server.now = func() time.Time { return time.Now().UTC() }
+				e.server.config.WebDocumentAI = true
+				e.database.Store = e.database.Store.WithWebDocumentAI(e.auth.Fingerprint())
+				e.database.Exec(`UPDATE "Application" SET status='OFFER',"messageDraft"=? WHERE id='app-sent'`, savedMessageJSON)
+			}
+			enableMessageWriting(e)
+			e.server.config.GmailRead = true
+			e.database.Exec(`INSERT INTO "EmailMessage" (id,"gmailId","threadId","applicationId",direction,subject,body,"sentAt")
+ VALUES ('draft-mail','draft-gmail','draft-thread','app-sent','INCOMING','Portfolio review','Saved locally',?)`, e.database.Now.Format(time.RFC3339Nano))
+			calls := enableComposerFixture(t, e, true)
+			server := httptest.NewTLSServer(e.server)
+			defer server.Close()
+			if client == "browser" {
+				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts", "standalone-web-message-test.mjs"), server.URL)
+				cmd.Stdin = strings.NewReader(fixturePassword)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("message journey: %v\n%s", err, out)
+				}
+			} else {
+				runFlutterFixture(t, root, server, map[string]string{"profile": "profile-1", "application": "app-sent", "token": e.issueWorkerToken(t), "journey": "standalone-message"})
+			}
+			var ok bool
+			if err := e.database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM "Job" WHERE type='write-message' AND status='DONE')=1 AND NOT EXISTS(SELECT 1 FROM "GmailReplyDelivery") AND NOT EXISTS(SELECT 1 FROM "EmailMessage" WHERE direction='OUTGOING')`).Scan(&ok); err != nil || !ok || calls.Load() != 1 {
+				t.Fatal("draft dispatch", err, calls.Load())
+			}
+		})
+	}
+}
+
 func TestStandaloneFlutterMailHTTPS(t *testing.T) {
 	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
 		t.Skip("requires a local Flutter desktop toolchain")

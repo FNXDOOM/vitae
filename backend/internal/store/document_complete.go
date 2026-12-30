@@ -49,6 +49,9 @@ func (s *Store) CompleteDocument(ctx context.Context, execution DocumentExecutio
 		if !execution.ProviderStarted || current.phase != "PROVIDER_STARTED" || !current.providerStartedValue() || answer.PromptVersion == "" {
 			return ErrConflict
 		}
+		if execution.Operation == WriteMessage {
+			return s.completeMessage(ctx, tx, execution, source, answer, now)
+		}
 		if execution.Operation == PrepareInterview {
 			return s.completePreparation(ctx, tx, execution, source, answer, now)
 		}
