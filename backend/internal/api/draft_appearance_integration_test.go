@@ -164,6 +164,47 @@ func TestStandaloneDraftSectionsConcurrent(t *testing.T) {
 	checkDraftRevisionConcurrency(t, "draft-sections", "action", "ADDRESS", "LABEL")
 }
 
+func TestDraftLayoutWriterFence(t *testing.T) {
+	e := standaloneAPI(t)
+	if strings.HasPrefix(e.database.DatabaseURL(), "file:") {
+		t.Skip("PostgreSQL concurrent table writers")
+	}
+	e.server.config.DraftAppearance, e.server.config.DraftSections = true, true
+	e.database.SeedDocuments()
+	writer := bearer(e.issueToken(t, false))
+	for _, route := range []string{"draft-appearance", "draft-sections"} {
+		url := "/api/mobile/v1/applications/app-other/" + route + "?profileId=profile-2"
+		before := decodeBody[map[string]any](t, e.request(t, "GET", url, nil, writer))
+		body := map[string]any{"revision": before["revision"]}
+		if route == "draft-appearance" {
+			body["layout"] = "THEME"
+		} else {
+			body["action"] = "ADDRESS"
+		}
+		writer["Idempotency-Key"] = "layout-fence-" + route
+		for _, table := range []string{"Job", "MobileRegenerationAttempt", "GmailReplyDelivery"} {
+			tx, err := e.database.DB.BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.ExecContext(t.Context(), `LOCK TABLE "`+table+`" IN ROW EXCLUSIVE MODE`); err != nil {
+				_ = tx.Rollback()
+				t.Fatal(err)
+			}
+			reply := e.request(t, "POST", url, body, writer)
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if reply.Code != 409 {
+				t.Fatalf("%s accepted overlapping %s writer: %d", route, table, reply.Code)
+			}
+		}
+		if reply := e.request(t, "POST", url, body, writer); reply.Code != 204 || reply.Header().Get("Idempotency-Replayed") != "" {
+			t.Fatal("blocked edit consumed receipt", reply.Code)
+		}
+	}
+}
+
 func checkDraftRevisionConcurrency(t *testing.T, route, field, initial, next string) {
 	t.Helper()
 	e := standaloneAPI(t)

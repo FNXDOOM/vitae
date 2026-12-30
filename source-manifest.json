@@ -501,7 +501,7 @@
   ],
   "backend/internal/api/draft_appearance_integration_test.go": [
     "100644",
-    "014b2b06acae850b702c0a9f6e6014953f7ea935b86e966b3f941c4f50a4ee1b"
+    "6a44d3c53a4fa6b1a8faadf19c7e9dffd52543b18831522db98e1077051a1b75"
   ],
   "backend/internal/api/draft_sections_integration_test.go": [
     "100644",
@@ -1953,11 +1953,11 @@
   ],
   "backend/internal/store/draft_appearance.go": [
     "100644",
-    "e55d40080a8b08871577bf4880ec04bb1f2dc8bb1bcb0a50527ece7d432d902a"
+    "13fde69b201f646d211a0ccfb40b86a3f24213ce31d8c0af2e9a167629e2a499"
   ],
   "backend/internal/store/draft_sections.go": [
     "100644",
-    "e521baf47c6fc4bf4b02360a50e94b547eb8a9dbc7d0e5162c4c5a039c85739a"
+    "81f2330d720803dc2e4b1f15c85059a93263c2585fb56178636ba89510cce143"
   ],
   "backend/internal/store/email_refinement.go": [
     "100644",
@@ -2669,7 +2669,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "7a36e26e54a0342416a46daac0ced7f033976cf304219145c38c4cbc6225aeaf"
+    "2fe6c7ea9a16a65ef78ec350393c6e0310c817cb9d3fa3211b00ecc667974493"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -4577,7 +4577,7 @@
   ],
   "scripts/standalone-web-ai-test.mjs": [
     "100644",
-    "398c881ed97958468c3f68b2c4960622660d354057601453aafc3239d5c72786"
+    "ee89e769d7cf2bef14624322b0fea1ee60a4821de3ce8db1a4e2d5168db51d76"
   ],
   "scripts/standalone-web-message-test.mjs": [
     "100644",

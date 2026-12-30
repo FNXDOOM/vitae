@@ -108,12 +108,27 @@ try {
     click("Start"),
   ]);
   if (email.status() !== 202 || email.request().postData().includes("private@example.invalid")) throw Error("Invalid email request");
-  const [result] = await Promise.all([
-    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai/")),
-    click("Check status"),
-  ]);
-  if ((await result.json()).status !== "DONE") await click("Check status");
-  await button("Refine with AI").waitFor({ timeout: 10000 });
+  // A successful edit reloads the detail, then syncs the application revision
+  // and reopens it. Controls from the first render can disappear mid-click.
+  const checkEmail = async () => {
+    const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/mobile/v1/applications", { timeout: 15000 })
+      .then(() => page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/app-empty/documents/EMAIL"), { timeout: 10000 }));
+    const finish = async () => {
+      for (let i = 0; i < 4; i++) {
+        const [response] = await Promise.all([
+          page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai/"), { timeout: 10000 }),
+          click("Check status"),
+        ]);
+        const { status } = await response.json();
+        if (status === "DONE") return;
+        if (!["QUEUED", "RUNNING"].includes(status)) throw Error(`Unexpected email status: ${status}`);
+      }
+      throw Error("Email job did not finish");
+    };
+    const [detail] = await Promise.all([refreshed, finish()]);
+    if (detail.status() !== 200) throw Error("Updated email unavailable");
+  };
+  await checkEmail();
   await click("Rewrite email");
   const [rewrite] = await Promise.all([
     page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai?") && r.request().method() === "POST"),
@@ -121,11 +136,7 @@ try {
   ]);
   const body = JSON.parse(rewrite.request().postData());
   if (rewrite.status() !== 202 || body.operation !== "writeEmail" || body.original?.id !== "draft-email" || Object.keys(body).length !== 3) throw Error("Invalid rewrite request");
-  const [saved] = await Promise.all([
-    page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/ai/")),
-    click("Check status"),
-  ]);
-  if ((await saved.json()).status !== "DONE") await click("Check status");
+  await checkEmail();
   await click("Undo email rewrite");
   const [undo] = await Promise.all([
     page.waitForResponse(r => r.url().includes("/app-empty/documents/EMAIL/changes?") && r.request().method() === "POST"),

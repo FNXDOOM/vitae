@@ -134,6 +134,8 @@ The first change gives the draft its own layout. Reordering, hiding, renaming bu
 
 After a lost response use **Retry same change** before closing, or reopen and check the layout. For rollback disable the flag and restart with the previous assets. Preserve `Application.sections`, the application revision and request receipts.
 
+On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
+
 ## Saved draft appearance
 
 Enable `DOSSIER_GO_DRAFT_APPEARANCE=true` in standalone mode to expose **Draft appearance** in the documents view. This setting works independently of PDF rendering and temporary styles. `documents.appearance.read` includes read-only pairings. `documents.appearance.change` requires a writable pairing or a scoped browser session. The catalog includes installation-wide custom theme names.

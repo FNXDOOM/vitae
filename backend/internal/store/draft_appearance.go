@@ -121,7 +121,7 @@ func (s *Store) ChangeDraftAppearance(ctx context.Context, token, profile, app, 
 		return false, err
 	}
 	var replay bool
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err = s.applicationTransactionWithLocks(ctx, s.lockDraftLayout, func(tx *sql.Tx) error {
 		state, docs, updated, err := s.draftAppearanceTx(ctx, tx, token, profile, app, now, true)
 		if err != nil {
 			return err
@@ -176,6 +176,17 @@ func (s *Store) ChangeDraftAppearance(ctx context.Context, token, profile, app, 
 			nullable(state.Photo, "SHOW"), nullable(state.Layout, "THEME"), timestampArg(s.dialect, nextEntryRevision(now, updated)), app, profile))
 	})
 	return replay && err == nil, err
+}
+
+// A job or delivery reservation can be inserted without touching the
+// application row. Stabilize all three checks before the first snapshot.
+// SHARE lets identical edits continue to serialize on the application row.
+func (s *Store) lockDraftLayout(ctx context.Context, tx *sql.Tx) error {
+	if s.dialect != DialectPostgres {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `LOCK TABLE "Job","MobileRegenerationAttempt","GmailReplyDelivery" IN SHARE MODE NOWAIT`)
+	return emailLockError(err)
 }
 
 func (s *Store) checkDraftWriters(ctx context.Context, tx *sql.Tx, app string) error {

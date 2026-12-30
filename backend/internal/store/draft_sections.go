@@ -87,7 +87,7 @@ func (s *Store) ChangeDraftSections(ctx context.Context, token, profile, app, ke
 		return false, err
 	}
 	var replay bool
-	err = s.inApplicationTransaction(ctx, func(tx *sql.Tx) error {
+	err = s.applicationTransactionWithLocks(ctx, s.lockDraftLayout, func(tx *sql.Tx) error {
 		appearance, _, updated, err := s.draftAppearanceTx(ctx, tx, token, profile, app, now, true)
 		if err != nil {
 			return err
