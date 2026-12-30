@@ -3,14 +3,16 @@ import '../data/live_api.dart';
 
 Future<List<String>?> chooseEntrySkills(
   BuildContext context,
-  DraftEntryChoice choice,
-) {
+  DraftEntryChoice choice, {
+  List<String>? initial,
+  bool embedded = false,
+}) {
   final fields = choice.fields!;
   final names = {
     for (final item in (fields['options'] as List).cast<Json>())
       item['key'] as String: item['name'] as String,
   };
-  final original = (fields['selected'] as List).cast<String>();
+  final original = initial ?? (fields['selected'] as List).cast<String>();
   final selected = [...original];
   return showDialog<List<String>>(
     context: context,
@@ -82,7 +84,7 @@ Future<List<String>?> chooseEntrySkills(
             ),
             FilledButton(
               onPressed: changed ? () => Navigator.pop(ctx, selected) : null,
-              child: const Text('Save skills'),
+              child: Text(embedded ? 'Use selection' : 'Save skills'),
             ),
           ],
         );

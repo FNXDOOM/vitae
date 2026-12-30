@@ -104,7 +104,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	var private bool
-	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%' AND CAST(sections AS TEXT) LIKE '%project:desk-linked%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer')`).Scan(&private); err != nil || !private {
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%' AND CAST(frozen AS TEXT) LIKE '%Private workshop%' AND CAST(sections AS TEXT) LIKE '%project:desk-linked%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer') AND EXISTS(SELECT 1 FROM "Project" WHERE id='desk-linked' AND name='Workshop')`).Scan(&private); err != nil || !private {
 		t.Fatal("draft header isolation", err)
 	}
 	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)

@@ -631,10 +631,17 @@ void main() {
         await tap(t, find.text('Sync résumé from profile'));
         await wait(t, find.text('Add: Workshop project'));
         await tap(t, find.text('Apply sync'));
-        await tap(t, find.text('Choose entry skills'));
-        await tap(t, find.text('Skills: Workshop project'));
+        await tap(t, find.text('Edit entry details'));
+        await tap(t, find.text('Projects: Workshop project'));
+        await t.enterText(
+          find.byKey(const ValueKey('draft-name')),
+          'Private workshop',
+        );
+        await tap(t, find.text('Edit linked skills'));
         await tap(t, find.text('Hide all skills'));
-        await tap(t, find.text('Save skills'));
+        await tap(t, find.text('Use selection'));
+        await tap(t, find.text('Review details'));
+        await tap(t, find.text('Save details'));
         await settle(t);
         await t.pageBack();
         await settle(t);

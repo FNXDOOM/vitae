@@ -149,7 +149,9 @@ Each save is a separate history change. Reload a stale preview. For an uncertain
 
 Enable `DOSSIER_GO_DRAFT_ENTRY_DETAILS` with standalone mode, draft sections and document writes. This independent switch defaults off. With `documents.sections.editEntry`, choose **Draft sections → Edit entry details**, select an existing entry, review the changes and confirm. Editing creates or updates this application's private profile copy. The shared profile, tailored text, verification notes and skill selections stay unchanged.
 
-Experience, volunteering, projects, education and custom entries support title details and dates. Certifications support issuer, credential ID, dates and link. Publications and custom lines support link changes. Use the document text editor for citations, certification names and line wording. Choose entry skills separately.
+Experience, volunteering, projects, education and custom entries support title details and dates. Certifications support issuer, credential ID, dates and link. Publications and custom lines support link changes. Use the document text editor for citations, certification names and line wording.
+
+With both `DOSSIER_GO_DRAFT_ENTRY_DETAILS` and `DOSSIER_GO_DRAFT_ENTRY_SKILLS` enabled, `documents.sections.editEntryWithSkills` lets you choose **Edit linked skills** on a role, volunteering entry or project. **Use selection** stages the choice in the form. **Save details** commits both changes in one history version. Restoring the preceding version reverses both. A skills-only edit preserves the existing profile relationship. Older clients can still save details and skills separately. If either preview is stale, reload before editing again.
 
 Use résumé history to restore a prior version. Reload after a conflict. After an uncertain save, use **Retry same change** on the original connection. To roll back, disable the switch and restart. Keep draft copies, versions and receipts.
 

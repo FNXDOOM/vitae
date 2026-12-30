@@ -43,7 +43,7 @@ func validEntryRequest(e *domain.DraftSectionAddition, op domain.SectionOperatio
 		return validSelection(e.Selection, 200) && e.UnitID != "" && validBasicText(e.UnitID, 200)
 	}
 	if op == domain.EditEntry {
-		return validEntryDetails(e.UnitID, e.Entry)
+		return validEntryDetails(e.UnitID, e.Entry) && (e.SkillsRevision == "" && e.Selection == nil || e.SkillsRevision != "" && validSelection(e.Selection, 200))
 	}
 	if op != domain.AddEntry {
 		return e.Share == (op == domain.PushEntry) && e.Section == "" && e.Entry == nil && e.UnitID != "" && validBasicText(e.UnitID, 200)
@@ -388,16 +388,26 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	if err != nil || len(raw) > 16<<20 {
 		return ErrConflict
 	}
-	binding, err := json.Marshal([]any{op, revision, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw, w.docRevision.Time, w.appRevision.Time})
+	revisionFor := func(operation domain.SectionOperation) (string, error) {
+		binding, err := json.Marshal([]any{operation, revision, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw, w.docRevision.Time, w.appRevision.Time})
+		return auth.HashToken(string(binding)), err
+	}
+	out.Revision, err = revisionFor(op)
 	if err != nil {
 		return err
 	}
-	out.Revision = auth.HashToken(string(binding))
 	if edit != nil && edit.Revision != out.Revision {
 		return ErrConflict
 	}
+	if op == domain.EditEntry && edit != nil && edit.SkillsRevision != "" {
+		skillsRevision, err := revisionFor(domain.EntrySkills)
+		if err != nil || skillsRevision != edit.SkillsRevision {
+			return ErrConflict
+		}
+		return w.entrySkills(state, edit, out, format)
+	}
 	if op == domain.EntrySkills {
-		return w.entrySkills(state, edit, out)
+		return w.entrySkills(state, edit, out, format)
 	}
 	if op == domain.SyncProfile {
 		return w.syncProfile(doc, live, format, edit, out)

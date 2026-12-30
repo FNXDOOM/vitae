@@ -3730,6 +3730,11 @@ paths:
     post:
       operationId: editDraftEntryDetails
       summary: Replace the selected title line on this application only
+      description: |
+        With documents.sections.editEntryWithSkills, a role or project may
+        include skills and skillsRevision together. Use the revision from
+        draft-entry-skills for the same application. Both previews must
+        still match. An empty skill array hides the line.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
       requestBody:
@@ -3740,11 +3745,19 @@ paths:
               type: object
               additionalProperties: false
               required: [revision, confirm, unitId, entry]
+              oneOf:
+                - required: [skills, skillsRevision]
+                - not:
+                    anyOf:
+                      - required: [skills]
+                      - required: [skillsRevision]
               properties:
                 revision: *entryRevision
                 confirm: *entryConfirm
                 unitId: *entryUnit
                 entry: { $ref: '#/components/schemas/DraftEntryDetails' }
+                skills: *draftSelection
+                skillsRevision: *entryRevision
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-header:
     parameters: *entryParams

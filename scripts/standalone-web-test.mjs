@@ -274,11 +274,14 @@ try {
   await page.getByRole("button", { name: /Resume.*8 versions/s }).waitFor({ timeout: 10000 });
   await click("Draft sections");
   await click("New section for this draft");
-  const sectionName = page.getByLabel("Section name", { exact: true });
-  await sectionName.click({ timeout: 10000 });
-  await sectionName.fill("Local talks", { timeout: 10000 });
+  const fillDraft = async (label, value) => {
+    const field = page.getByLabel(label, { exact: true });
+    await field.click({ timeout: 10000 });
+    await field.fill(value, { timeout: 10000 });
+  };
+  await fillDraft("Section name", "Local talks");
   await click("Next: first item");
-  await page.getByLabel("Title", { exact: true }).fill("Draft workshop", { timeout: 10000 });
+  await fillDraft("Title", "Draft workshop");
   await click("Review section");
   await click("Keep editing");
   await click("Review section");
@@ -294,7 +297,7 @@ try {
   }
   await click("Add item to custom section");
   await page.getByText("Local talks (Entries)", { exact: true }).click({ timeout: 10000 });
-  await page.getByLabel("Title", { exact: true }).fill("Second workshop", { timeout: 10000 });
+  await fillDraft("Title", "Second workshop");
   await click("Review item");
   const [appended] = await Promise.all([
     page.waitForResponse(res => res.url().includes("/web-style/draft-custom-items?") && res.request().method() === "POST"),
@@ -311,10 +314,15 @@ try {
     ]);
     if (saved.status() !== 204 || !saved.request().headers()["idempotency-key"] ||
         !saved.request().headers()["x-vitae-web-session"]) throw Error(`${path}: ${saved.status()}`);
+    if (path === "draft-entry-details") {
+      const body = JSON.parse(saved.request().postData());
+      if (body.entry.name !== "Private studio" || !body.skillsRevision || !Array.isArray(body.skills) ||
+          body.skills.length !== 0) throw Error("Expected title and hidden skills in one request");
+    }
   };
   await click("Add a résumé entry");
   await page.getByText("Publications", { exact: true }).last().click({ timeout: 10000 });
-  await page.getByLabel("Citation", { exact: true }).fill("Workshop report", { timeout: 10000 });
+  await fillDraft("Citation", "Workshop report");
   await click("Review entry");
   await saveEntry("draft-entries", "Add entry");
   await click("Copy to shared profile");
@@ -324,7 +332,7 @@ try {
   await page.getByText("Add · Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
   await saveEntry("draft-profile-pull", "Add to draft");
   await click("Edit résumé header");
-  await page.getByLabel("Headline", { exact: true }).fill("Studio designer", { timeout: 10000 });
+  await fillDraft("Headline", "Studio designer");
   await click("Review");
   await saveEntry("draft-header", "Save header");
   await click("Edit résumé header");
@@ -332,12 +340,15 @@ try {
   await saveEntry("draft-header", "Replace header");
   await click("Edit entry details");
   await page.getByText("Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
-  await page.getByLabel("Project name", { exact: true }).fill("Private studio", { timeout: 10000 });
+  await fillDraft("Project name", "Private studio");
+  await click("Edit linked skills");
+  await click("Hide all skills");
+  await click("Use selection");
   await click("Review details");
   await saveEntry("draft-entry-details", "Save details");
   await click("Choose entry skills");
   await page.getByText("Skills: Private studio project", { exact: true }).click({ timeout: 10000 });
-  await click("Hide all skills");
+  await click("Use entry order");
   await saveEntry("draft-entry-skills", "Save skills");
   await click("Sync résumé from profile");
   await page.getByText("Add: Workshop project", { exact: true }).waitFor({ timeout: 10000 });

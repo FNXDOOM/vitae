@@ -118,6 +118,7 @@ void main() {
                 edit: false,
                 skills: skills,
                 sync: !skills,
+                combined: false,
               ),
             ),
           ),
@@ -177,115 +178,167 @@ void main() {
       },
     );
   }
-  testWidgets(
-    'entry details preserve untouched dates and exclude text on retry',
-    (t) async {
-      final writes = <http.Request>[];
-      final fields = {
-        'issuer': 'Guild',
-        'credentialId': '42',
-        'year': 2021,
-        'month': null,
-        'expiryYear': null,
-        'expiryMonth': null,
-        'link': '',
-      };
-      final api = LiveApi(
-        origin,
-        client: MockClient((r) async {
-          final base = {
-            'applicationId': 'draft',
-            'profileId': 'p',
-            'revision': 'c' * 64,
-          };
-          if (r.url.path.endsWith('/draft-sections')) {
-            return http.Response(
-              jsonEncode({...layout(), ...base, 'followsBase': true}),
-              200,
+  for (final combined in [false, true]) {
+    testWidgets(
+      '${combined ? 'Combined edit' : 'Entry details'} preserves dates and excludes text on retry',
+      (t) async {
+        final writes = <http.Request>[];
+        final id = combined ? 'project:one' : 'certification:one';
+        final fields = combined
+            ? {
+                'name': 'Studio',
+                'link': '',
+                'startYear': 2021,
+                'startMonth': null,
+                'endYear': null,
+                'endMonth': null,
+                'current': false,
+              }
+            : {
+                'issuer': 'Guild',
+                'credentialId': '42',
+                'year': 2021,
+                'month': null,
+                'expiryYear': null,
+                'expiryMonth': null,
+                'link': '',
+              };
+        final api = LiveApi(
+          origin,
+          client: MockClient((r) async {
+            final base = {
+              'applicationId': 'draft',
+              'profileId': 'p',
+              'revision': 'c' * 64,
+            };
+            if (r.url.path.endsWith('/draft-sections')) {
+              return http.Response(
+                jsonEncode({...layout(), ...base, 'followsBase': true}),
+                200,
+              );
+            }
+            if (combined && r.url.path.endsWith('/draft-entry-skills')) {
+              expect(r.method, 'GET');
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'revision': 'd' * 64,
+                  'choices': [
+                    {
+                      'key': id,
+                      'name': 'Studio',
+                      'format': 'SKILLS',
+                      'fields': {
+                        'options': [
+                          {'key': 'art', 'name': 'Design'},
+                        ],
+                        'selected': ['art'],
+                      },
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            expect(
+              r.url.path,
+              '/api/mobile/v1/applications/draft/draft-entry-details',
             );
-          }
-          expect(
-            r.url.path,
-            '/api/mobile/v1/applications/draft/draft-entry-details',
-          );
-          if (r.method == 'GET') {
-            return http.Response(
-              jsonEncode({
-                ...base,
-                'choices': [
-                  {
-                    'key': 'certification:one',
-                    'name': 'Award',
-                    'format': 'certifications',
-                    'fields': fields,
-                  },
-                ],
-              }),
-              200,
-            );
-          }
-          writes.add(r);
-          return http.Response('', writes.length == 1 ? 503 : 204);
-        }),
-      );
-      addTearDown(api.close);
-      await t.pumpWidget(
-        MaterialApp(
-          home: ResumeSectionsScreen(
-            api: api,
-            device: device,
-            profile: 'p',
-            application: 'draft',
-            name: 'Example',
-            writable: true,
-            entries: (
-              add: false,
-              push: false,
-              pull: false,
-              header: false,
-              edit: true,
-              skills: false,
-              sync: false,
+            if (r.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'choices': [
+                    {
+                      'key': id,
+                      'name': combined ? 'Studio' : 'Award',
+                      'format': combined ? 'projects' : 'certifications',
+                      'fields': fields,
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }),
+        );
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: ResumeSectionsScreen(
+              api: api,
+              device: device,
+              profile: 'p',
+              application: 'draft',
+              name: 'Example',
+              writable: true,
+              entries: (
+                add: false,
+                push: false,
+                pull: false,
+                header: false,
+                edit: true,
+                skills: combined,
+                sync: false,
+                combined: combined,
+              ),
             ),
           ),
-        ),
-      );
-      await t.pumpAndSettle();
-      Future<void> tap(String name) async {
-        final target = find.text(name).last;
-        await t.ensureVisible(target);
-        await t.tap(target);
+        );
         await t.pumpAndSettle();
-      }
+        Future<void> tap(String name) async {
+          final target = find.text(name).last;
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
 
-      expect(find.text('Add a résumé entry'), findsNothing);
-      await tap('Edit entry details');
-      await tap('Award');
-      expect(find.text('2021'), findsOneWidget);
-      expect(find.byKey(const ValueKey('draft-name')), findsNothing);
-      await t.enterText(find.byKey(const ValueKey('draft-issuer')), 'College');
-      await t.pumpAndSettle();
-      await tap('Review details');
-      await tap('Keep editing');
-      expect(writes, isEmpty);
-      await tap('Review details');
-      await tap('Save details');
-      expect(jsonDecode(writes.single.body), {
-        'revision': 'c' * 64,
-        'confirm': true,
-        'unitId': 'certification:one',
-        'entry': {...fields, 'issuer': 'College'},
-      });
-      await tap('Retry same change');
-      expect(writes.length, 2);
-      expect(writes.first.body, writes.last.body);
-      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
-      expect(
-        writes.first.headers['Idempotency-Key'],
-        writes.last.headers['Idempotency-Key'],
-      );
-    },
-  );
+        expect(find.text('Add a résumé entry'), findsNothing);
+        await tap('Edit entry details');
+        await tap(combined ? 'Studio' : 'Award');
+        expect(find.text('2021'), findsOneWidget);
+        if (combined) {
+          await t.enterText(
+            find.byKey(const ValueKey('draft-name')),
+            'College',
+          );
+          await tap('Edit linked skills');
+          await tap('Hide all skills');
+          await tap('Use selection');
+          expect(find.text('Skill line hidden on this entry'), findsOneWidget);
+        } else {
+          expect(find.byKey(const ValueKey('draft-name')), findsNothing);
+          await t.enterText(
+            find.byKey(const ValueKey('draft-issuer')),
+            'College',
+          );
+        }
+        await t.pumpAndSettle();
+        await tap('Review details');
+        await tap('Keep editing');
+        expect(writes, isEmpty);
+        await tap('Review details');
+        await tap('Save details');
+        expect(jsonDecode(writes.single.body), {
+          'revision': 'c' * 64,
+          'confirm': true,
+          'unitId': id,
+          'entry': {...fields, (combined ? 'name' : 'issuer'): 'College'},
+          if (combined) ...{'skills': [], 'skillsRevision': 'd' * 64},
+        });
+        await tap('Retry same change');
+        expect(writes.length, 2);
+        expect(writes.first.body, writes.last.body);
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+      },
+    );
+  }
   for (final refresh in [true, false]) {
     testWidgets(
       'draft header ${refresh ? 'refresh' : 'edit'} previews, cancels and retries',
@@ -351,6 +404,7 @@ void main() {
                 edit: false,
                 skills: false,
                 sync: false,
+                combined: false,
               ),
             ),
           ),
@@ -459,6 +513,7 @@ void main() {
                 edit: false,
                 skills: false,
                 sync: false,
+                combined: false,
               ),
             ),
           ),

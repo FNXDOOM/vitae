@@ -167,7 +167,13 @@ func (w *documentWrite) editEntryDetails(doc *DocumentRenderContext, format Prof
 	if err := w.beginOwnedEdit(profile, before); err != nil {
 		return err
 	}
-	t := targets[edit.UnitID]
+	return w.applyEntryDetails(doc, format, edit, targets[edit.UnitID], before, false)
+}
+
+// Both edits share the baseline and one history version. A skills-only
+// change must not detach the draft from the shared profile.
+func (w *documentWrite) applyEntryDetails(doc *DocumentRenderContext, format ProfileUnitFormatter, edit *domain.DraftSectionAddition, t detailTarget, before versionCopy, skillsChanged bool) error {
+	profile := doc.Profile
 	// Decode the entire merged row: some snapshot decoders reset omitted fields.
 	raw, err := json.Marshal(t.row)
 	if err != nil {
@@ -188,7 +194,13 @@ func (w *documentWrite) editEntryDetails(doc *DocumentRenderContext, format Prof
 		return ErrConflict
 	}
 	updated, err := json.Marshal(t.row)
-	if err != nil || bytes.Equal(raw, updated) {
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(raw, updated) {
+		if skillsChanged {
+			return w.finish(domain.VersionCauseByHand, "Changed entry skills", w.state(), false, false)
+		}
 		return ErrConflict
 	}
 	data, err := json.Marshal(profile)

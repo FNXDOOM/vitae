@@ -7,6 +7,7 @@ typedef DraftEntryAccess = ({
   bool header,
   bool edit,
   bool skills,
+  bool combined,
   bool sync,
 });
 const noDraftEntries = (
@@ -16,6 +17,7 @@ const noDraftEntries = (
   header: false,
   edit: false,
   skills: false,
+  combined: false,
   sync: false,
 );
 typedef HeaderPreview = ({String revision, Json header, Json? shared});

@@ -404,13 +404,41 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         return;
       }
       Json? entry;
+      String? skillsRevision;
+      List<String>? selection;
       final share = action == DraftEntryAction.push;
       if (action == DraftEntryAction.add || action == DraftEntryAction.edit) {
+        DraftEntryChoice? linked;
+        if (action == DraftEntryAction.edit &&
+            widget.entries.combined &&
+            widget.entries.skills &&
+            const {
+              'experience',
+              'volunteering',
+              'projects',
+            }.contains(choice.mode)) {
+          setState(() => busy = true);
+          final preview = await widget.api.draftEntryChoices(
+            device,
+            profile,
+            app,
+            DraftEntryAction.skills,
+          );
+          if (!mounted || !current()) return;
+          setState(() => busy = false);
+          skillsRevision = preview.revision;
+          for (final item in preview.choices) {
+            if (item.key == choice.key) linked = item;
+          }
+        }
         entry = await Navigator.push<Json>(
           context,
-          MaterialPageRoute(builder: (_) => DraftEntryForm(choice: choice)),
+          MaterialPageRoute(
+            builder: (_) => DraftEntryForm(choice: choice, skills: linked),
+          ),
         );
         if (entry == null) return;
+        selection = entry.remove('skills') as List<String>?;
       } else {
         final confirmed = await showDialog<bool>(
           context: context,
@@ -456,6 +484,10 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         'revision': result.revision,
         'confirm': true,
         'entry': ?entry,
+        if (selection != null) ...{
+          'skills': selection,
+          'skillsRevision': skillsRevision,
+        },
         if (action == DraftEntryAction.add)
           'section': choice.key
         else
@@ -497,7 +529,13 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       } else if (body.containsKey('entry') ||
           body.containsKey('unitId') ||
           body.containsKey('take')) {
-        final action = body.containsKey('take')
+        final combined = body.containsKey('skillsRevision');
+        if (combined && (!widget.entries.combined || !widget.entries.skills)) {
+          throw const FormatException();
+        }
+        final action = combined
+            ? DraftEntryAction.edit
+            : body.containsKey('take')
             ? DraftEntryAction.sync
             : body.containsKey('skills')
             ? DraftEntryAction.skills

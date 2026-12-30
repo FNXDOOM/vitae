@@ -52,6 +52,9 @@ info:
     protections. Each write requires the preview revision, confirmation and
     original idempotency key. Send unitId and ordered skills for entrySkills
     or the selected manual overrides in take for syncProfile.
+    When editEntryWithSkills is available, draft-entry-details also accepts
+    skills together with skillsRevision from the same session's skill preview.
+    Send both edits in one request with one idempotency key.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

@@ -498,7 +498,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
 		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=18
-		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(sections AS TEXT) LIKE '%project:web-sync%')
+		AND EXISTS(SELECT 1 FROM "DocumentVersion" WHERE "documentId"='web-resume' AND CAST(state AS TEXT) LIKE '%Private studio%' AND CAST(state AS TEXT) LIKE '%project:web-sync%' AND CAST(units AS TEXT) LIKE '%Private studio project%')
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Hosted events%')
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(frozen AS TEXT) LIKE '%Private studio%')
 		AND EXISTS(SELECT 1 FROM "Project" WHERE id='web-sync' AND name='Open studio')
@@ -541,8 +541,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		SkillsOf map[string][]string `json:"skillsOf"`
 		Links    string              `json:"links"`
 	}
-	if json.Unmarshal([]byte(layout), &savedLayout) != nil || savedLayout.Links != "ADDRESS" || savedLayout.SkillsOf["project:web-sync"] == nil || len(savedLayout.SkillsOf["project:web-sync"]) != 0 {
-		t.Fatal("expected inherited addresses and a hidden project skill line", layout)
+	if json.Unmarshal([]byte(layout), &savedLayout) != nil || savedLayout.Links != "ADDRESS" || savedLayout.SkillsOf["project:web-sync"] != nil {
+		t.Fatal("expected inherited addresses and restored skill order", layout)
 	}
 	if err := e.database.DB.QueryRow(`SELECT settings FROM "Profile" WHERE id='profile-1'`).Scan(&savedSettings); err != nil || !strings.Contains(savedSettings, "fitBaseResume") || !strings.Contains(savedSettings, "ADDRESS") {
 		t.Fatal("browser résumé change missing", err)

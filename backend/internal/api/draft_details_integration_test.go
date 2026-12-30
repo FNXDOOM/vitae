@@ -5,6 +5,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 func TestDraftEntryDetails(t *testing.T) {
@@ -81,5 +83,65 @@ func TestDraftEntryDetails(t *testing.T) {
 	}
 	if strings.Count(frozen, "custom-item:two") != 1 || !strings.Contains(layout, "skillsOf") {
 		t.Fatal("ownership or skills lost")
+	}
+	p := preview()
+	row := p["choices"].([]any)[0].(map[string]any)
+	fields := row["fields"].(map[string]any)
+	fields["name"] = "Combined"
+	body := map[string]any{"revision": p["revision"], "confirm": true, "entry": fields, "unitId": "project:one", "skills": []string{}, "skillsRevision": p["revision"]}
+	writer["Idempotency-Key"] = "combined-entry-edit-1"
+	post := func(status int) {
+		t.Helper()
+		if r := e.request(t, "POST", path, body, writer); r.Code != status {
+			t.Fatal(r.Code, r.Body)
+		}
+	}
+	post(400)
+	c.DraftEntrySkills = true
+	post(409)
+	skillPath := strings.Replace(path, "draft-entry-details", "draft-entry-skills", 1)
+	body["skillsRevision"] = decodeBody[map[string]any](t, e.request(t, "GET", skillPath, nil, writer))["revision"]
+	body["skills"] = []string{"unlinked"}
+	post(400)
+	body["skills"] = []string{}
+	count := func() int {
+		var n int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='doc-other'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	n := count()
+	post(204)
+	post(204)
+	if count() != n+1 {
+		t.Fatal("combined edit must create exactly one version")
+	}
+	delete(body, "skills")
+	delete(body, "skillsRevision")
+	post(409)
+	var changed bool
+	if err := db.DB.QueryRow(`SELECT CAST(frozen AS TEXT) LIKE '%Combined%' AND CAST(units AS TEXT) LIKE '%Combined project%' AND CAST(units AS TEXT) LIKE '%Tailored%' AND CAST(sections AS TEXT) NOT LIKE '%"skill"%' FROM "Application" a JOIN "Document" d ON a.id=d."applicationId" WHERE d.id='doc-other'`).Scan(&changed); err != nil || !changed {
+		t.Fatal("partial edit", err)
+	}
+	d, err := db.Store.GetDocument(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Store.GetApplication(t.Context(), "app-other", "profile-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := db.Store.ListDocumentVersions(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil || len(h) < 2 {
+		t.Fatal(err)
+	}
+	writer["Idempotency-Key"] = "restore-combined-edit"
+	restore := map[string]any{"documentId": d.ID, "expectedApplicationRevision": a.UpdatedAt, "expectedDocumentRevision": d.UpdatedAt, "expectedLatestVersionId": h[0].ID, "change": map[string]string{"operation": "restore", "versionId": h[1].ID}}
+	if r := e.request(t, "POST", strings.Replace(path, "draft-entry-details", "documents/RESUME/changes", 1), restore, writer); r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
+	}
+	if err := db.DB.QueryRow(`SELECT CAST(frozen AS TEXT) LIKE '%After%' AND CAST(units AS TEXT) LIKE '%After project%' AND CAST(units AS TEXT) LIKE '%Check this%' AND CAST(sections AS TEXT) LIKE '%"skill"%' FROM "Application" a JOIN "Document" d ON a.id=d."applicationId" WHERE d.id='doc-other'`).Scan(&changed); err != nil || !changed {
+		t.Fatal("incomplete undo", err)
 	}
 }

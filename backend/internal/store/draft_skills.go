@@ -22,9 +22,10 @@ func validSelection(ids []string, limit int) bool {
 }
 
 // An empty override hides the line. The full original order follows the entry.
-func (w *documentWrite) entrySkills(state sectionState, edit *domain.DraftSectionAddition, out *domain.DraftSectionChoices) error {
+func (w *documentWrite) entrySkills(state sectionState, edit *domain.DraftSectionAddition, out *domain.DraftSectionChoices, format ProfileUnitFormatter) error {
 	doc := state.draft
-	if _, err := detailTargets(&doc.Profile); err != nil {
+	details, err := detailTargets(&doc.Profile)
+	if err != nil {
 		return err
 	}
 	names := map[string]string{}
@@ -90,6 +91,9 @@ func (w *documentWrite) entrySkills(state sectionState, edit *domain.DraftSectio
 			}
 		}
 		if slices.Equal(edit.Selection, selected) {
+			if edit.SkillsRevision != "" {
+				return w.editEntryDetails(doc, format, edit, out)
+			}
 			return ErrConflict
 		}
 		if err := w.checkRevision(); err != nil {
@@ -104,7 +108,14 @@ func (w *documentWrite) entrySkills(state sectionState, edit *domain.DraftSectio
 			w.ownLayout = true
 			w.layout = state.layout
 		}
-		if err := w.beginDraftParts(); err != nil {
+		var before versionCopy
+		if edit.SkillsRevision != "" {
+			before = currentCopy(w.frozen)
+			err = w.beginOwnedEdit(doc.Profile, before)
+		} else {
+			err = w.beginDraftParts()
+		}
+		if err != nil {
 			return err
 		}
 		if slices.Equal(edit.Selection, ids) {
@@ -118,6 +129,9 @@ func (w *documentWrite) entrySkills(state sectionState, edit *domain.DraftSectio
 		}
 		if err := w.restoreApplication(nil, true, next); err != nil {
 			return err
+		}
+		if edit.SkillsRevision != "" {
+			return w.applyEntryDetails(doc, format, edit, details[u.ID], before, true)
 		}
 		return w.finish(domain.VersionCauseByHand, "Changed entry skills", w.state(), false, false)
 	}

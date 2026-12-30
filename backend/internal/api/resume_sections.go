@@ -71,7 +71,15 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 	case domain.SyncProfile:
 		return edit, resumeFields(fields).exact("revision", "confirm", "take") && json.Unmarshal(fields["take"], &edit.Selection) == nil
 	case domain.EditEntry:
-		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
+		if json.Unmarshal(fields["unitId"], &edit.UnitID) != nil || json.Unmarshal(fields["entry"], &edit.Entry) != nil {
+			return nil, false
+		}
+		if resumeFields(fields).exact("revision", "confirm", "unitId", "entry") {
+			return edit, true
+		}
+		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry", "skills", "skillsRevision") &&
+			json.Unmarshal(fields["skills"], &edit.Selection) == nil && edit.Selection != nil &&
+			json.Unmarshal(fields["skillsRevision"], &edit.SkillsRevision) == nil && draftRevision.MatchString(edit.SkillsRevision)
 	case domain.EditHeader:
 		if string(fields["useProfile"]) == "true" {
 			edit.UseProfile = true
@@ -168,7 +176,7 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		}
 		keys := r.Header.Values("Idempotency-Key")
 		edit, ok = decodeSectionEdit(fields, op)
-		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok {
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok || edit.SkillsRevision != "" && !s.entryEnabled(s.config.DraftEntrySkills) {
 			s.writeValidationError(w, r, map[string]string{"section": "Confirm one section and its revision."})
 			return
 		}

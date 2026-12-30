@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../data/live_api.dart';
+import 'draft_sync.dart';
 
 class DraftEntryForm extends StatefulWidget {
-  const DraftEntryForm({super.key, required this.choice});
+  const DraftEntryForm({super.key, required this.choice, this.skills});
   final DraftEntryChoice choice;
+  final DraftEntryChoice? skills;
   @override
   State<DraftEntryForm> createState() => _DraftEntryFormState();
 }
@@ -12,6 +14,24 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
   final form = GlobalKey<FormState>();
   final values = <String, String>{};
   bool current = false, leaving = false;
+  List<String>? selection;
+  bool get changed => detailsChanged || selection != null;
+  Future<void> pickSkills() async {
+    final choice = widget.skills!;
+    final selected = await chooseEntrySkills(
+      context,
+      choice,
+      embedded: true,
+      initial: selection,
+    );
+    if (!mounted || selected == null) return;
+    final original = choice.fields!['selected'] as List;
+    final same =
+        selected.length == original.length &&
+        selected.asMap().entries.every((e) => e.value == original[e.key]);
+    setState(() => selection = same ? null : selected);
+  }
+
   bool get editing => widget.choice.fields != null;
   String get section => editing ? widget.choice.mode : widget.choice.key;
   bool get span =>
@@ -24,7 +44,7 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
     current = widget.choice.fields?['current'] == true;
   }
 
-  bool get changed => !editing
+  bool get detailsChanged => !editing
       ? values.isNotEmpty || current
       : current != (widget.choice.fields!['current'] == true) ||
             values.entries.any((e) {
@@ -106,7 +126,11 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
               : 'Discard changes?',
         ),
         content: Text(
-          save && editing
+          save && selection != null
+              ? detailsChanged
+                    ? 'Save these details and the skill selection together? This application will keep its own profile copy and layout. The shared profile and résumé wording stay unchanged.'
+                    : 'Save the skill selection to this résumé’s layout? The profile and résumé wording stay unchanged.'
+              : save && editing
               ? 'This application will keep its own profile copy. The résumé wording and shared profile stay unchanged. Later profile changes require a manual refresh.'
               : save
               ? 'This will show the whole section on this résumé. The application will use its own profile copy. Later profile changes won’t apply automatically. Your shared profile stays unchanged.'
@@ -140,6 +164,7 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
             ? int.tryParse(e.value)
             : e.value,
       if (span) 'current': current,
+      'skills': ?selection,
     };
     setState(() => leaving = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -202,6 +227,19 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
                     field('notes', 'Notes', 10000, long: true)
                   else if (!editing)
                     field('bullets', 'Bullets', 10000, long: true),
+                ],
+                if (widget.skills != null) ...[
+                  OutlinedButton(
+                    onPressed: pickSkills,
+                    child: const Text('Edit linked skills'),
+                  ),
+                  if (selection != null)
+                    Text(
+                      selection!.isEmpty
+                          ? 'Skill line hidden on this entry'
+                          : 'Selected skills: ${selection!.length}',
+                    ),
+                  const SizedBox(height: 12),
                 ],
                 FilledButton(
                   onPressed: editing && !changed ? null : () => leave(true),

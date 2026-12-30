@@ -78,16 +78,17 @@ type DraftSectionChoices struct {
 }
 
 type DraftSectionAddition struct {
-	Revision   string              `json:"revision"`
-	Section    string              `json:"section"`
-	Confirm    bool                `json:"confirm"`
-	Custom     *DraftCustomSection `json:"custom,omitempty"`
-	Entry      JSONObject          `json:"entry,omitempty"`
-	UnitID     string              `json:"unitId,omitempty"`
-	Share      bool                `json:"share,omitempty"`
-	Header     *DraftHeader        `json:"header,omitempty"`
-	UseProfile bool                `json:"useProfile,omitempty"`
-	Selection  []string            `json:"selection,omitempty"`
+	Revision       string              `json:"revision"`
+	Section        string              `json:"section"`
+	Confirm        bool                `json:"confirm"`
+	Custom         *DraftCustomSection `json:"custom,omitempty"`
+	Entry          JSONObject          `json:"entry,omitempty"`
+	UnitID         string              `json:"unitId,omitempty"`
+	Share          bool                `json:"share,omitempty"`
+	Header         *DraftHeader        `json:"header,omitempty"`
+	UseProfile     bool                `json:"useProfile,omitempty"`
+	Selection      []string            `json:"selection,omitempty"`
+	SkillsRevision string              `json:"skillsRevision,omitempty"`
 }
 
 type DraftCustomSection struct {

@@ -90,6 +90,23 @@ func TestDraftSync(t *testing.T) {
 	if len(preview(sync).Choices) != 0 {
 		t.Fatal("unnecessary sync")
 	}
+	// An unchanged title submitted with a different skill order must not
+	// create an owned profile or a manual title mark.
+	c.DraftEntryDetails = true
+	const details = "draft-entry-details"
+	for i, selection := range [][]string{{original[0]}, original} {
+		detail := preview(details)
+		combined := map[string]any{"revision": detail.Revision, "unitId": "project:first", "confirm": true, "entry": detail.Choices[0].Fields, "skillsRevision": preview(skills).Revision, "skills": selection}
+		post(details, []string{"only-skills", "only-reset"}[i], combined, 204)
+		var follows bool
+		if err := db.DB.QueryRow(`SELECT frozen IS NULL FROM "Application" WHERE id='app-other'`).Scan(&follows); err != nil || !follows {
+			t.Fatal("skill edit detached profile", err)
+		}
+		want, _ := json.Marshal(selection)
+		if got := preview(skills).Choices[0].Fields["selected"]; string(got) != string(want) {
+			t.Fatal("incorrect selected skills")
+		}
+	}
 	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('new','profile-2','New','New wording',?)`, db.Now)
 	p = preview(sync)
 	b := map[string]any{"revision": p.Revision, "confirm": true, "take": []string{}}
