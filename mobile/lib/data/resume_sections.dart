@@ -1,7 +1,8 @@
 part of 'live_api.dart';
 
-typedef DraftEntryAccess = ({bool add, bool pull, bool push});
-const noDraftEntries = (add: false, pull: false, push: false);
+typedef DraftEntryAccess = ({bool add, bool pull, bool push, bool header});
+const noDraftEntries = (add: false, pull: false, push: false, header: false);
+typedef HeaderPreview = ({String revision, Json header, Json? shared});
 
 enum DraftEntryAction {
   add('draft-entries', 'Add a résumé entry'),
@@ -41,6 +42,74 @@ typedef ResumeSections = ({
 });
 
 extension LiveResumeSections on LiveApi {
+  Future<HeaderPreview> draftHeader(
+    Device device,
+    String profile,
+    String app,
+  ) async {
+    final data = await _request(
+      'GET',
+      'applications/${Uri.encodeComponent(app)}/draft-header',
+      device: device,
+      query: {'profileId': profile},
+      expectedStatuses: {200},
+    );
+    final shared = data.containsKey('profileHeader');
+    _expectProjectionFields(data, {
+      'profileId',
+      'applicationId',
+      'revision',
+      'choices',
+      'header',
+      if (shared) 'profileHeader',
+    });
+    final revision = _requiredProjectionString(data, 'revision');
+    if (data['profileId'] != profile ||
+        data['applicationId'] != app ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(revision) ||
+        data['choices'] is! List ||
+        (data['choices'] as List).isNotEmpty) {
+      throw const FormatException();
+    }
+    Json parse(String key) {
+      final value = data[key] as Json;
+      _expectProjectionFields(value, {
+        'name',
+        'headline',
+        'email',
+        'phone',
+        'city',
+        'country',
+        'links',
+      });
+      final links = value['links'] as List;
+      if (links.length > 8 ||
+          value.entries.any((e) => e.key != 'links' && e.value is! String)) {
+        throw const FormatException();
+      }
+      for (final link in links.cast<Json>()) {
+        _expectProjectionFields(link, {'label', 'url'});
+        if (link.values.any((v) => v is! String)) {
+          throw const FormatException();
+        }
+      }
+      return value;
+    }
+
+    return (
+      revision: revision,
+      header: parse('header'),
+      shared: shared ? parse('profileHeader') : null,
+    );
+  }
+
+  Future<void> saveDraftHeader(
+    Device device,
+    String profile,
+    String app,
+    Json body,
+  ) => _saveDraftPreference(device, profile, app, 'draft-header', body);
+
   Future<({String revision, List<DraftEntryChoice> choices})> draftEntryChoices(
     Device device,
     String profile,

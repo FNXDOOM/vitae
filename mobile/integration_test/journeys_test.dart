@@ -613,6 +613,13 @@ void main() {
         await tap(t, find.text('Copy to shared profile'));
         await tap(t, find.text('Projects: Open studio project'));
         await tap(t, find.text('Copy entry'));
+        await tap(t, find.text('Edit résumé header'));
+        await t.enterText(
+          find.byKey(const ValueKey('header-headline')),
+          'Studio designer',
+        );
+        await tap(t, find.text('Review'));
+        await tap(t, find.text('Save header'));
         await settle(t);
         await t.pageBack();
         await settle(t);

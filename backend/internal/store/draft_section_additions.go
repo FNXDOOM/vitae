@@ -33,7 +33,8 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 	var result domain.DraftSectionChoices
 	custom := op == domain.CreateSection || op == domain.AddCustomItem
 	entry := op == domain.AddEntry || op == domain.PullEntry || op == domain.PushEntry
-	if !custom && !entry && op != domain.ImportSection {
+	header := op == domain.EditHeader
+	if !custom && !entry && !header && op != domain.ImportSection {
 		return result, false, ErrValidation
 	}
 	var replay bool
@@ -43,7 +44,11 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		if !edit.Confirm || (edit.Custom != nil) != custom {
 			return result, false, ErrValidation
 		}
-		if entry {
+		if header {
+			if edit.UseProfile == (edit.Header != nil) || edit.Header != nil && !validDraftHeader(*edit.Header) {
+				return result, false, ErrValidation
+			}
+		} else if entry {
 			if !validEntryRequest(edit, op) {
 				return result, false, ErrValidation
 			}
@@ -92,7 +97,7 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		if err != nil {
 			return err
 		}
-		if !entry && !custom && w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
+		if op == domain.ImportSection && w.frozen.Valid && !snapshotRawNull(w.frozen.Raw) {
 			if edit != nil {
 				return ErrConflict
 			}
@@ -110,6 +115,9 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 		}
 		if len(raw)+len(w.rawUnits.Raw)+len(w.rawTrimmed.Raw) > 16<<20 {
 			return ErrConflict
+		}
+		if header {
+			return w.draftHeader(doc.Profile, layout.Revision, head, edit, &result)
 		}
 		if entry {
 			return w.draftEntry(state, layout.Revision, head, format, op, edit, &result)

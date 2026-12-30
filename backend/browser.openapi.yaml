@@ -41,6 +41,9 @@ info:
     draft-profile-pull and draft-profile-push under /api/mobile/v1/applications/{id}.
     Each POST needs its own GET revision and confirmation. Only draft-profile-push
     writes the shared profile and it additionally requires share:true.
+    GET and POST /api/mobile/v1/applications/{id}/draft-header use the same
+    session protections. POST requires documents.sections.header, a request key,
+    revision, confirm:true and exactly one of header or useProfile:true.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

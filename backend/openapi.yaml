@@ -3573,6 +3573,54 @@ paths:
                 share: *entryConfirm
                 unitId: *entryUnit
       responses: *entryWrite
+  /api/mobile/v1/applications/{id}/draft-header:
+    parameters: *entryParams
+    get:
+      operationId: draftHeader
+      summary: Review the unsent résumé header and an optional replacement from the profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Only the editable contact fields. A profileHeader is available when a refresh can change the draft or clear its manual header override.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, choices, header]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: *entryRevision
+                  choices: { type: array, maxItems: 0, items: { type: object } }
+                  header: { $ref: '#/components/schemas/DraftHeader' }
+                  profileHeader: { $ref: '#/components/schemas/DraftHeader' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: changeDraftHeader
+      summary: Save a private header or copy the reviewed profile header into the draft
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                header: { $ref: '#/components/schemas/DraftHeader' }
+                useProfile: *entryConfirm
+              oneOf:
+                - required: [header]
+                - required: [useProfile]
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-custom-sections:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }
@@ -4661,6 +4709,27 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    DraftHeader:
+      type: object
+      additionalProperties: false
+      required: [name, headline, email, phone, city, country, links]
+      properties:
+        name: { type: string, maxLength: 200 }
+        headline: { type: string, maxLength: 300 }
+        email: { type: string, maxLength: 320 }
+        phone: { type: string, maxLength: 60 }
+        city: { type: string, maxLength: 120 }
+        country: { type: string, maxLength: 120 }
+        links:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, url]
+            properties:
+              label: { type: string, maxLength: 40 }
+              url: { type: string, maxLength: 500 }
     WorkspaceFacts:
       type: object
       properties:

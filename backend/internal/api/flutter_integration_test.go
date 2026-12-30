@@ -78,6 +78,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.DraftSections, e.server.config.DraftSectionAdditions = true, true
 	e.server.config.DraftCustomSections = true
 	e.server.config.DraftCustomItems = true
+	e.server.config.DraftHeader = true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush = true, true
 	db.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('local-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	calls := enableComposerFixture(t, e, true)
@@ -97,6 +98,10 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		t.Fatal("group email readback", err)
 	}
 	checkPriorEmail(t, e, "Original body")
+	var private bool
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer')`).Scan(&private); err != nil || !private {
+		t.Fatal("draft header isolation", err)
+	}
 	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
 	if err != nil || len(resume.Units) != 5 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" || resume.Units[3].Label != "Second talk" || resume.Units[4].Text != "Built tools" {
 		t.Fatal("profile section readback", err)

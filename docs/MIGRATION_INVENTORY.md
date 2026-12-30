@@ -1,8 +1,8 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 132 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 134 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-97 of 297 operations have no mapped Go path. 200 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+96 of 297 operations have no mapped Go path. 201 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -55,7 +55,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
 | editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
-| editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-header | resume_sections | Partial: Edit résumé header or copy reviewed profile contacts into an unsent draft. DOSSIER_GO_DRAFT_HEADER. TestDraftHeader and Windows/Web journeys. Retain sent copies. |
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |
 | goBackTo | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-restore | document_history | TestStandaloneDocumentGroup + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_RESTORE; HistoryPanel and undoLatest version groups; chat fallback tracked separately) |
@@ -89,7 +89,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | Original writable pairing or Web session and exact retained versions. DOSSIER_GO_UNDO_EMAIL_REWRITE with email writing and document writes. TestStandaloneEmailWriting + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Disable undo before email writing; preserve history. |
 | undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-chat | document_chat | TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions) |
-| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-pull | resume_sections | Partial: Update from profile refreshes a selected built-in entry in an unsent draft. Retain bulk refresh, headers, custom sections and sent copies. TestDraftEntries. |
+| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-pull | resume_sections | Partial: Update from profile refreshes a selected built-in entry in an unsent draft. Use profile header separately via draft-header. Retain bulk refresh, custom sections and sent copies. TestDraftEntries and TestDraftHeader. |
 | updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | updateNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 

@@ -337,7 +337,7 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Standalone && s.config.DraftSections {
 		allowed["documents.sections.read"] = true
 		allowed["documents.sections.change"] = !identity.ReadOnly
-		for name, enabled := range map[string]bool{"addEntry": s.config.DraftEntries, "pullEntry": s.config.DraftProfilePull, "pushEntry": s.config.DraftProfilePush} {
+		for name, enabled := range map[string]bool{"header": s.config.DraftHeader, "addEntry": s.config.DraftEntries, "pullEntry": s.config.DraftProfilePull, "pushEntry": s.config.DraftProfilePush} {
 			if s.entryEnabled(enabled) {
 				allowed["documents.sections."+name] = !identity.ReadOnly
 			}

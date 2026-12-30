@@ -35,6 +35,10 @@ func (s *Server) draftCustomItems(w http.ResponseWriter, r *http.Request) {
 func (s *Server) entryEnabled(flag bool) bool {
 	return flag && s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites
 }
+func (s *Server) draftHeader(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.EditHeader)
+}
+
 func (s *Server) draftEntries(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.AddEntry)
 }
@@ -51,6 +55,22 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		return nil, false
 	}
 	switch op {
+	case domain.EditHeader:
+		if string(fields["useProfile"]) == "true" {
+			edit.UseProfile = true
+			return edit, resumeFields(fields).exact("revision", "confirm", "useProfile")
+		}
+		var h domain.JSONObject
+		var links []domain.JSONObject
+		if !resumeFields(fields).exact("revision", "confirm", "header") || json.Unmarshal(fields["header"], &h) != nil || !resumeFields(h).exact("name", "headline", "email", "phone", "city", "country", "links") || json.Unmarshal(h["links"], &links) != nil {
+			return nil, false
+		}
+		for _, link := range links {
+			if !resumeFields(link).exact("label", "url") {
+				return nil, false
+			}
+		}
+		return edit, json.Unmarshal(fields["header"], &edit.Header) == nil
 	case domain.AddEntry:
 		return edit, resumeFields(fields).exact("revision", "confirm", "section", "entry") && json.Unmarshal(fields["section"], &edit.Section) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
 	case domain.PushEntry, domain.PullEntry:
@@ -96,6 +116,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
 	enabled := map[domain.SectionOperation]bool{
+		domain.EditHeader:    s.entryEnabled(s.config.DraftHeader),
 		domain.CreateSection: s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
 		domain.AddEntry: s.entryEnabled(s.config.DraftEntries), domain.PullEntry: s.entryEnabled(s.config.DraftProfilePull), domain.PushEntry: s.entryEnabled(s.config.DraftProfilePush),
 	}

@@ -46,23 +46,43 @@ const (
 	AddEntry      SectionOperation = "draftEntry"
 	PullEntry     SectionOperation = "draftProfilePull"
 	PushEntry     SectionOperation = "draftProfilePush"
+	EditHeader    SectionOperation = "draftHeader"
 )
+
+type DraftHeader struct {
+	Name     string       `json:"name"`
+	Headline string       `json:"headline"`
+	Phone    string       `json:"phone"`
+	Email    string       `json:"email"`
+	City     string       `json:"city"`
+	Country  string       `json:"country"`
+	Links    []HeaderLink `json:"links"`
+}
+
+type HeaderLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
 
 type DraftSectionChoices struct {
 	ProfileID     string               `json:"profileId"`
 	ApplicationID string               `json:"applicationId"`
 	Revision      string               `json:"revision"`
 	Choices       []DraftSectionChoice `json:"choices"`
+	Header        *DraftHeader         `json:"header,omitempty"`
+	ProfileHeader *DraftHeader         `json:"profileHeader,omitempty"`
 }
 
 type DraftSectionAddition struct {
-	Revision string              `json:"revision"`
-	Section  string              `json:"section"`
-	Confirm  bool                `json:"confirm"`
-	Custom   *DraftCustomSection `json:"custom,omitempty"`
-	Entry    JSONObject          `json:"entry,omitempty"`
-	UnitID   string              `json:"unitId,omitempty"`
-	Share    bool                `json:"share,omitempty"`
+	Revision   string              `json:"revision"`
+	Section    string              `json:"section"`
+	Confirm    bool                `json:"confirm"`
+	Custom     *DraftCustomSection `json:"custom,omitempty"`
+	Entry      JSONObject          `json:"entry,omitempty"`
+	UnitID     string              `json:"unitId,omitempty"`
+	Share      bool                `json:"share,omitempty"`
+	Header     *DraftHeader        `json:"header,omitempty"`
+	UseProfile bool                `json:"useProfile,omitempty"`
 }
 
 type DraftCustomSection struct {

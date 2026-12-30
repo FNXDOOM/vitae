@@ -29,6 +29,110 @@ Json layout() => {
 };
 
 void main() {
+  for (final refresh in [true, false]) {
+    testWidgets(
+      'draft header ${refresh ? 'refresh' : 'edit'} previews, cancels and retries',
+      (t) async {
+        final writes = <http.Request>[];
+        final header = {
+          'name': 'Example',
+          'headline': 'Draft',
+          'phone': '',
+          'email': '',
+          'city': '',
+          'country': '',
+          'links': [],
+        };
+        final api = LiveApi(
+          origin,
+          client: MockClient((r) async {
+            final base = {
+              'applicationId': 'draft',
+              'profileId': 'p',
+              'revision': 'c' * 64,
+            };
+            if (r.url.path.endsWith('/draft-sections')) {
+              return http.Response(
+                jsonEncode({...layout(), ...base, 'followsBase': true}),
+                200,
+              );
+            }
+            expect(
+              r.url.path,
+              '/api/mobile/v1/applications/draft/draft-header',
+            );
+            if (r.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  ...base,
+                  'choices': [],
+                  'header': header,
+                  'profileHeader': {...header, 'headline': 'Shared'},
+                }),
+                200,
+              );
+            }
+            writes.add(r);
+            return http.Response('', writes.length == 1 ? 503 : 204);
+          }),
+        );
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: ResumeSectionsScreen(
+              api: api,
+              device: device,
+              profile: 'p',
+              application: 'draft',
+              name: 'Example',
+              writable: true,
+              entries: (add: false, push: false, pull: false, header: true),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        Future<void> tap(String name) async {
+          final target = find.text(name).last;
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
+
+        await tap('Edit résumé header');
+        await t.enterText(
+          find.byKey(const ValueKey('header-headline')),
+          'Private',
+        );
+        await t.pumpAndSettle();
+        for (final confirm in [false, true]) {
+          await tap(refresh ? 'Use profile header' : 'Review');
+          if (refresh) expect(find.text('Headline: Shared'), findsOneWidget);
+          expect(writes, isEmpty);
+          await tap(
+            confirm
+                ? (refresh ? 'Replace header' : 'Save header')
+                : 'Keep editing',
+          );
+        }
+        expect(jsonDecode(writes.single.body), {
+          'revision': 'c' * 64,
+          'confirm': true,
+          if (refresh)
+            'useProfile': true
+          else
+            'header': {...header, 'headline': 'Private'},
+        });
+        await tap('Retry same change');
+        expect(writes.length, 2);
+        expect(writes.first.body, writes.last.body);
+        expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+        expect(
+          writes.first.headers['Idempotency-Key'],
+          writes.last.headers['Idempotency-Key'],
+        );
+      },
+    );
+  }
   for (final push in [true, false]) {
     testWidgets(
       'profile ${push ? 'copy' : 'refresh'} requires confirmation and identical retry',
@@ -82,7 +186,7 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
-              entries: (add: false, push: push, pull: !push),
+              entries: (add: false, push: push, pull: !push, header: false),
             ),
           ),
         );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/live_api.dart';
 import 'custom_forms.dart';
 import 'draft_entry_form.dart';
+import 'draft_header_form.dart';
 
 class ResumeSectionsScreen extends StatefulWidget {
   const ResumeSectionsScreen({
@@ -282,6 +283,44 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     }
   }
 
+  Future<void> editHeader() async {
+    final app = widget.application;
+    final profile = widget.profile;
+    final device = widget.device;
+    bool current() =>
+        mounted &&
+        active &&
+        widget.entries.header &&
+        widget.writable &&
+        widget.device == device &&
+        widget.profile == profile &&
+        widget.application == app;
+    if (app == null || !current() || !editable || drafts.isNotEmpty) return;
+    setState(() => busy = true);
+    try {
+      final preview = await widget.api.draftHeader(device, profile, app);
+      if (!mounted || !current()) return;
+      setState(() => busy = false);
+      final edit = await Navigator.push<Json>(
+        context,
+        MaterialPageRoute(builder: (_) => DraftHeaderForm(preview: preview)),
+      );
+      if (edit != null && current() && editable) {
+        await send({'revision': preview.revision, 'confirm': true, ...edit});
+      }
+    } catch (e) {
+      if (current()) {
+        setState(
+          () => problem = e is LiveError
+              ? e.message
+              : 'Could not load the résumé header.',
+        );
+      }
+    } finally {
+      if (mounted && busy) setState(() => busy = false);
+    }
+  }
+
   Future<void> entryAction(DraftEntryAction action) async {
     final app = widget.application;
     final profile = widget.profile;
@@ -417,7 +456,17 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     });
     try {
       widget.onWrite?.call();
-      if (body.containsKey('entry') || body.containsKey('unitId')) {
+      if (body.containsKey('header') || body['useProfile'] == true) {
+        if (!widget.entries.header || widget.application == null) {
+          throw const FormatException();
+        }
+        await widget.api.saveDraftHeader(
+          widget.device,
+          widget.profile,
+          widget.application!,
+          body,
+        );
+      } else if (body.containsKey('entry') || body.containsKey('unitId')) {
         final action = body.containsKey('entry')
             ? DraftEntryAction.add
             : body['share'] == true
@@ -707,6 +756,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                               ? 'This draft follows the base résumé. Changes here apply only to this draft.'
                               : 'This draft has its own section layout.',
                         ),
+                        if (widget.writable && widget.entries.header)
+                          OutlinedButton.icon(
+                            onPressed: editable && drafts.isEmpty
+                                ? editHeader
+                                : null,
+                            icon: const Icon(Icons.edit),
+                            label: const Text('Edit résumé header'),
+                          ),
                         for (final action in DraftEntryAction.values)
                           if (widget.writable && action.enabled(widget.entries))
                             OutlinedButton.icon(

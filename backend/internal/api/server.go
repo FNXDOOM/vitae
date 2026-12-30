@@ -430,6 +430,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-appearance", s.requireDevice(s.draftAppearance, false))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-entries", s.requireDevice(s.draftEntries, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/draft-entries", s.requireDevice(s.draftEntries, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-header", s.requireDevice(s.draftHeader, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/draft-header", s.requireDevice(s.draftHeader, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-profile-pull", s.requireDevice(s.draftProfilePull, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/draft-profile-pull", s.requireDevice(s.draftProfilePull, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/draft-profile-push", s.requireDevice(s.draftProfilePush, false))

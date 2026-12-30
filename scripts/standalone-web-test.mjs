@@ -317,9 +317,16 @@ try {
   await click("Update from profile");
   await page.getByText("Add · Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
   await saveEntry("draft-profile-pull", "Add to draft");
+  await click("Edit résumé header");
+  await page.getByLabel("Headline", { exact: true }).fill("Studio designer", { timeout: 10000 });
+  await click("Review");
+  await saveEntry("draft-header", "Save header");
+  await click("Edit résumé header");
+  await click("Use profile header");
+  await saveEntry("draft-header", "Replace header");
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*13 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*15 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

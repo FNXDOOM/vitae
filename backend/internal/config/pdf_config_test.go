@@ -73,14 +73,14 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("draft items without document writes")
 	}
 	delete(env, "DOSSIER_GO_DRAFT_CUSTOM_ITEMS")
-	for _, flag := range []string{"DOSSIER_GO_DRAFT_ENTRIES", "DOSSIER_GO_DRAFT_PROFILE_PUSH", "DOSSIER_GO_DRAFT_PROFILE_PULL"} {
+	for _, flag := range []string{"DOSSIER_GO_DRAFT_HEADER", "DOSSIER_GO_DRAFT_ENTRIES", "DOSSIER_GO_DRAFT_PROFILE_PUSH", "DOSSIER_GO_DRAFT_PROFILE_PULL"} {
 		env[flag] = "true"
 		if _, err := parse(); err == nil {
 			t.Fatal(flag, "without document writes")
 		}
 		env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
 		cfg, err := parse()
-		if err != nil || cfg.DraftEntries != (flag == "DOSSIER_GO_DRAFT_ENTRIES") || cfg.DraftProfilePush != (flag == "DOSSIER_GO_DRAFT_PROFILE_PUSH") || cfg.DraftProfilePull != (flag == "DOSSIER_GO_DRAFT_PROFILE_PULL") {
+		if err != nil || cfg.DraftHeader != (flag == "DOSSIER_GO_DRAFT_HEADER") || cfg.DraftEntries != (flag == "DOSSIER_GO_DRAFT_ENTRIES") || cfg.DraftProfilePush != (flag == "DOSSIER_GO_DRAFT_PROFILE_PUSH") || cfg.DraftProfilePull != (flag == "DOSSIER_GO_DRAFT_PROFILE_PULL") {
 			t.Fatal(flag, err)
 		}
 		delete(env, flag)

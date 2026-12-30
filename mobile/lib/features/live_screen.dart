@@ -558,6 +558,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       addItem: _capabilities['documents.sections.addItem'] == true,
       entries: (
         add: _capabilities['documents.sections.addEntry'] == true,
+        header: _capabilities['documents.sections.header'] == true,
         pull: _capabilities['documents.sections.pullEntry'] == true,
         push: _capabilities['documents.sections.pushEntry'] == true,
       ),

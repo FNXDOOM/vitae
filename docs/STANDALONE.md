@@ -136,6 +136,12 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Edit the header of an unsent résumé
+
+`DOSSIER_GO_DRAFT_HEADER` defaults off and requires standalone mode, draft sections and document writes. With `documents.sections.header`, choose **Draft sections → Edit résumé header**. Review the name, headline, email, phone, city, country and up to eight links. Saving creates or updates this application's profile copy. The shared profile stays unchanged. Other documents in this application can also use these contact details.
+
+**Use profile header** previews a replacement when the draft has different details or a manual override. Confirming copies those seven fields, clears the header override and keeps the application’s other private data. Future profile changes still require a manual refresh. Use résumé history to restore a prior copy. Reload after a conflict; use **Retry same change** after an uncertain save. Disable the switch and restart to roll back, retaining copies, versions and receipts.
+
 ### Built-in résumé entries and profile synchronization
 
 Under **Draft sections**, these independent switches default off. Each requires standalone mode, draft sections and document writes. They cover Experience, Volunteering, Projects, Education, Certifications and Publications on unsent drafts.
@@ -144,7 +150,7 @@ Under **Draft sections**, these independent switches default off. Each requires 
 - `DOSSIER_GO_DRAFT_PROFILE_PULL` (`documents.sections.pullEntry`): **Update from profile** lets you select one missing entry or refresh one entry’s details. Adding shows its section and removes matching omissions. Refreshing replaces the selected details, including manual changes, while preserving the current résumé wording and verification notes. Draft-only additions stay separate.
 - `DOSSIER_GO_DRAFT_PROFILE_PUSH` (`documents.sections.pushEntry`): **Copy to shared profile** shows the current wording before inserting one draft-only entry. This can affect other applications. Existing rows are never overwritten. Entries with outstanding verification notes, linked skills or incompatible profile limits cannot be shared. Profile limits include 300 UTF-16 units for certification names, 3,000 for citations and 5,000 for education notes.
 
-Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for bulk synchronization, custom entry transfers, header edits and sent copies.
+Review the confirmation for each entry. A changed preview requires reloading. If the response is lost, choose **Retry same change** on the original connection. Restoring a résumé version does **not** remove shared profile records. To roll back, disable the relevant switches and restart; retain profile records, draft copies, versions and receipts. Keep the previous editor for bulk synchronization, custom entry transfers and sent copies.
 
 ### Create a section for one application
 
