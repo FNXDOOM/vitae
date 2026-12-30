@@ -136,6 +136,14 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Edit entry details on an unsent résumé
+
+Enable `DOSSIER_GO_DRAFT_ENTRY_DETAILS` with standalone mode, draft sections and document writes. This independent switch defaults off. With `documents.sections.editEntry`, choose **Draft sections → Edit entry details**, select an existing entry, review the changes and confirm. Editing creates or updates this application's private profile copy. The shared profile, tailored text, verification notes and skill selections stay unchanged.
+
+Experience, volunteering, projects, education and custom entries support title details and dates. Certifications support issuer, credential ID, dates and link. Publications and custom lines support link changes. Use the document text editor for citations, certification names and line wording. Keep the previous editor for per-entry skill selection and sent copies.
+
+Use résumé history to restore a prior version. Reload after a conflict. After an uncertain save, use **Retry same change** on the original connection. To roll back, disable the switch and restart. Keep draft copies, versions and receipts.
+
 ### Edit the header of an unsent résumé
 
 `DOSSIER_GO_DRAFT_HEADER` defaults off and requires standalone mode, draft sections and document writes. With `documents.sections.header`, choose **Draft sections → Edit résumé header**. Review the name, headline, email, phone, city, country and up to eight links. Saving creates or updates this application's profile copy. The shared profile stays unchanged. Other documents in this application can also use these contact details.

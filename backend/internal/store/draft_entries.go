@@ -36,6 +36,9 @@ func entrySpecFor(key string) entrySpec {
 }
 
 func validEntryRequest(e *domain.DraftSectionAddition, op domain.SectionOperation) bool {
+	if op == domain.EditEntry {
+		return validEntryDetails(e.UnitID, e.Entry)
+	}
 	if op != domain.AddEntry {
 		return e.Share == (op == domain.PushEntry) && e.Section == "" && e.Entry == nil && e.UnitID != "" && validBasicText(e.UnitID, 200)
 	}
@@ -77,9 +80,13 @@ func validEntryRequest(e *domain.DraftSectionAddition, op domain.SectionOperatio
 	case "publication":
 		return values["citation"] != "" && len(fields) == 2
 	}
+	return validEntryDates(fields, spec.prefix, len(values))
+}
+
+func validEntryDates(fields domain.JSONObject, kind string, textCount int) bool {
 	dates := []string{"startYear", "startMonth", "endYear", "endMonth"}
-	count := len(values) + 4
-	if spec.prefix == "certification" {
+	count := textCount + 4
+	if kind == "certification" {
 		dates = []string{"year", "month", "expiryYear", "expiryMonth"}
 	} else {
 		count++
@@ -361,7 +368,7 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	profile := doc.Profile
 	before := currentCopy(w.frozen)
 	live := profile
-	if before.Own && op != domain.AddEntry {
+	if before.Own && (op == domain.PushEntry || op == domain.PullEntry) {
 		settings, h, s, err := w.s.loadSnapshotProfileSettingsTx(w.ctx, w.tx, w.request.ProfileID)
 		if err != nil {
 			return err
@@ -382,6 +389,9 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	out.Revision = auth.HashToken(string(binding))
 	if edit != nil && edit.Revision != out.Revision {
 		return ErrConflict
+	}
+	if op == domain.EditEntry {
+		return w.editEntryDetails(doc, format, edit, out)
 	}
 	held, err := builtInIndex(profile)
 	if err != nil {

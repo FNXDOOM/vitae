@@ -273,6 +273,8 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 			return !s.config.Standalone || !s.config.InterviewDate
 		case "draft-entries":
 			return !s.entryEnabled(s.config.DraftEntries)
+		case "draft-entry-details":
+			return !s.entryEnabled(s.config.DraftEntryDetails)
 		case "draft-header":
 			return !s.entryEnabled(s.config.DraftHeader)
 		case "draft-profile-pull":

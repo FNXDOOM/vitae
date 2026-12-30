@@ -12,8 +12,26 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
   final form = GlobalKey<FormState>();
   final values = <String, String>{};
   bool current = false, leaving = false;
-  String get section => widget.choice.key;
-  bool get span => section != 'certifications' && section != 'publications';
+  bool get editing => widget.choice.fields != null;
+  String get section => editing ? widget.choice.mode : widget.choice.key;
+  bool get span =>
+      section != 'certifications' &&
+      section != 'publications' &&
+      section != 'custom-line';
+  @override
+  void initState() {
+    super.initState();
+    current = widget.choice.fields?['current'] == true;
+  }
+
+  bool get changed => !editing
+      ? values.isNotEmpty || current
+      : current != (widget.choice.fields!['current'] == true) ||
+            values.entries.any((e) {
+              final old = widget.choice.fields![e.key];
+              if (old is int) return int.tryParse(e.value) != old;
+              return e.value != (old ?? '');
+            });
   List<String> get requiredNames => switch (section) {
     'experience' || 'volunteering' => ['role', 'company'],
     'education' => ['degree', 'school'],
@@ -30,6 +48,7 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
       key: ValueKey('draft-$key'),
+      initialValue: widget.choice.fields?[key]?.toString() ?? '',
       decoration: InputDecoration(labelText: label),
       keyboardType: date
           ? TextInputType.number
@@ -53,7 +72,8 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
         } else if (text.length > limit) {
           return 'Maximum $limit characters';
         }
-        if (key == requiredNames.first &&
+        if (!editing &&
+            key == requiredNames.first &&
             requiredNames.every((k) => (values[k] ?? '').trim().isEmpty)) {
           return 'Enter ${requiredNames.join(' or ')}.';
         }
@@ -78,9 +98,17 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(save ? 'Add to ${widget.choice.name}?' : 'Discard entry?'),
-        content: Text(
+        title: Text(
           save
+              ? editing
+                    ? 'Save entry details?'
+                    : 'Add to ${widget.choice.name}?'
+              : 'Discard changes?',
+        ),
+        content: Text(
+          save && editing
+              ? 'This application will keep its own profile copy. The résumé wording and shared profile stay unchanged. Later profile changes require a manual refresh.'
+              : save
               ? 'This will show the whole section on this résumé. The application will use its own profile copy. Later profile changes won’t apply automatically. Your shared profile stays unchanged.'
               : 'Your unsaved entry will be lost.',
         ),
@@ -91,7 +119,13 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(save ? 'Add entry' : 'Discard'),
+            child: Text(
+              save
+                  ? editing
+                        ? 'Save details'
+                        : 'Add entry'
+                  : 'Discard',
+            ),
           ),
         ],
       ),
@@ -115,7 +149,7 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
 
   @override
   Widget build(BuildContext context) => PopScope<Json>(
-    canPop: leaving || values.isEmpty && !current,
+    canPop: leaving || !changed,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) leave(false);
     },
@@ -140,14 +174,19 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
                   field('degree', 'Degree', 200),
                   field('school', 'School', 200),
                 ] else if (section == 'certifications') ...[
-                  field('name', 'Certification name', 10000),
+                  if (!editing) field('name', 'Certification name', 10000),
                   field('issuer', 'Issuer', 200),
                   field('credentialId', 'Credential ID', 200),
                   field('link', 'Link', 500),
                   dates('year', 'month', 'Issue'),
                   dates('expiryYear', 'expiryMonth', 'Expiry'),
+                ] else if (section == 'custom-entry') ...[
+                  field('title', 'Title', 3000),
+                  field('subtitle', 'Subtitle', 300),
+                  field('link', 'Link', 500),
                 ] else ...[
-                  field('citation', 'Citation', 10000, long: true),
+                  if (!editing)
+                    field('citation', 'Citation', 10000, long: true),
                   field('link', 'Link', 500),
                 ],
                 if (span) ...[
@@ -159,14 +198,14 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
                     value: current,
                     onChanged: (v) => setState(() => current = v),
                   ),
-                  if (section == 'education')
+                  if (!editing && section == 'education')
                     field('notes', 'Notes', 10000, long: true)
-                  else
+                  else if (!editing)
                     field('bullets', 'Bullets', 10000, long: true),
                 ],
                 FilledButton(
-                  onPressed: () => leave(true),
-                  child: const Text('Review entry'),
+                  onPressed: editing && !changed ? null : () => leave(true),
+                  child: Text(editing ? 'Review details' : 'Review entry'),
                 ),
               ],
             ),

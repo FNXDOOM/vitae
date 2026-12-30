@@ -1,11 +1,24 @@
 part of 'live_api.dart';
 
-typedef DraftEntryAccess = ({bool add, bool pull, bool push, bool header});
-const noDraftEntries = (add: false, pull: false, push: false, header: false);
+typedef DraftEntryAccess = ({
+  bool add,
+  bool pull,
+  bool push,
+  bool header,
+  bool edit,
+});
+const noDraftEntries = (
+  add: false,
+  pull: false,
+  push: false,
+  header: false,
+  edit: false,
+);
 typedef HeaderPreview = ({String revision, Json header, Json? shared});
 
 enum DraftEntryAction {
   add('draft-entries', 'Add a résumé entry'),
+  edit('draft-entry-details', 'Edit entry details'),
   pull('draft-profile-pull', 'Update from profile'),
   push('draft-profile-push', 'Copy to shared profile');
 
@@ -13,6 +26,7 @@ enum DraftEntryAction {
   final String path, label;
   bool enabled(DraftEntryAccess a) => switch (this) {
     add => a.add,
+    edit => a.edit,
     pull => a.pull,
     push => a.push,
   };
@@ -23,7 +37,41 @@ typedef DraftEntryChoice = ({
   String name,
   String mode,
   String detail,
+  Json? fields,
 });
+
+Json _entryDetails(String id, String section, Json fields) {
+  final (prefix, names) = switch (section) {
+    'experience' ||
+    'volunteering' => ('experience', {'role', 'company', 'descriptor'}),
+    'projects' => ('project', {'name', 'link'}),
+    'education' => ('education', {'degree', 'school'}),
+    'certifications' => ('certification', {'issuer', 'credentialId', 'link'}),
+    'publications' => ('publication', {'link'}),
+    'custom-entry' => ('custom-entry', {'title', 'subtitle', 'link'}),
+    'custom-line' => ('custom-line', {'link'}),
+    _ => throw const FormatException(),
+  };
+  final span = !const {
+    'certifications',
+    'publications',
+    'custom-line',
+  }.contains(section);
+  final dates = span
+      ? {'startYear', 'startMonth', 'endYear', 'endMonth'}
+      : section == 'certifications'
+      ? {'year', 'month', 'expiryYear', 'expiryMonth'}
+      : <String>{};
+  _expectProjectionFields(fields, {...names, ...dates, if (span) 'current'});
+  if (!id.startsWith('$prefix:') ||
+      id.length <= prefix.length + 1 ||
+      names.any((n) => fields[n] is! String) ||
+      span && fields['current'] is! bool ||
+      dates.any((n) => fields[n] != null && fields[n] is! int)) {
+    throw const FormatException('Invalid entry details.');
+  }
+  return fields;
+}
 
 typedef ResumeSectionRow = ({
   String key,
@@ -143,17 +191,20 @@ extension LiveResumeSections on LiveApi {
         throw const FormatException();
       }
       final manual = action == DraftEntryAction.add;
+      final editing = action == DraftEntryAction.edit;
       _expectProjectionFields(row, {
         'key',
         'name',
         if (!manual) 'format',
-        if (!manual && row.containsKey('detail')) 'detail',
+        if (editing) 'fields',
+        if (!manual && !editing && row.containsKey('detail')) 'detail',
       });
       final key = _requiredProjectionString(row, 'key');
       final mode = manual ? 'NEW' : _requiredProjectionString(row, 'format');
       if (!seen.add(key) ||
           key.length > 200 ||
           switch (action) {
+            DraftEntryAction.edit => row['fields'] is! Json,
             DraftEntryAction.add => !const {
               'experience',
               'volunteering',
@@ -173,6 +224,9 @@ extension LiveResumeSections on LiveApi {
         name: _requiredProjectionString(row, 'name'),
         mode: mode,
         detail: row['detail'] as String? ?? '',
+        fields: editing
+            ? _entryDetails(key, mode, row['fields'] as Json)
+            : null,
       ));
     }
     return (revision: revision, choices: choices);

@@ -353,7 +353,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
-                  action == DraftEntryAction.push
+                  action == DraftEntryAction.edit
+                      ? 'No entries with editable details on this résumé.'
+                      : action == DraftEntryAction.push
                       ? 'No eligible draft-only entries. Check verification notes and profile field limits.'
                       : 'No new or changed built-in entries.',
                 ),
@@ -377,7 +379,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       if (!mounted || !current() || choice == null) return;
       Json? entry;
       final share = action == DraftEntryAction.push;
-      if (action == DraftEntryAction.add) {
+      if (action == DraftEntryAction.add || action == DraftEntryAction.edit) {
         entry = await Navigator.push<Json>(
           context,
           MaterialPageRoute(builder: (_) => DraftEntryForm(choice: choice)),
@@ -427,10 +429,10 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       await send({
         'revision': result.revision,
         'confirm': true,
-        if (entry != null) ...{
-          'entry': entry,
-          'section': choice.key,
-        } else
+        'entry': ?entry,
+        if (action == DraftEntryAction.add)
+          'section': choice.key
+        else
           'unitId': choice.key,
         if (share) 'share': true,
       });
@@ -467,7 +469,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           body,
         );
       } else if (body.containsKey('entry') || body.containsKey('unitId')) {
-        final action = body.containsKey('entry')
+        final action = body.containsKey('entry') && body.containsKey('unitId')
+            ? DraftEntryAction.edit
+            : body.containsKey('entry')
             ? DraftEntryAction.add
             : body['share'] == true
             ? DraftEntryAction.push
@@ -772,6 +776,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                                   : null,
                               icon: Icon(switch (action) {
                                 DraftEntryAction.add => Icons.add,
+                                DraftEntryAction.edit => Icons.edit,
                                 DraftEntryAction.pull =>
                                   Icons.download_outlined,
                                 DraftEntryAction.push => Icons.upload_outlined,

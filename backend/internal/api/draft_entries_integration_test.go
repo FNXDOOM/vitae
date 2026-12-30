@@ -98,6 +98,19 @@ func TestDraftEntries(t *testing.T) {
 		post(entries, section, body, 204, false)
 		post(entries, section, body, 204, true)
 	}
+	const details = "draft-entry-details"
+	c.DraftEntryDetails = true
+	edits := preview(details)
+	if len(edits.Choices) != 6 {
+		t.Fatal("missing built-in title lines", edits)
+	}
+	for _, choice := range edits.Choices {
+		field := map[string]string{"experience": "descriptor", "volunteering": "company", "projects": "link", "education": "school", "certifications": "issuer", "publications": "link"}[choice.Format]
+		choice.Fields[field] = []byte(`"https://edited.invalid"`)
+		body := map[string]any{"revision": preview(details).Revision, "confirm": true, "unitId": choice.Key, "entry": choice.Fields}
+		post(details, "details-"+choice.Format, body, 204, false)
+		post(details, "details-"+choice.Format, body, 204, true)
+	}
 	choices := preview(push)
 	if len(choices.Choices) != 6 {
 		t.Fatal("export choices", choices)
@@ -129,6 +142,19 @@ func TestDraftEntries(t *testing.T) {
 	}
 	if len(preview(push).Choices) != 0 {
 		t.Fatal("duplicate export")
+	}
+	for _, query := range []string{
+		`SELECT COUNT(*) FROM "Certification" WHERE name='Award' AND issuer='https://edited.invalid' AND "onResumes"=true`,
+		`SELECT COUNT(*) FROM "Publication" WHERE citation='Paper' AND link='https://edited.invalid' AND "onResumes"=true`,
+		`SELECT COUNT(*) FROM "Project" WHERE name='Studio' AND link='https://edited.invalid'`,
+		`SELECT COUNT(*) FROM "Education" WHERE degree='BA' AND school='https://edited.invalid'`,
+		`SELECT COUNT(*) FROM "Experience" WHERE descriptor='https://edited.invalid' AND volunteering=false`,
+		`SELECT COUNT(*) FROM "Experience" WHERE company='https://edited.invalid' AND volunteering=true`,
+	} {
+		var count int
+		if err := db.DB.QueryRow(query).Scan(&count); err != nil || count != 1 {
+			t.Fatal("edited entry export", query, count, err)
+		}
 	}
 	var n int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM "Experience" WHERE "profileId"='profile-2' AND role='Mentor' AND bullets='Guided' AND volunteering=true`).Scan(&n); err != nil || n != 1 {

@@ -3573,6 +3573,59 @@ paths:
                 share: *entryConfirm
                 unitId: *entryUnit
       responses: *entryWrite
+  /api/mobile/v1/applications/{id}/draft-entry-details:
+    parameters: *entryParams
+    get:
+      operationId: draftEntryDetails
+      summary: Review editable details of existing unsent résumé entries
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Choices in document order, excluding body text, verification notes and skill IDs.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profileId, applicationId, revision, choices]
+                properties:
+                  profileId: { type: string }
+                  applicationId: { type: string }
+                  revision: *entryRevision
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, format, fields]
+                      properties:
+                        key: *entryUnit
+                        name: { type: string }
+                        format: { type: string, enum: [experience, volunteering, projects, education, certifications, publications, custom-entry, custom-line] }
+                        fields: { $ref: '#/components/schemas/DraftEntryDetails' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: editDraftEntryDetails
+      summary: Replace the selected title line on this application only
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, unitId, entry]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                unitId: *entryUnit
+                entry: { $ref: '#/components/schemas/DraftEntryDetails' }
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-header:
     parameters: *entryParams
     get:
@@ -4709,6 +4762,71 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    DraftEntryDetails:
+      description: Supply exactly the fields returned for this unit. Publications and custom lines accept only link.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [role, company, descriptor, startYear, startMonth, endYear, endMonth, current]
+          properties:
+            role: *entryTitle
+            company: *entryTitle
+            descriptor: { type: string, maxLength: 300 }
+            startYear: *entryYear
+            startMonth: *entryMonth
+            endYear: *entryYear
+            endMonth: *entryMonth
+            current: { type: boolean }
+        - type: object
+          additionalProperties: false
+          required: [name, link, startYear, startMonth, endYear, endMonth, current]
+          properties:
+            name: *entryTitle
+            link: *entryLink
+            startYear: *entryYear
+            startMonth: *entryMonth
+            endYear: *entryYear
+            endMonth: *entryMonth
+            current: { type: boolean }
+        - type: object
+          additionalProperties: false
+          required: [degree, school, startYear, startMonth, endYear, endMonth, current]
+          properties:
+            degree: *entryTitle
+            school: *entryTitle
+            startYear: *entryYear
+            startMonth: *entryMonth
+            endYear: *entryYear
+            endMonth: *entryMonth
+            current: { type: boolean }
+        - type: object
+          additionalProperties: false
+          required: [issuer, credentialId, year, month, expiryYear, expiryMonth, link]
+          properties:
+            issuer: *entryTitle
+            credentialId: *entryTitle
+            year: *entryYear
+            month: *entryMonth
+            expiryYear: *entryYear
+            expiryMonth: *entryMonth
+            link: *entryLink
+        - type: object
+          additionalProperties: false
+          required: [title, subtitle, link, startYear, startMonth, endYear, endMonth, current]
+          properties:
+            title: { type: string, maxLength: 3000 }
+            subtitle: { type: string, maxLength: 300 }
+            link: *entryLink
+            startYear: *entryYear
+            startMonth: *entryMonth
+            endYear: *entryYear
+            endMonth: *entryMonth
+            current: { type: boolean }
+        - type: object
+          additionalProperties: false
+          required: [link]
+          properties:
+            link: *entryLink
     DraftHeader:
       type: object
       additionalProperties: false

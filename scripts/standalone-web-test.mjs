@@ -270,7 +270,9 @@ try {
   await page.getByRole("button", { name: /Resume.*8 versions/s }).waitFor({ timeout: 10000 });
   await click("Draft sections");
   await click("New section for this draft");
-  await page.getByLabel("Section name", { exact: true }).fill("Local talks", { timeout: 10000 });
+  const sectionName = page.getByLabel("Section name", { exact: true });
+  await sectionName.click({ timeout: 10000 });
+  await sectionName.fill("Local talks", { timeout: 10000 });
   await click("Next: first item");
   await page.getByLabel("Title", { exact: true }).fill("Draft workshop", { timeout: 10000 });
   await click("Review section");
@@ -324,9 +326,14 @@ try {
   await click("Edit résumé header");
   await click("Use profile header");
   await saveEntry("draft-header", "Replace header");
+  await click("Edit entry details");
+  await page.getByText("Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
+  await page.getByLabel("Project name", { exact: true }).fill("Private studio", { timeout: 10000 });
+  await click("Review details");
+  await saveEntry("draft-entry-details", "Save details");
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*15 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*16 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

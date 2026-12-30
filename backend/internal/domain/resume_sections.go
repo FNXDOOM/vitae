@@ -31,10 +31,11 @@ type ResumeSectionEdit struct {
 }
 
 type DraftSectionChoice struct {
-	Key    string `json:"key"`
-	Name   string `json:"name"`
-	Format string `json:"format,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	Key    string     `json:"key"`
+	Name   string     `json:"name"`
+	Format string     `json:"format,omitempty"`
+	Detail string     `json:"detail,omitempty"`
+	Fields JSONObject `json:"fields,omitempty"`
 }
 
 type SectionOperation string
@@ -47,6 +48,7 @@ const (
 	PullEntry     SectionOperation = "draftProfilePull"
 	PushEntry     SectionOperation = "draftProfilePush"
 	EditHeader    SectionOperation = "draftHeader"
+	EditEntry     SectionOperation = "draftEntryDetails"
 )
 
 type DraftHeader struct {

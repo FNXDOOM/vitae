@@ -35,6 +35,10 @@ func (s *Server) draftCustomItems(w http.ResponseWriter, r *http.Request) {
 func (s *Server) entryEnabled(flag bool) bool {
 	return flag && s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites
 }
+func (s *Server) draftEntryDetails(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.EditEntry)
+}
+
 func (s *Server) draftHeader(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.EditHeader)
 }
@@ -55,6 +59,8 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		return nil, false
 	}
 	switch op {
+	case domain.EditEntry:
+		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
 	case domain.EditHeader:
 		if string(fields["useProfile"]) == "true" {
 			edit.UseProfile = true
@@ -116,6 +122,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
 	enabled := map[domain.SectionOperation]bool{
+		domain.EditEntry:     s.entryEnabled(s.config.DraftEntryDetails),
 		domain.EditHeader:    s.entryEnabled(s.config.DraftHeader),
 		domain.CreateSection: s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
 		domain.AddEntry: s.entryEnabled(s.config.DraftEntries), domain.PullEntry: s.entryEnabled(s.config.DraftProfilePull), domain.PushEntry: s.entryEnabled(s.config.DraftProfilePush),

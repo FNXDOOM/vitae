@@ -620,6 +620,14 @@ void main() {
         );
         await tap(t, find.text('Review'));
         await tap(t, find.text('Save header'));
+        await tap(t, find.text('Edit entry details'));
+        await tap(t, find.text('Talks: Second talk'));
+        await t.enterText(
+          find.byKey(const ValueKey('draft-title')),
+          'Revised talk',
+        );
+        await tap(t, find.text('Review details'));
+        await tap(t, find.text('Save details'));
         await settle(t);
         await t.pageBack();
         await settle(t);

@@ -29,6 +29,113 @@ Json layout() => {
 };
 
 void main() {
+  testWidgets(
+    'entry details preserve untouched dates and exclude text on retry',
+    (t) async {
+      final writes = <http.Request>[];
+      final fields = {
+        'issuer': 'Guild',
+        'credentialId': '42',
+        'year': 2021,
+        'month': null,
+        'expiryYear': null,
+        'expiryMonth': null,
+        'link': '',
+      };
+      final api = LiveApi(
+        origin,
+        client: MockClient((r) async {
+          final base = {
+            'applicationId': 'draft',
+            'profileId': 'p',
+            'revision': 'c' * 64,
+          };
+          if (r.url.path.endsWith('/draft-sections')) {
+            return http.Response(
+              jsonEncode({...layout(), ...base, 'followsBase': true}),
+              200,
+            );
+          }
+          expect(
+            r.url.path,
+            '/api/mobile/v1/applications/draft/draft-entry-details',
+          );
+          if (r.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                ...base,
+                'choices': [
+                  {
+                    'key': 'certification:one',
+                    'name': 'Award',
+                    'format': 'certifications',
+                    'fields': fields,
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          writes.add(r);
+          return http.Response('', writes.length == 1 ? 503 : 204);
+        }),
+      );
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          home: ResumeSectionsScreen(
+            api: api,
+            device: device,
+            profile: 'p',
+            application: 'draft',
+            name: 'Example',
+            writable: true,
+            entries: (
+              add: false,
+              push: false,
+              pull: false,
+              header: false,
+              edit: true,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String name) async {
+        final target = find.text(name).last;
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      expect(find.text('Add a résumé entry'), findsNothing);
+      await tap('Edit entry details');
+      await tap('Award');
+      expect(find.text('2021'), findsOneWidget);
+      expect(find.byKey(const ValueKey('draft-name')), findsNothing);
+      await t.enterText(find.byKey(const ValueKey('draft-issuer')), 'College');
+      await t.pumpAndSettle();
+      await tap('Review details');
+      await tap('Keep editing');
+      expect(writes, isEmpty);
+      await tap('Review details');
+      await tap('Save details');
+      expect(jsonDecode(writes.single.body), {
+        'revision': 'c' * 64,
+        'confirm': true,
+        'unitId': 'certification:one',
+        'entry': {...fields, 'issuer': 'College'},
+      });
+      await tap('Retry same change');
+      expect(writes.length, 2);
+      expect(writes.first.body, writes.last.body);
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.first.headers['Idempotency-Key'],
+        writes.last.headers['Idempotency-Key'],
+      );
+    },
+  );
   for (final refresh in [true, false]) {
     testWidgets(
       'draft header ${refresh ? 'refresh' : 'edit'} previews, cancels and retries',
@@ -86,7 +193,13 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
-              entries: (add: false, push: false, pull: false, header: true),
+              entries: (
+                add: false,
+                push: false,
+                pull: false,
+                header: true,
+                edit: false,
+              ),
             ),
           ),
         );
@@ -186,7 +299,13 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
-              entries: (add: false, push: push, pull: !push, header: false),
+              entries: (
+                add: false,
+                push: push,
+                pull: !push,
+                header: false,
+                edit: false,
+              ),
             ),
           ),
         );
