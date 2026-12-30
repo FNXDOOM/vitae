@@ -240,6 +240,10 @@ func (e builtInEntry) skills() []string {
 }
 
 func (e builtInEntry) preview(text string) string {
+	return entryPreview(e.value, text)
+}
+
+func entryPreview(value any, text string) string {
 	var parts []string
 	var dates *snapshotDateSpan
 	date := func(year, month *float64) string {
@@ -254,7 +258,10 @@ func (e builtInEntry) preview(text string) string {
 		}
 		return fmt.Sprintf("%.0f-%02.0f", *year, *month)
 	}
-	switch v := e.value.(type) {
+	switch v := value.(type) {
+	case snapshotCustomItem:
+		parts = []string{v.Title, v.Subtitle, v.Link}
+		dates = &v.snapshotDateSpan
 	case snapshotExperience:
 		parts = []string{v.Role, v.Company, v.Descriptor, v.Location}
 		dates = &v.snapshotDateSpan
@@ -428,6 +435,15 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 		units[u.ID] = u
 	}
 	incoming := map[string]domain.DocumentUnit{}
+	custom := map[string]customTransfer{}
+	ownCustom, err := indexCustom(profile)
+	if err != nil {
+		return err
+	}
+	liveCustom, err := indexCustom(live)
+	if err != nil {
+		return err
+	}
 	added := map[string]bool{}
 	for _, id := range before.Added {
 		added[id] = true
@@ -439,6 +455,20 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 		}
 	case domain.PushEntry:
 		for _, u := range doc.Units {
+			if strings.HasPrefix(u.ID, "custom-") && validBasicText(u.ID, 200) && (u.Unverified == nil || len(*u.Unverified) == 0) {
+				if t, detail, ok := customPush(u, ownCustom, liveCustom, added); ok {
+					custom[u.ID] = t
+					name := t.export.Title + ": " + u.Label
+					if t.section.Format == "INLINE" {
+						name = t.export.Title + " (all lines)"
+					}
+					if t.create {
+						name += " · new section"
+					}
+					out.Choices = append(out.Choices, domain.DraftSectionChoice{Key: u.ID, Name: name, Format: "SHARE", Detail: detail})
+				}
+				continue
+			}
 			e, ok := held[u.ID]
 			if !ok || !added[u.ID] || source[u.ID].id != "" || u.Unverified != nil && len(*u.Unverified) > 0 || !validBasicText(u.ID, 200) || w.exportEntry(e, u.Text, false) != nil || e.preview(u.Text) == "" {
 				continue
@@ -465,6 +495,17 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 			}
 		}
 		for _, u := range fresh {
+			if strings.HasPrefix(u.ID, "custom-") && units[u.ID].ID == "" && validBasicText(u.ID, 200) {
+				if t, unit, ok := customPull(u, ownCustom, liveCustom, before, added); ok {
+					custom[u.ID], incoming[u.ID] = t, unit
+					detail := unit.Text
+					if t.section.Format == "ENTRIES" {
+						detail = entryPreview(t.item, unit.Text)
+					}
+					out.Choices = append(out.Choices, domain.DraftSectionChoice{Key: u.ID, Name: t.section.Title + ": " + unit.Label, Format: "ADD", Detail: detail})
+				}
+				continue
+			}
 			e, ok := source[u.ID]
 			if !ok || added[u.ID] || !validBasicText(u.ID, 200) {
 				continue
@@ -545,14 +586,23 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 		}
 		choice := out.Choices[i]
 		if op == domain.PushEntry {
-			if err := w.exportEntry(held[id], units[id].Text, true); err != nil {
+			if t, ok := custom[id]; ok {
+				if err := w.shareCustom(t, &after); err != nil {
+					return err
+				}
+			} else if err := w.exportEntry(held[id], units[id].Text, true); err != nil {
 				return err
 			}
 			after.Added = slices.DeleteFunc(after.Added, func(k string) bool { return k == id })
 			detail = "Copied to shared profile: " + choice.Name
 		} else {
 			e := source[id]
-			if choice.Format == "ADD" && slices.Contains(before.Edited, id) {
+			if t, ok := custom[id]; ok {
+				key = "custom:" + t.section.ID
+				if before.Own {
+					t.put(&profile)
+				}
+			} else if choice.Format == "ADD" && slices.Contains(before.Edited, id) {
 				e = held[id]
 			} else if before.Own {
 				e.put(&profile)
@@ -564,7 +614,9 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 				}
 			}
 			if choice.Format == "ADD" {
-				key = e.spec.key
+				if key == "" {
+					key = e.spec.key
+				}
 				if err := w.insertSectionUnit(profile, key, incoming[id]); err != nil {
 					return err
 				}

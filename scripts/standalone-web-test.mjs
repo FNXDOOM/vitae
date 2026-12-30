@@ -328,6 +328,9 @@ try {
   await click("Copy to shared profile");
   await page.getByText('Publications: Publication "Workshop report"', { exact: true }).click({ timeout: 10000 });
   await saveEntry("draft-profile-push", "Copy entry");
+  await click("Copy to shared profile");
+  await page.getByText("Local talks: Second workshop · new section", { exact: true }).click({ timeout: 10000 });
+  await saveEntry("draft-profile-push", "Copy entry");
   await click("Update from profile");
   await page.getByText("Add · Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
   await saveEntry("draft-profile-pull", "Add to draft");
@@ -355,7 +358,7 @@ try {
   await saveEntry("draft-profile-sync", "Apply sync");
   await page.getByRole("button", { name: "New section for this draft", disabled: false }).waitFor({ timeout: 10000 });
   await Promise.all([synced(), click("Back")]);
-  await page.getByRole("button", { name: /Resume.*18 versions/s }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Resume.*19 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

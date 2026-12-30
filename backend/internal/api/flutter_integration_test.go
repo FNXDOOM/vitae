@@ -107,6 +107,9 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-empty' AND CAST(frozen AS TEXT) LIKE '%Studio designer%' AND CAST(frozen AS TEXT) LIKE '%Private workshop%' AND CAST(sections AS TEXT) LIKE '%project:desk-linked%') AND NOT EXISTS(SELECT 1 FROM "Profile" WHERE headline='Studio designer') AND EXISTS(SELECT 1 FROM "Project" WHERE id='desk-linked' AND name='Workshop')`).Scan(&private); err != nil || !private {
 		t.Fatal("draft header isolation", err)
 	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*)=1 AND MAX(i.title)='Access' AND MAX(i.details)='Presented research' FROM "CustomSection" s JOIN "CustomItem" i ON s.id=i."sectionId" WHERE s.title='Talks' AND s."profileId"='profile-1'`).Scan(&private); err != nil || !private {
+		t.Fatal("custom transfer scope", err)
+	}
 	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
 	if err != nil || len(resume.Units) != 6 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" || resume.Units[2].Text != "Presented research" || resume.Units[3].Label != "Revised talk" || !(resume.Units[4].Text == "Built tools" && resume.Units[5].Text == "Hosted events" || resume.Units[5].Text == "Built tools" && resume.Units[4].Text == "Hosted events") {
 		t.Fatal("profile section readback", err)

@@ -452,9 +452,17 @@ void main() {
       },
     );
   }
-  for (final push in [true, false]) {
+  for (final id in [
+    'project:one',
+    'custom-inline:languages',
+    'project:refresh',
+  ]) {
+    final push = id != 'project:refresh';
+    final copyLabel = id.startsWith('custom-inline:')
+        ? 'Copy all lines'
+        : 'Copy entry';
     testWidgets(
-      'profile ${push ? 'copy' : 'refresh'} requires confirmation and identical retry',
+      'profile transfer $id requires confirmation and identical retry',
       (t) async {
         final writes = <http.Request>[];
         final api = LiveApi(
@@ -481,7 +489,7 @@ void main() {
                   ...base,
                   'choices': [
                     {
-                      'key': 'project:one',
+                      'key': id,
                       'name': 'Studio',
                       'detail': 'Saved wording',
                       'format': push ? 'SHARE' : 'UPDATE',
@@ -532,14 +540,12 @@ void main() {
           await tap(push ? 'Studio' : 'Update · Studio');
           expect(find.text('Saved wording'), findsOneWidget);
           expect(writes, isEmpty);
-          await tap(
-            confirm ? (push ? 'Copy entry' : 'Update details') : 'Cancel',
-          );
+          await tap(confirm ? (push ? copyLabel : 'Update details') : 'Cancel');
         }
         expect(jsonDecode(writes.single.body), {
           'revision': 'c' * 64,
           'confirm': true,
-          'unitId': 'project:one',
+          'unitId': id,
           if (push) 'share': true,
         });
         await tap('Retry same change');

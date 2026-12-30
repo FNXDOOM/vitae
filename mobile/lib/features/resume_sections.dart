@@ -371,7 +371,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                       ? 'No entries with editable details on this résumé.'
                       : action == DraftEntryAction.push
                       ? 'No eligible draft-only entries. Check verification notes and profile field limits.'
-                      : 'No new or changed built-in entries.',
+                      : 'No missing entries or changed built-in details. Use Add from profile for an inline section.',
                 ),
               ),
             for (final c in result.choices)
@@ -452,7 +452,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                 const SizedBox(height: 16),
                 Text(
                   share
-                      ? 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the draft will not remove the shared entry.'
+                      ? choice.key.startsWith('custom-inline:')
+                            ? 'Copy every line shown above into a new shared section? Other applications may use it. Restoring this draft will leave the shared section in place.'
+                            : 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the draft will not remove the shared entry.'
                       : choice.mode == 'UPDATE'
                       ? 'Replace this entry’s details, including any manual changes, with the profile version? The draft keeps its wording.'
                       : 'Add this profile entry to the draft? This shows its section and replaces omitted wording. Manually edited details stay in place.',
@@ -468,7 +470,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                 onPressed: () => Navigator.pop(ctx, true),
                 child: Text(
                   share
-                      ? 'Copy entry'
+                      ? choice.key.startsWith('custom-inline:')
+                            ? 'Copy all lines'
+                            : 'Copy entry'
                       : choice.mode == 'UPDATE'
                       ? 'Update details'
                       : 'Add to draft',

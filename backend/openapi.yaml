@@ -3526,7 +3526,7 @@ paths:
     parameters: *entryParams
     get:
       operationId: draftProfilePullChoices
-      summary: Review missing built-in entries and changed details from the live profile
+      summary: Review missing built-in entries, custom entries and lines, and changed built-in details
       security: [{ bearerAuth: [] }]
       responses: *entryRead
     post:
@@ -3556,7 +3556,8 @@ paths:
       responses: *entryRead
     post:
       operationId: pushDraftProfileEntry
-      summary: Insert a single draft-only entry into the shared profile without overwriting existing rows
+      summary: Insert one draft-only entry, line or complete inline section without overwriting shared rows
+      description: A custom entry or line may create its parent section. Siblings stay private. A custom-inline unit creates a section from all displayed nonblank lines, up to 500 lines of 3000 UTF-16 units each.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
       requestBody:

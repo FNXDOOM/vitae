@@ -497,7 +497,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=18
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=19
 		AND EXISTS(SELECT 1 FROM "DocumentVersion" WHERE "documentId"='web-resume' AND CAST(state AS TEXT) LIKE '%Private studio%' AND CAST(state AS TEXT) LIKE '%project:web-sync%' AND CAST(units AS TEXT) LIKE '%Private studio project%')
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Hosted events%')
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(frozen AS TEXT) LIKE '%Private studio%')
@@ -512,7 +512,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Second workshop%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftCustomSection:%')=1
 		AND EXISTS(SELECT 1 FROM "Application" WHERE id='web-style' AND CAST(frozen AS TEXT) LIKE '%Draft workshop%')
-		AND NOT EXISTS(SELECT 1 FROM "CustomSection" WHERE title='Local talks')
+		AND (SELECT COUNT(*)=1 AND MAX(i.title)='Second workshop' FROM "CustomSection" s JOIN "CustomItem" i ON s.id=i."sectionId" WHERE s.title='Local talks' AND s."profileId"='profile-1')
 		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Accessibility Specialist%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSectionAddition:%')=1
 		AND EXISTS(SELECT 1 FROM "ChatMessage" WHERE id='web-reply' AND undone=true)

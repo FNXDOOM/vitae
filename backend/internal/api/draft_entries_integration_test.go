@@ -35,6 +35,102 @@ func TestDraftEntryOmissions(t *testing.T) {
 	}
 }
 
+func TestDraftCustomTransfers(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	c := &e.server.config
+	c.DraftSections, c.GoDocumentWrites, c.DraftProfilePush, c.DraftProfilePull = true, true, true, true
+	db.Exec(`INSERT INTO "CustomSection" (id,"profileId",title,format,"countsAs","updatedAt") VALUES ('awards','profile-2','Awards','LINES','EXTRA_ACTIVITIES',?)`, db.Now)
+	db.Exec(`INSERT INTO "CustomItem" (id,"sectionId",title,"updatedAt") VALUES ('winner','awards','Gold',?),('second','awards','Silver',?)`, db.Now, db.Now)
+	db.Exec(`UPDATE "Application" SET frozen='{"profile":{"basics":{},"customSections":[
+	{"id":"talks","title":"Talks","format":"ENTRIES","countsAs":"EXTRA_ACTIVITIES","items":[{"id":"first","title":"First","details":"Original"},{"id":"other","title":"Other"}]},
+	{"id":"langs","title":"Languages","format":"INLINE","countsAs":"EXTRA_ACTIVITIES","items":[{"id":"old","title":"Old"}]}]},
+	"edited":[],"added":["custom:talks","custom-item:first","custom-item:other","custom:langs","custom-item:old"]}',sections='{"order":[],"off":["custom:awards","summary"]}' WHERE id='app-other'`)
+	db.Exec(`UPDATE "Document" SET units='[{"id":"custom-entry:first","label":"First","text":"Presented"},{"id":"custom-entry:other","label":"Other","text":"Private"},{"id":"custom-inline:langs","label":"Languages","text":"English\nFrench"}]',trimmed='[{"kind":"unit","index":0,"unit":{"id":"custom-line:winner","label":"Old","text":"Old"}}]' WHERE id='doc-other'`)
+	writer := bearer(e.issueToken(t, false))
+	transfer := func(op, id, want string) {
+		t.Helper()
+		path := "/api/mobile/v1/applications/app-other/draft-profile-" + op + "?profileId=profile-2"
+		r := e.request(t, "GET", path, nil, writer)
+		if r.Code != 200 || !strings.Contains(r.Body.String(), want) {
+			t.Fatal(id, r.Code, r.Body)
+		}
+		body := map[string]any{"unitId": id, "confirm": true, "revision": decodeBody[domain.DraftSectionChoices](t, r).Revision}
+		if op == "push" {
+			body["share"] = true
+		}
+		writer["Idempotency-Key"] = "custom-transfer-" + id
+		for _, replay := range []bool{false, true} {
+			r := e.request(t, "POST", path, body, writer)
+			if r.Code != 204 || (r.Header().Get("Idempotency-Replayed") == "true") != replay {
+				t.Fatal(id, r.Code, r.Body)
+			}
+		}
+	}
+	transfer("pull", "custom-line:winner", "Gold")
+	var ok bool
+	if err := db.DB.QueryRow(`SELECT CAST(frozen AS TEXT) LIKE '%Gold%' AND CAST(frozen AS TEXT) NOT LIKE '%Silver%' AND trimmed IS NULL AND CAST(sections AS TEXT) NOT LIKE '%custom:awards%' AND CAST(sections AS TEXT) LIKE '%summary%' FROM "Application" a JOIN "Document" d ON d."applicationId"=a.id WHERE d.id='doc-other'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("import scope", err)
+	}
+	versions, err := db.Store.ListDocumentVersions(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil || len(versions) == 0 {
+		t.Fatal("missing import history", err)
+	}
+	beforeSharing := versions[0].ID
+	const pushPath = "/api/mobile/v1/applications/app-other/draft-profile-push?profileId=profile-2"
+	// A foreign item ID collision must roll back even the new parent.
+	db.Exec(`INSERT INTO "CustomSection" (id,"profileId",title,"updatedAt") VALUES ('foreign','profile-1','Unrelated',?)`, db.Now)
+	db.Exec(`INSERT INTO "CustomItem" (id,"sectionId",title,"updatedAt") VALUES ('first','foreign','Unrelated',?)`, db.Now)
+	preview := e.request(t, "GET", pushPath, nil, writer)
+	writer["Idempotency-Key"] = "custom-foreign-collision"
+	body := map[string]any{"unitId": "custom-entry:first", "revision": decodeBody[domain.DraftSectionChoices](t, preview).Revision, "confirm": true, "share": true}
+	if r := e.request(t, "POST", pushPath, body, writer); r.Code != 409 {
+		t.Fatal("collision", r.Code, r.Body)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*)=0 FROM "CustomSection" WHERE id='talks'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("partial parent", err)
+	}
+	db.Exec(`DELETE FROM "CustomItem" WHERE id='first'`)
+	transfer("push", "custom-entry:first", "Presented")
+	if err := db.DB.QueryRow(`SELECT COUNT(*)=1 AND MAX(details)='Presented' FROM "CustomItem" WHERE "sectionId"='talks'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("shared sibling or old wording", err)
+	}
+	db.Exec(`UPDATE "CustomSection" SET format='LINES' WHERE id='talks'`)
+	if r := e.request(t, "GET", pushPath, nil, writer); r.Code != 200 || strings.Contains(r.Body.String(), "Private") {
+		t.Fatal("incompatible parent", r.Code, r.Body)
+	}
+	db.Exec(`UPDATE "CustomSection" SET format='ENTRIES' WHERE id='talks'`)
+	transfer("push", "custom-entry:other", "Private")
+	transfer("push", "custom-inline:langs", "French")
+	if err := db.DB.QueryRow(`SELECT COUNT(*)=2 AND MIN(title)='English' AND MAX(title)='French' FROM "CustomItem" WHERE "sectionId"='langs'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("inline wording", err)
+	}
+	d, err := db.Store.GetDocument(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Store.GetApplication(t.Context(), "app-other", "profile-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions, err = db.Store.ListDocumentVersions(t.Context(), "app-other", "profile-2", domain.DocumentKindResume)
+	if err != nil || len(versions) == 0 {
+		t.Fatal(err)
+	}
+	writer["Idempotency-Key"] = "restore-custom-before-share"
+	restore := map[string]any{"documentId": d.ID, "expectedApplicationRevision": a.UpdatedAt, "expectedDocumentRevision": d.UpdatedAt, "expectedLatestVersionId": versions[0].ID, "change": map[string]string{"operation": "restore", "versionId": beforeSharing}}
+	if r := e.request(t, "POST", "/api/mobile/v1/applications/app-other/documents/RESUME/changes?profileId=profile-2", restore, writer); r.Code != 200 {
+		t.Fatal("restore", r.Code, r.Body)
+	}
+	if r := e.request(t, "GET", pushPath, nil, writer); r.Code != 200 || len(decodeBody[domain.DraftSectionChoices](t, r).Choices) != 0 {
+		t.Fatal("duplicate sharing", r.Code, r.Body)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*)=4 FROM "CustomItem" WHERE "sectionId" IN ('talks','langs')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("restore removed shared data", err)
+	}
+}
+
 func TestDraftEntries(t *testing.T) {
 	e := standaloneAPI(t)
 	db := e.database

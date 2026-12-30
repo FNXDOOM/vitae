@@ -613,6 +613,17 @@ void main() {
         await tap(t, find.text('Copy to shared profile'));
         await tap(t, find.text('Projects: Open studio project'));
         await tap(t, find.text('Copy entry'));
+        await tap(t, find.text('Copy to shared profile'));
+        await tap(t, find.text('Talks: Access · new section'));
+        await tap(t, find.text('Copy entry'));
+        // A refreshed list can retain a scroll offset below the first actions.
+        Future<void> showDraftActions() async {
+          await wait(t, find.text('Sync résumé from profile'));
+          await t.drag(find.byType(ListView).last, const Offset(0, 600));
+          await settle(t);
+        }
+
+        await showDraftActions();
         await tap(t, find.text('Edit résumé header'));
         await t.enterText(
           find.byKey(const ValueKey('header-headline')),
@@ -631,6 +642,7 @@ void main() {
         await tap(t, find.text('Sync résumé from profile'));
         await wait(t, find.text('Add: Workshop project'));
         await tap(t, find.text('Apply sync'));
+        await showDraftActions();
         await tap(t, find.text('Edit entry details'));
         await tap(t, find.text('Projects: Workshop project'));
         await t.enterText(
