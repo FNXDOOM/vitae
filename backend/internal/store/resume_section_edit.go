@@ -17,6 +17,7 @@ type sectionState struct {
 	prefs  profilePreferences
 	layout snapshotSectionLayout
 	raw    map[string]json.RawMessage
+	draft  *DocumentRenderContext
 }
 
 // Use the same content and column assignments as the base PDF. Never expose

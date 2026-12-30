@@ -75,6 +75,8 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	seedEmailRefinement(e)
 	enableEmailWriting(e)
 	seedDocumentSet(e)
+	e.server.config.DraftSections, e.server.config.DraftSectionAdditions = true, true
+	db.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('local-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	calls := enableComposerFixture(t, e, true)
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
@@ -92,6 +94,10 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 		t.Fatal("group email readback", err)
 	}
 	checkPriorEmail(t, e, "Original body")
+	resume, err := db.Store.GetDocument(t.Context(), "app-empty", "profile-1", domain.DocumentKindResume)
+	if err != nil || len(resume.Units) != 2 || resume.Units[1].ID != "certification:local-cert" || resume.Units[1].Text != "Accessibility Specialist" {
+		t.Fatal("profile section readback", err)
+	}
 	doc, err := e.database.Store.GetDocument(t.Context(), "app-sent", "profile-1", domain.DocumentKindResume)
 	if err != nil || len(doc.Units) != 2 || doc.Units[0].Text != "Short summary" || doc.Units[1].Text != "Led Go projects" || doc.VersionCount != 8 {
 		t.Fatalf("standalone document readback: %d versions, %d units, %v", doc.VersionCount, len(doc.Units), err)

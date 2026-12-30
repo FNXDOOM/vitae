@@ -11,6 +11,7 @@ class ResumeSectionsScreen extends StatefulWidget {
     required this.name,
     required this.writable,
     this.application,
+    this.addSection = false,
     this.current,
     this.onWrite,
   });
@@ -18,6 +19,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final Device device;
   final String profile, name;
   final bool writable;
+  final bool addSection;
   final String? application;
   final bool Function()? current;
   final VoidCallback? onWrite;
@@ -86,6 +88,95 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     });
   }
 
+  Future<void> addFromProfile() async {
+    final app = widget.application;
+    if (app == null || !editable || !widget.addSection || drafts.isNotEmpty) {
+      return;
+    }
+    setState(() => busy = true);
+    bool current() =>
+        mounted &&
+        active &&
+        widget.addSection &&
+        widget.writable &&
+        widget.application == app;
+    Json? request;
+    try {
+      final result = await widget.api.draftSectionChoices(
+        widget.device,
+        widget.profile,
+        app,
+      );
+      if (!mounted || !current()) return;
+      setState(() => busy = false);
+      final key = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Add from profile'),
+          children: [
+            if (result.choices.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'No more profile sections are available for this draft.',
+                ),
+              ),
+            for (final entry in result.choices.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, entry.key),
+                child: Text(entry.value),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (key == null || !mounted || !current()) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text('Add ${result.choices[key]}?'),
+          content: Text(
+            key == 'references'
+                ? 'This résumé will include your profile references and their contact details, even if the posting does not ask for them. Check that you have permission before sharing.'
+                : 'This draft will show the section and use profile wording for missing or blank entries. Existing wording stays. Matching items will leave the omitted list.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add to draft'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && current()) {
+        request = {
+          'revision': result.revision,
+          'section': key,
+          'confirm': true,
+        };
+      }
+    } catch (e) {
+      if (current()) {
+        setState(
+          () => problem = e is LiveError
+              ? e.message
+              : 'Could not load profile sections.',
+        );
+      }
+    } finally {
+      if (mounted && busy) setState(() => busy = false);
+    }
+    if (request != null && current()) await send(request);
+  }
+
   Future<void> send(Json body) async {
     if (busy || !widget.writable || !active) return;
     setState(() {
@@ -95,12 +186,24 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     });
     try {
       widget.onWrite?.call();
-      await widget.api.saveResumeSection(
-        widget.device,
-        widget.profile,
-        body,
-        application: widget.application,
-      );
+      if (body['confirm'] == true) {
+        if (!widget.addSection || widget.application == null) {
+          throw const FormatException();
+        }
+        await widget.api.addDraftSection(
+          widget.device,
+          widget.profile,
+          widget.application!,
+          body,
+        );
+      } else {
+        await widget.api.saveResumeSection(
+          widget.device,
+          widget.profile,
+          body,
+          application: widget.application,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -109,7 +212,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
             [400, 401, 403, 404, 409, 413, 422].contains(e.status)) {
           pending = null;
           problem = e.status == 409
-              ? 'The layout changed. Reload before making another change.'
+              ? body['confirm'] == true
+                    ? 'The profile or draft changed, or another edit is in progress. Reload before adding the section.'
+                    : 'The layout changed. Reload before making another change.'
               : e.message;
         } else {
           problem =
@@ -350,6 +455,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                               ? 'This draft follows the base résumé. Changes here apply only to this draft.'
                               : 'This draft has its own section layout.',
                         ),
+                        if (widget.writable && widget.addSection)
+                          OutlinedButton.icon(
+                            onPressed: editable && drafts.isEmpty
+                                ? addFromProfile
+                                : null,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add from profile'),
+                          ),
                         if (widget.writable && !state.followsBase!)
                           OutlinedButton(
                             onPressed: editable && drafts.isEmpty

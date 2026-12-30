@@ -37,9 +37,24 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 	}
 	delete(env, "DOSSIER_GO_THEME_LIBRARY")
 	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
-	if cfg, err := parse(); err != nil || !cfg.DraftSections || cfg.DraftAppearance || cfg.ResumeSections {
+	if cfg, err := parse(); err != nil || !cfg.DraftSections || cfg.DraftAppearance || cfg.ResumeSections || cfg.DraftSectionAdditions {
 		t.Fatal("independent draft sections flag", err)
 	}
+	env["DOSSIER_GO_DRAFT_SECTION_ADDITIONS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("additions without document writes")
+	}
+	env["DOSSIER_GO_DOCUMENT_WRITES"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.DraftSectionAdditions {
+		t.Fatal("section additions", err)
+	}
+	delete(env, "DOSSIER_GO_DRAFT_SECTIONS")
+	if _, err := parse(); err == nil {
+		t.Fatal("additions without draft sections")
+	}
+	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
+	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
+	delete(env, "DOSSIER_GO_DRAFT_SECTION_ADDITIONS")
 	delete(env, "DOSSIER_GO_STANDALONE")
 	if _, err := parse(); err == nil {
 		t.Fatal("draft sections outside standalone mode")

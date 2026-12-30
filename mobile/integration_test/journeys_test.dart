@@ -571,6 +571,17 @@ void main() {
         await tap(t, find.text('Document conversation'));
         await wait(t, find.text('Shortened all three.'));
         expect(await whole.readAll(), isEmpty);
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.text('Draft sections'));
+        await tap(t, find.text('Add from profile'));
+        await tap(t, find.text('Certifications'));
+        await tap(t, find.text('Add to draft'));
+        await wait(t, find.text('Certifications'));
+        await t.pageBack();
+        await settle(t);
+        await tap(t, find.text('Resume'));
+        await wait(t, find.text('Accessibility Specialist').first);
       },
     );
     return;

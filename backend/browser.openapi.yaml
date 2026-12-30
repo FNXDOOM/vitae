@@ -28,6 +28,9 @@ info:
     Requirements checks require DOSSIER_GO_REQUIREMENTS and Web document AI.
     GET /api/mobile/v1/applications/{id}/requirements-check uses the original
     session and request key. Read the resulting match from activity.
+    Draft section additions use GET and POST /api/mobile/v1/applications/{id}/draft-section-additions
+    with the active browser session. Confirm the section and choices revision.
+    POST requires documents.sections.add and an idempotency key.
     Personal-token jobs and unit regeneration remain native-only.
 paths:
   /:

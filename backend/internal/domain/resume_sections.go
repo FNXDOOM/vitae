@@ -29,3 +29,21 @@ type ResumeSectionEdit struct {
 	Section  string `json:"section,omitempty"`
 	Title    string `json:"title,omitempty"`
 }
+
+type DraftSectionChoice struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+type DraftSectionChoices struct {
+	ProfileID     string               `json:"profileId"`
+	ApplicationID string               `json:"applicationId"`
+	Revision      string               `json:"revision"`
+	Choices       []DraftSectionChoice `json:"choices"`
+}
+
+type DraftSectionAddition struct {
+	Revision string `json:"revision"`
+	Section  string `json:"section"`
+	Confirm  bool   `json:"confirm"`
+}

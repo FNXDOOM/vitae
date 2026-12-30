@@ -59,6 +59,15 @@ func mustJSON(value any) []byte {
 	return data
 }
 
+// ProfileResumeUnits formats profile wording locally, without a provider.
+func ProfileResumeUnits(raw json.RawMessage, language string) ([]domain.DocumentUnit, error) {
+	profile, err := ParseProfile(raw)
+	if err != nil {
+		return nil, err
+	}
+	return profileUnitValues(profile, language), nil
+}
+
 func profileUnitValues(profile *Profile, language string) []domain.DocumentUnit {
 	labelsFor := languageLabelsFor(language)
 	heading := func(key, fallback string) string {

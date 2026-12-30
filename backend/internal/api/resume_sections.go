@@ -4,8 +4,55 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/FNXDOOM/vitae/backend/internal/ai"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
+
+func (s *Server) sectionAdditionsEnabled() bool {
+	return s.config.Standalone && s.config.DraftSections && s.config.GoDocumentWrites && s.config.DraftSectionAdditions
+}
+
+func (s *Server) draftSectionAdditions(w http.ResponseWriter, r *http.Request) {
+	if !s.sectionAdditionsEnabled() {
+		w.WriteHeader(404)
+		return
+	}
+	q, ok := positionQuery(r, false)
+	app, profile := r.PathValue("id"), q.Get("profileId")
+	if !ok || !mobileResourceID.MatchString(app) || !mobileResourceID.MatchString(profile) {
+		s.writeValidationError(w, r, map[string]string{"profileId": "Choose an application and profile."})
+		return
+	}
+	var edit *domain.DraftSectionAddition
+	var key string
+	if r.Method == http.MethodPost {
+		var fields domain.JSONObject
+		if e := s.decodeJSON(w, r, &fields, 2048); e != nil {
+			s.writeAPIError(w, r, *e)
+			return
+		}
+		keys := r.Header.Values("Idempotency-Key")
+		edit = &domain.DraftSectionAddition{Confirm: true}
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || len(fields) != 3 || string(fields["confirm"]) != "true" || json.Unmarshal(fields["section"], &edit.Section) != nil || edit.Section == "" || json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) {
+			s.writeValidationError(w, r, map[string]string{"section": "Confirm one profile section and its revision."})
+			return
+		}
+		key = keys[0]
+	}
+	result, replay, err := s.store.DraftSectionAdditions(r.Context(), identityFrom(r).ID, profile, app, key, edit, s.now().UTC(), ai.ProfileResumeUnits)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	if edit == nil {
+		s.writeJSON(w, r, 200, result)
+		return
+	}
+	if replay {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	w.WriteHeader(204)
+}
 
 func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 	q, ok := positionQuery(r, false)

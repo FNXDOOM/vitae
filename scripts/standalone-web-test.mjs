@@ -172,6 +172,7 @@ try {
   await page.getByLabel("Classic", { exact: true }).click({ timeout: 10000 });
   const [appearance] = await Promise.all([
     page.waitForResponse(res => res.url().includes("/web-style/draft-appearance?") && res.request().method() === "POST"),
+    synced(),
     click("Save appearance"),
   ]);
   if (appearance.status() !== 204 || !appearance.request().headers()["idempotency-key"]) {
@@ -249,6 +250,19 @@ try {
     throw Error(`Reply undo failed: ${undo.status()}`);
   }
   await page.getByRole("button", { name: /Resume.*7 versions/s }).waitFor({ timeout: 10000 });
+  await click("Draft sections");
+  const additions = method => page.waitForResponse(res => res.url().includes("/web-style/draft-section-additions?") && res.request().method() === method);
+  const [preview] = await Promise.all([additions("GET"), click("Add from profile")]);
+  const selection = await preview.json();
+  const certificate = selection.choices.find(item => item.key === "certifications");
+  if (!certificate || JSON.stringify(selection).includes("Accessibility Specialist")) throw Error("Invalid section preview");
+  await page.getByText(certificate.name, { exact: true }).click({ timeout: 10000 });
+  const [added] = await Promise.all([additions("POST"), click("Add to draft")]);
+  const addition = JSON.parse(added.request().postData());
+  if (added.status() !== 204 || addition.section !== certificate.key || !addition.confirm || addition.revision !== selection.revision ||
+      !added.request().headers()["idempotency-key"] || !added.request().headers()["x-vitae-web-session"]) throw Error("Profile section addition failed");
+  await Promise.all([synced(), click("Back")]);
+  await page.getByRole("button", { name: /Resume.*8 versions/s }).waitFor({ timeout: 10000 });
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
   await click("Agent drafts");

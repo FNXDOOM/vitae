@@ -17,6 +17,57 @@ typedef ResumeSections = ({
 });
 
 extension LiveResumeSections on LiveApi {
+  Future<({String revision, Map<String, String> choices})> draftSectionChoices(
+    Device device,
+    String profile,
+    String app,
+  ) async {
+    final data = await _request(
+      'GET',
+      'applications/${Uri.encodeComponent(app)}/draft-section-additions',
+      device: device,
+      query: {'profileId': profile},
+      expectedStatuses: {200},
+    );
+    _expectProjectionFields(data, {
+      'profileId',
+      'applicationId',
+      'revision',
+      'choices',
+    });
+    final revision = _requiredProjectionString(data, 'revision');
+    if (data['profileId'] != profile ||
+        data['applicationId'] != app ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(revision) ||
+        data['choices'] is! List) {
+      throw const FormatException('Invalid profile section choices.');
+    }
+    final choices = <String, String>{};
+    for (final row in data['choices'] as List) {
+      if (row is! Json) throw const FormatException('Invalid section.');
+      _expectProjectionFields(row, {'key', 'name'});
+      final key = _requiredProjectionString(row, 'key');
+      if (choices.containsKey(key) || key.length > 100) {
+        throw const FormatException('Invalid section key.');
+      }
+      choices[key] = _requiredProjectionString(row, 'name');
+    }
+    return (revision: revision, choices: choices);
+  }
+
+  Future<void> addDraftSection(
+    Device device,
+    String profile,
+    String app,
+    Json body,
+  ) => _saveDraftPreference(
+    device,
+    profile,
+    app,
+    'draft-section-additions',
+    body,
+  );
+
   Future<ResumeSections> resumeSections(
     Device device,
     String profile, {

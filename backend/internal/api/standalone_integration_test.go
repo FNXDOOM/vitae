@@ -412,6 +412,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.ThemeLibrary = true
 	e.server.config.DraftAppearance = true
 	e.server.config.DraftSections = true
+	e.server.config.DraftSectionAdditions = true
+	e.database.Exec(`INSERT INTO "Certification" (id,"profileId",name,"onResumes","updatedAt") VALUES ('web-cert','profile-1','Accessibility Specialist',true,?)`, decisionStamp)
 	e.server.config.ProfileCustomSections = true
 	e.server.config.CustomSectionFormat = true
 	e.server.config.GoDocumentWrites = true
@@ -484,7 +486,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	var formatted bool
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%custom-inline:custom-section-original%')
-		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=7
+		AND (SELECT COUNT(*) FROM "DocumentVersion" WHERE "documentId"='web-resume')=8
+		AND EXISTS(SELECT 1 FROM "Document" WHERE id='web-resume' AND CAST(units AS TEXT) LIKE '%Accessibility Specialist%')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'draftSectionAddition:%')=1
 		AND EXISTS(SELECT 1 FROM "ChatMessage" WHERE id='web-reply' AND undone=true)
 		AND (SELECT COUNT(*) FROM "ChatMessage" WHERE "applicationId"='web-style' AND role='AI' AND text LIKE 'I can change the resume%')=1
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE "resourceId"='web-style' AND operation LIKE 'undoMessage:%')=1

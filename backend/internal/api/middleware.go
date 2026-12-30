@@ -271,6 +271,8 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 			return !s.config.Standalone || !s.config.MessageDrafts
 		case "interview-date":
 			return !s.config.Standalone || !s.config.InterviewDate
+		case "draft-section-additions":
+			return !s.sectionAdditionsEnabled()
 		case "draft-sections":
 			return !s.config.Standalone || !s.config.DraftSections
 		case "document-restore":

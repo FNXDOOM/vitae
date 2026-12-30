@@ -59,6 +59,7 @@ func (s *Store) draftSectionState(ctx context.Context, tx *sql.Tx, appearance do
 		return state, data, err
 	}
 	data.ResumeSections = state.ResumeSections
+	state.draft = &doc
 	// Include the target of FOLLOW even when the draft owns its current order.
 	encoded, err := json.Marshal([]any{appearance.Revision, base, state.raw, data})
 	if err != nil {

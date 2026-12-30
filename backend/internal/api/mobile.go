@@ -337,6 +337,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	if s.config.Standalone && s.config.DraftSections {
 		allowed["documents.sections.read"] = true
 		allowed["documents.sections.change"] = !identity.ReadOnly
+		if s.sectionAdditionsEnabled() {
+			allowed["documents.sections.add"] = !identity.ReadOnly
+		}
 	}
 	if s.config.Standalone && s.config.DraftAppearance {
 		allowed["documents.appearance.read"] = true

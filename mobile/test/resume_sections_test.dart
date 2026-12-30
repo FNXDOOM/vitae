@@ -29,6 +29,88 @@ Json layout() => {
 };
 
 void main() {
+  testWidgets(
+    'adding references requires consent and retries the original request',
+    (tester) async {
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        origin,
+        client: MockClient((r) async {
+          if (r.url.path.endsWith('/draft-sections')) {
+            return http.Response(
+              jsonEncode({
+                ...layout(),
+                'applicationId': 'draft',
+                'followsBase': true,
+              }),
+              200,
+            );
+          }
+          expect(
+            r.url.path,
+            '/api/mobile/v1/applications/draft/draft-section-additions',
+          );
+          expect(r.url.queryParameters, {'profileId': 'p'});
+          if (r.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'applicationId': 'draft',
+                'profileId': 'p',
+                'revision': 'b' * 64,
+                'choices': [
+                  {'key': 'references', 'name': 'References'},
+                ],
+              }),
+              200,
+            );
+          }
+          writes.add(r);
+          return http.Response('', writes.length == 1 ? 503 : 204);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResumeSectionsScreen(
+            api: api,
+            device: device,
+            profile: 'p',
+            application: 'draft',
+            name: 'Example',
+            writable: true,
+            addSection: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Add from profile');
+      await tap('References');
+      expect(find.textContaining('contact details'), findsOneWidget);
+      await tap('Cancel');
+      expect(writes, isEmpty);
+      await tap('Add from profile');
+      await tap('References');
+      await tap('Add to draft');
+      expect(jsonDecode(writes.single.body), {
+        'revision': 'b' * 64,
+        'section': 'references',
+        'confirm': true,
+      });
+      await tap('Retry same change');
+      expect(writes.length, 2);
+      expect(writes.last.body, writes.first.body);
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.last.headers['Idempotency-Key'],
+        writes.first.headers['Idempotency-Key'],
+      );
+    },
+  );
   test(
     'draft section projection must match both application and profile',
     () async {

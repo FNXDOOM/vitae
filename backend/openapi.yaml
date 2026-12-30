@@ -3388,6 +3388,68 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/mobile/v1/applications/{id}/draft-section-additions:
+    parameters:
+      - { $ref: '#/components/parameters/ApplicationID' }
+      - { $ref: '#/components/parameters/ProfileIDQueryRequired' }
+    get:
+      operationId: draftSectionChoices
+      summary: List available profile sections for an unsent résumé
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Section identifiers and headings only. Drafts with an independent profile return no choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [applicationId, profileId, revision, choices]
+                properties:
+                  applicationId: { type: string }
+                  profileId: { type: string }
+                  revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name]
+                      properties:
+                        key: {type: string, maxLength: 100}
+                        name: {type: string}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    post:
+      operationId: addDraftSection
+      summary: Confirm one profile section for an unsent résumé
+      description: Requires documents.sections.add. Use the revision from the choices response. References include contact details. Preserve the original request key and body on retry.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [section, revision, confirm]
+              properties:
+                section: {type: string, minLength: 1, maxLength: 100}
+                revision: {type: string, pattern: '^[a-f0-9]{64}$'}
+                confirm: {type: boolean, enum: [true]}
+      responses:
+        '204': { description: 'Applied or replayed. Reload the layout, document and history.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/mobile/v1/applications/{id}/draft-sections:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }

@@ -136,6 +136,14 @@ After a lost response use **Retry same change** before closing, or reopen and ch
 
 On PostgreSQL, draft appearance and section edits can return a conflict while another transaction writes jobs, generation attempts or mail deliveries, even for another application. Reopen the draft and check the saved layout before editing again. Reads remain available.
 
+### Add a section from the profile
+
+`DOSSIER_GO_DRAFT_SECTION_ADDITIONS=true` requires draft sections and `DOSSIER_GO_DOCUMENT_WRITES=true`. On a writable connection open **Draft sections → Add from profile**, select a heading and confirm **Add to draft**. This uses local profile wording without a provider. Only live, unsent drafts are eligible. Keep the previous editor for sent copies and applications with their own saved profiles.
+
+Existing nonblank wording stays in place. Missing or blank entries use the profile version. The operation clears matching omissions and unhides the section. It keeps the inherited layout unless a visibility change or references override requires a local layout. **References** includes contact details even when the posting does not request them. Review the PDF before sharing. Profile edits can change reference details on a live draft.
+
+The choices revision covers the profile, current layout, document and latest version. If it expires, reload and confirm again. For an uncertain response use **Retry same change** on the original connection. Content changes create document history. Layout visibility remains a separate setting. To roll back, disable the additions flag and restart. Preserve documents, versions, layout and receipts.
+
 ## Saved draft appearance
 
 Enable `DOSSIER_GO_DRAFT_APPEARANCE=true` in standalone mode to expose **Draft appearance** in the documents view. This setting works independently of PDF rendering and temporary styles. `documents.appearance.read` includes read-only pairings. `documents.appearance.change` requires a writable pairing or a scoped browser session. The catalog includes installation-wide custom theme names.

@@ -113,39 +113,37 @@ func resumeOrder(saved, custom []string) []string {
 	return result
 }
 
-// Units determine inclusion and order, even when the profile has since
-// changed its defaults. References alone come directly from the profile.
-func (doc *DocumentRenderContext) resumeEntries() map[string][]ResumeEntry {
-	profile := &doc.Profile
-	type target struct {
-		key, id   string
-		skills    []string
-		needsText bool
-	}
-	targets := map[string]target{}
+type resumeTarget struct {
+	key, id   string
+	skills    []string
+	needsText bool
+}
+
+func (profile *snapshotProfile) resumeTargets() map[string]resumeTarget {
+	targets := map[string]resumeTarget{}
 	for _, entry := range profile.Experience {
 		key := "experience"
 		if entry.Volunteering {
 			key = "volunteering"
 		}
-		targets["experience:"+entry.ID] = target{key, entry.ID, entry.SkillIDs, false}
+		targets["experience:"+entry.ID] = resumeTarget{key, entry.ID, entry.SkillIDs, false}
 	}
 	for _, entry := range profile.Projects {
-		targets["project:"+entry.ID] = target{"projects", entry.ID, entry.SkillIDs, false}
+		targets["project:"+entry.ID] = resumeTarget{"projects", entry.ID, entry.SkillIDs, false}
 	}
 	for _, entry := range profile.Education {
-		targets["education:"+entry.ID] = target{key: "education", id: entry.ID}
+		targets["education:"+entry.ID] = resumeTarget{key: "education", id: entry.ID}
 	}
 	for _, entry := range profile.Certifications {
-		targets["certification:"+entry.ID] = target{key: "certifications", id: entry.ID, needsText: true}
+		targets["certification:"+entry.ID] = resumeTarget{key: "certifications", id: entry.ID, needsText: true}
 	}
 	for _, entry := range profile.Publications {
-		targets["publication:"+entry.ID] = target{key: "publications", id: entry.ID, needsText: true}
+		targets["publication:"+entry.ID] = resumeTarget{key: "publications", id: entry.ID, needsText: true}
 	}
 	for _, section := range profile.CustomSections {
 		key := "custom:" + section.ID
 		if section.Format == "INLINE" {
-			targets["custom-inline:"+section.ID] = target{key: key}
+			targets["custom-inline:"+section.ID] = resumeTarget{key: key}
 			continue
 		}
 		prefix := "custom-entry:"
@@ -153,9 +151,17 @@ func (doc *DocumentRenderContext) resumeEntries() map[string][]ResumeEntry {
 			prefix = "custom-line:"
 		}
 		for _, item := range section.Items {
-			targets[prefix+item.ID] = target{key: key, id: item.ID, needsText: section.Format == "LINES"}
+			targets[prefix+item.ID] = resumeTarget{key: key, id: item.ID, needsText: section.Format == "LINES"}
 		}
 	}
+	return targets
+}
+
+// Units determine inclusion and order, even when the profile has since
+// changed its defaults. References alone come directly from the profile.
+func (doc *DocumentRenderContext) resumeEntries() map[string][]ResumeEntry {
+	profile := &doc.Profile
+	targets := profile.resumeTargets()
 	rows := map[string][]ResumeEntry{}
 	if doc.Layout.IncludeReferences {
 		for _, ref := range profile.References {

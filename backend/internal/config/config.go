@@ -64,6 +64,7 @@ type Config struct {
 	ThemeLibrary                  bool
 	DraftAppearance               bool
 	DraftSections                 bool
+	DraftSectionAdditions         bool
 	PDFChromium                   string
 	PDFStyles                     bool
 	Positions                     bool
@@ -207,6 +208,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_THEME_LIBRARY":           &configuration.ThemeLibrary,
 		"DOSSIER_GO_DRAFT_APPEARANCE":        &configuration.DraftAppearance,
 		"DOSSIER_GO_DRAFT_SECTIONS":          &configuration.DraftSections,
+		"DOSSIER_GO_DRAFT_SECTION_ADDITIONS": &configuration.DraftSectionAdditions,
 		"DOSSIER_GO_DRAFT_PARTS":             &configuration.DraftParts,
 		"DOSSIER_GO_UNDO_REWRITE":            &configuration.UndoRewrite,
 		"DOSSIER_GO_DOCUMENT_RESTORE":        &configuration.DocumentRestore,
@@ -348,6 +350,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.DraftSections && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_DRAFT_SECTIONS requires standalone mode")
+	}
+	if configuration.DraftSectionAdditions && (!configuration.Standalone || !configuration.GoDocumentWrites || !configuration.DraftSections) {
+		problems = append(problems, "DOSSIER_GO_DRAFT_SECTION_ADDITIONS requires standalone draft sections and document writes")
 	}
 	if configuration.DraftParts && (!configuration.Standalone || !configuration.GoDocumentWrites) {
 		problems = append(problems, "DOSSIER_GO_DRAFT_PARTS requires standalone mode and DOSSIER_GO_DOCUMENT_WRITES")

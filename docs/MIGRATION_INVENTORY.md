@@ -1,8 +1,8 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 120 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 122 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-103 of 297 operations have no mapped Go path. 194 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+102 of 297 operations have no mapped Go path. 195 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -47,7 +47,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| addApplicationSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | — | — | Gap |
+| addApplicationSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-section-additions | resume_sections | Partial: application-view.tsx → Add from profile for live unsent drafts only. DOSSIER_GO_DRAFT_SECTION_ADDITIONS. TestDraftSectionAdditions, TestStandaloneFlutterHTTPS. Retain frozen, application-owned and sent copy behavior. |
 | addInterviewRound | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | addLetterParagraph | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | TestStandaloneDocumentParts + TestStandaloneDocumentPartsGroups (DOSSIER_GO_DRAFT_PARTS; unsent drafts, including displayed frame defaults; moves one place) |
 | addMatchSkill | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivitySkill |
