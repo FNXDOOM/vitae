@@ -89,6 +89,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.SentProfileSync = true
 	e.server.config.SentCustomSections, e.server.config.SentCustomItems = true, true
 	e.server.config.SentEntrySkills = true
+	e.server.config.SentSections = true
 	e.server.config.SentEntries, e.server.config.SentProfilePush = true, true
 	db.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"sentAt",frozen,"createdAt","updatedAt")
 		VALUES ('sent-edit','profile-1','Designer','Archive Studio','Designer','SENT',?,`+db.JSONPlaceholder()+`,?,?)`, decisionStamp, savedRoleWithSkill(), decisionStamp, decisionStamp)
@@ -120,7 +121,7 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	var private bool
-	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='sent-edit' AND CAST(sections AS TEXT) LIKE '%"experience:1"%[]%')`).Scan(&private); err != nil || !private {
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='sent-edit' AND CAST(sections AS TEXT) LIKE '%"experience:1"%[]%' AND CAST(sections AS TEXT) LIKE '%ADDRESS%')`).Scan(&private); err != nil || !private {
 		t.Fatal("missing saved skill override", err)
 	}
 	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='sent-resume' AND CAST(units AS TEXT) LIKE '%First panel%' AND CAST(units AS TEXT) LIKE '%Second panel%')

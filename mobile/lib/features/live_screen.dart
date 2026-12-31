@@ -555,7 +555,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           item.stage == DossierStage.draft &&
           item.sentAt == null &&
           _capabilities['documents.sections.read'] == true,
-      changeSections: _capabilities['documents.sections.change'] == true,
+      changeSections: item.sentAt != null
+          ? _capabilities['documents.sentCopy.sections'] == true
+          : _capabilities['documents.sections.change'] == true,
       addSection: _capabilities['documents.sections.add'] == true,
       createSection: item.sentAt != null
           ? _capabilities['documents.sentCopy.createSection'] == true
@@ -570,7 +572,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               edit: _capabilities['documents.sentCopy.edit'] == true,
               skills: _capabilities['documents.sentCopy.entrySkills'] == true,
               sync: _capabilities['documents.sentCopy.syncProfile'] == true,
-              combined: false,
+              combined:
+                  _capabilities['documents.sentCopy.editEntryWithSkills'] ==
+                  true,
               pull: _capabilities['documents.sentCopy.pullEntry'] == true,
               push: _capabilities['documents.sentCopy.pushEntry'] == true,
             )

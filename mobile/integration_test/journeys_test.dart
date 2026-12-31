@@ -523,21 +523,37 @@ void main() {
         await settle(t);
         await tap(t, find.byTooltip('Close documents'));
         await tap(t, find.text('Archive Studio'));
+        debugPrint('Windows journey: opening saved résumé layout');
         await tap(t, find.text('Edit sent copy'));
-        await tap(t, find.text('Choose entry skills'));
-        await tap(t, find.text('Skills: Role'));
-        await tap(t, find.text('Hide all skills'));
-        await tap(t, find.text('Save skills'));
-        await wait(t, find.text('Sent copy updated. Nothing was resent.'));
+        await tap(t, find.text('Saved résumé layout'));
+        await tap(t, find.text('Print link addresses'));
+        await tap(t, find.text('Update layout'));
+        await wait(t, find.text('Print link addresses'));
+        expect(
+          t
+              .widget<SwitchListTile>(
+                find.widgetWithText(SwitchListTile, 'Print link addresses'),
+              )
+              .value,
+          isTrue,
+        );
+        debugPrint('Windows journey: saved layout reloaded');
+        await t.pageBack();
+        await settle(t);
+        debugPrint('Windows journey: editing saved role and linked skills');
         await tap(t, find.text('Edit entry details'));
         await tap(t, find.text('Experience: Role'));
         await t.enterText(
           find.byKey(const ValueKey('draft-role')),
           'Corrected role',
         );
+        await tap(t, find.text('Edit linked skills'));
+        await tap(t, find.text('Hide all skills'));
+        await tap(t, find.text('Use selection'));
         await tap(t, find.text('Review details'));
         await tap(t, find.text('Save details'));
         await wait(t, find.text('Sent copy updated. Nothing was resent.'));
+        debugPrint('Windows journey: combined edit saved');
         await tap(t, find.text('Add a résumé entry'));
         await tap(t, find.text('Publications'));
         await t.enterText(
@@ -557,6 +573,7 @@ void main() {
         await tap(t, find.text('Apply sync'));
         await wait(t, find.text('Sent copy updated. Nothing was resent.'));
         await tap(t, find.text('New section for this copy'));
+        debugPrint('Windows journey: creating saved section');
         await t.enterText(
           find.byKey(const ValueKey('custom-title')),
           'Archive panels',

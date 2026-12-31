@@ -29,6 +29,81 @@ Json layout() => {
 };
 
 void main() {
+  testWidgets(
+    'Saved layout requires consent and retries only the confirmed change',
+    (t) async {
+      final writes = <http.Request>[];
+      final api = LiveApi(
+        origin,
+        client: MockClient((r) async {
+          expect(r.url.path, '/api/mobile/v1/applications/saved/sent-sections');
+          if (r.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                ...layout(),
+                'applicationId': 'saved',
+                'followsBase': false,
+                'addresses': writes.length == 2,
+              }),
+              200,
+            );
+          }
+          writes.add(r);
+          return http.Response('', writes.length == 1 ? 503 : 204);
+        }),
+      );
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          home: ResumeSectionsScreen(
+            api: api,
+            device: device,
+            profile: 'p',
+            application: 'saved',
+            name: 'Example',
+            writable: true,
+            sent: true,
+            allowSentLayout: true,
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final target = find.text(label).last;
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap('Saved résumé layout');
+      expect(find.text('Use base résumé layout'), findsNothing);
+      await tap('Print link addresses');
+      await tap('Cancel');
+      expect(writes, isEmpty);
+      await tap('Print link addresses');
+      await tap('Update layout');
+      expect(jsonDecode(writes.single.body), {
+        'action': 'ADDRESS',
+        'confirm': true,
+        'revision': 'a' * 64,
+      });
+      await tap('Retry same change');
+      expect(writes.length, 2);
+      expect(writes.first.body, writes.last.body);
+      expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        writes.first.headers['Idempotency-Key'],
+        writes.last.headers['Idempotency-Key'],
+      );
+      expect(
+        t
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'Print link addresses'),
+            )
+            .value,
+        isTrue,
+      );
+    },
+  );
   for (final mode in ['skills', 'sent skills', 'draft sync', 'sent sync']) {
     final skills = mode.endsWith('skills');
     final sent = mode.startsWith('sent');
@@ -200,9 +275,15 @@ void main() {
       },
     );
   }
-  for (final combined in [false, true]) {
+  for (final (combined, sent, missingLayout) in [
+    (false, false, false),
+    (true, false, false),
+    (false, true, false),
+    (true, true, false),
+    (true, true, true),
+  ]) {
     testWidgets(
-      '${combined ? 'Combined edit' : 'Entry details'} preserves dates and excludes text on retry',
+      '${combined ? 'Combined edit' : 'Entry details'}${sent ? ' on sent copy' : ''}${missingLayout ? ' without layout' : ''} preserves dates and excludes text on retry',
       (t) async {
         final writes = <http.Request>[];
         final id = combined ? 'project:one' : 'certification:one';
@@ -233,14 +314,18 @@ void main() {
               'profileId': 'p',
               'revision': 'c' * 64,
             };
-            if (r.url.path.endsWith('/draft-sections')) {
+            if (!sent && r.url.path.endsWith('/draft-sections')) {
               return http.Response(
                 jsonEncode({...layout(), ...base, 'followsBase': true}),
                 200,
               );
             }
-            if (combined && r.url.path.endsWith('/draft-entry-skills')) {
+            if (combined &&
+                r.url.path.endsWith(
+                  sent ? '/sent-entry-skills' : '/draft-entry-skills',
+                )) {
               expect(r.method, 'GET');
+              if (missingLayout) return http.Response('', 409);
               return http.Response(
                 jsonEncode({
                   ...base,
@@ -264,7 +349,7 @@ void main() {
             }
             expect(
               r.url.path,
-              '/api/mobile/v1/applications/draft/draft-entry-details',
+              '/api/mobile/v1/applications/draft/${sent ? 'sent-entry-details' : 'draft-entry-details'}',
             );
             if (r.method == 'GET') {
               return http.Response(
@@ -296,6 +381,7 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
+              sent: sent,
               entries: (
                 add: false,
                 push: false,
@@ -326,10 +412,23 @@ void main() {
             find.byKey(const ValueKey('draft-name')),
             'College',
           );
-          await tap('Edit linked skills');
-          await tap('Hide all skills');
-          await tap('Use selection');
-          expect(find.text('Skill line hidden on this entry'), findsOneWidget);
+          if (missingLayout) {
+            expect(find.text('Edit linked skills'), findsNothing);
+          } else {
+            await tap('Edit linked skills');
+            if (sent) {
+              expect(
+                find.textContaining('overall skill visibility setting'),
+                findsOneWidget,
+              );
+            }
+            await tap('Hide all skills');
+            await tap('Use selection');
+            expect(
+              find.text('Skill line hidden on this entry'),
+              findsOneWidget,
+            );
+          }
         } else {
           expect(find.byKey(const ValueKey('draft-name')), findsNothing);
           await t.enterText(
@@ -348,9 +447,18 @@ void main() {
           'confirm': true,
           'unitId': id,
           'entry': {...fields, (combined ? 'name' : 'issuer'): 'College'},
-          if (combined) ...{'skills': [], 'skillsRevision': 'd' * 64},
+          if (combined && !missingLayout) ...{
+            'skills': [],
+            'skillsRevision': 'd' * 64,
+          },
         });
         await tap('Retry same change');
+        if (sent) {
+          expect(
+            find.text('Sent copy updated. Nothing was resent.'),
+            findsOneWidget,
+          );
+        }
         expect(writes.length, 2);
         expect(writes.first.body, writes.last.body);
         expect(writes.first.headers['Idempotency-Key'], isNotEmpty);

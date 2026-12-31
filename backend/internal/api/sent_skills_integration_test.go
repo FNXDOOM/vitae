@@ -248,4 +248,46 @@ func TestSentSkills(t *testing.T) {
 	if got := selected(preview()); !reflect.DeepEqual(got, []string{"go", "rust"}) {
 		t.Fatal("restored selection", got)
 	}
+
+	details := strings.Replace(path, "sent-entry-skills", "sent-entry-details", 1)
+	r := e.request(t, "GET", details, nil, writer)
+	if r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
+	}
+	title := decodeBody[domain.DraftSectionChoices](t, r)
+	fields := title.Choices[0].Fields
+	fields["role"] = json.RawMessage(`"Lead"`)
+	both := bodyWith(title.Revision, []string{})
+	both["entry"], both["skillsRevision"] = fields, title.Revision
+	post(details, "wrong-preview", both, 409, false)
+	both["skillsRevision"] = preview().Revision
+	c.SentEntrySkills = false
+	c.DraftEntrySkills, c.DraftSections = true, true
+	post(details, "disabled-combined", both, 400, false)
+	c.SentEntrySkills = true
+	c.DraftEntrySkills, c.DraftSections = false, false
+	_, previous, _ := resumeState(t, e)
+	post(details, "combined", both, 204, false)
+	post(details, "combined", both, 204, true)
+	updated, history, undo := resumeState(t, e)
+	role := func() string {
+		t.Helper()
+		r := e.request(t, "GET", details, nil, writer)
+		if r.Code != 200 {
+			t.Fatal(r.Code, r.Body)
+		}
+		return string(decodeBody[domain.DraftSectionChoices](t, r).Choices[0].Fields["role"])
+	}
+	if len(history) != len(previous)+1 || role() != `"Lead"` ||
+		updated.Units[1].Text != before.Units[1].Text || !reflect.DeepEqual(selected(preview()), []string{}) {
+		t.Fatal("combined edit did not save both in one version", updated.Units)
+	}
+	undo["change"] = map[string]string{"operation": "restore", "versionId": previous[0].ID}
+	if r := postResume(t, e, token, "restore-sent-combined", undo); r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
+	}
+	restored, _, _ := resumeState(t, e)
+	if role() != `"Designer"` || !reflect.DeepEqual(restored.Units, before.Units) || !reflect.DeepEqual(selected(preview()), []string{"go", "rust"}) {
+		t.Fatal("combined restore")
+	}
 }

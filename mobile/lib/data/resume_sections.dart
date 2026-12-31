@@ -415,12 +415,14 @@ extension LiveResumeSections on LiveApi {
     Device device,
     String profile, {
     String? application,
+    bool sentLayout = false,
   }) async {
+    if (sentLayout && application == null) throw const FormatException();
     final data = await _request(
       'GET',
       application == null
           ? 'profile/resume-sections'
-          : 'applications/${Uri.encodeComponent(application)}/draft-sections',
+          : 'applications/${Uri.encodeComponent(application)}/${sentLayout ? 'sent' : 'draft'}-sections',
       device: device,
       query: {'profileId': profile},
       expectedStatuses: {200},
@@ -438,6 +440,7 @@ extension LiveResumeSections on LiveApi {
     final split = _requiredProjectionBool(data, 'split');
     if (data['profileId'] != profile ||
         data['applicationId'] != application ||
+        sentLayout && data['followsBase'] != false ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(revision) ||
         data['rows'] is! List) {
       throw const FormatException('Invalid section layout.');
@@ -488,13 +491,22 @@ extension LiveResumeSections on LiveApi {
     String profile,
     Json body, {
     String? application,
-  }) => application == null
-      ? _saveResumePreference(device, profile, 'resume-sections', body)
-      : _saveDraftPreference(
-          device,
-          profile,
-          application,
-          'draft-sections',
-          body,
-        );
+    bool sentLayout = false,
+  }) {
+    if (sentLayout &&
+        (application == null ||
+            body['confirm'] != true ||
+            body['action'] == 'FOLLOW')) {
+      throw const FormatException();
+    }
+    return application == null
+        ? _saveResumePreference(device, profile, 'resume-sections', body)
+        : _saveDraftPreference(
+            device,
+            profile,
+            application,
+            sentLayout ? 'sent-sections' : 'draft-sections',
+            body,
+          );
+  }
 }

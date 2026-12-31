@@ -29,6 +29,7 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
       choice,
       embedded: true,
       initial: selection,
+      sent: widget.sent,
     );
     if (!mounted || selected == null) return;
     final original = choice.fields!['selected'] as List;
@@ -134,6 +135,8 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
         content: Text(
           save && widget.sent && !editing
               ? 'Add this entry to the saved copy only? Hidden sections stay hidden. The shared profile stays unchanged and nothing will be resent.'
+              : save && widget.sent && selection != null
+              ? 'Save the entry details and skill selection together on this copy? Your shared profile stays unchanged. Nothing will be resent.'
               : save && widget.sent
               ? 'Save these details on the sent copy? The résumé wording, delivery settings and shared profile stay unchanged. Nothing will be resent.'
               : save && selection != null

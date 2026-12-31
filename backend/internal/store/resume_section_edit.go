@@ -14,10 +14,11 @@ import (
 
 type sectionState struct {
 	domain.ResumeSections
-	prefs  profilePreferences
-	layout snapshotSectionLayout
-	raw    map[string]json.RawMessage
-	draft  *DocumentRenderContext
+	prefs       profilePreferences
+	layout      snapshotSectionLayout
+	raw         map[string]json.RawMessage
+	draft       *DocumentRenderContext
+	skillsScope string
 }
 
 // Use the same content and column assignments as the base PDF. Never expose

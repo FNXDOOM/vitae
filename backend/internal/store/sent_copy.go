@@ -12,19 +12,19 @@ import (
 
 // The saved copy is authoritative. Only explicit transfers consult the live
 // profile, and never as a fallback for an incomplete delivery snapshot.
-func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
+func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation, layout *sentLayout) (domain.DraftSectionChoices, bool, error) {
 	var out domain.DraftSectionChoices
 	var replay bool
 	var locks transactionLocks
 	var binding, operation string
 	action := op.SentAction()
 	custom := action == domain.CreateSection || action == domain.AddCustomItem
-	if action == "" {
+	if action == "" && layout == nil {
 		return out, false, ErrValidation
 	}
 	if edit != nil {
-		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" ||
-			action != domain.SyncProfile && action != domain.EntrySkills && edit.Selection != nil ||
+		if !edit.Confirm || edit.UseProfile || action != domain.EditEntry && edit.SkillsRevision != "" ||
+			action != domain.SyncProfile && action != domain.EntrySkills && action != domain.EditEntry && edit.Selection != nil ||
 			op == domain.SentHeader && (edit.Header == nil || !validDraftHeader(*edit.Header)) ||
 			(edit.Custom != nil) != custom ||
 			custom && !validDraftCustomSection(*edit.Custom, edit.Section, action) ||
@@ -37,7 +37,15 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 			return out, false, err
 		}
 		locks = s.lockSectionAddition
+	} else if layout != nil && layout.edit != nil {
+		var err error
+		binding, operation, err = writeReceipt(token, profile, app, key, string(op), *layout.edit)
+		if err != nil {
+			return out, false, err
+		}
+		locks = s.lockSectionAddition
 	}
+	write := locks != nil
 	err := s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
 		replay = false
 		out = domain.DraftSectionChoices{ApplicationID: app, ProfileID: profile, Choices: []domain.DraftSectionChoice{}}
@@ -45,7 +53,7 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		r := &w.request
 		r.ProfileID, r.ApplicationID, r.Kind = profile, app, domain.DocumentKindResume
 		lock := ""
-		if edit != nil {
+		if write {
 			if s.dialect == DialectPostgres {
 				lock = " FOR UPDATE OF a,d"
 			} else if _, err := w.exec(`UPDATE "Application" SET id=id WHERE id=? AND "profileId"=?`, app, profile); err != nil {
@@ -65,10 +73,10 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if err != nil {
 			return notFoundOrWrap("sent résumé", err)
 		}
-		if err := s.requireActiveToken(ctx, tx, token, now, edit != nil); err != nil {
+		if err := s.requireActiveToken(ctx, tx, token, now, write); err != nil {
 			return err
 		}
-		if edit != nil {
+		if write {
 			replay, err = s.bindMobileReceipt(ctx, tx, token, binding, operation, app, now)
 			if err != nil || replay {
 				return err
@@ -81,7 +89,7 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if !valid {
 			return ErrConflict
 		}
-		if op == domain.SentSync {
+		if op == domain.SentSync || layout != nil {
 			// Compare printed details using only this application's layout.
 			doc.today = now
 			if theme != nil {
@@ -114,10 +122,10 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		}
 		r.ExpectedApplicationRevision, r.ExpectedDocumentRevision = w.appRevision.Time, w.docRevision.Time
 		scope := []any{op, app, profile, r.DocumentID, sent.Time, doc.Language, w.sections.Raw}
-		if op == domain.SentSync {
+		if op == domain.SentSync || layout != nil {
 			scope = append(scope, follow)
 		}
-		if custom {
+		if custom || layout != nil {
 			scope = append(scope, w.appRevision.Time, w.docRevision.Time, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw)
 		}
 		raw, err := json.Marshal(scope)
@@ -125,6 +133,9 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 			return err
 		}
 		revision := auth.HashToken(string(raw))
+		if layout != nil {
+			return layout.apply(&w, &doc, revision)
+		}
 		if custom {
 			out.Revision = revision
 			return w.customSectionEdit(&doc, action, edit, &out)
@@ -133,11 +144,20 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 			return w.draftHeader(doc.Profile, revision, head, edit, &out)
 		}
 		state := sectionState{draft: &doc}
-		if action == domain.EntrySkills {
+		if action == domain.EntrySkills || edit != nil && edit.SkillsRevision != "" {
 			// Never materialize a live profile layout on a sent résumé.
 			state.layout, valid = validSnapshotSectionLayoutJSON(w.sections.Raw)
 			if !valid {
 				return ErrConflict
+			}
+			if action == domain.EditEntry {
+				// Rebuild the separate skill preview's original namespace.
+				scope[0] = domain.SentEntrySkills
+				raw, err := json.Marshal(scope)
+				if err != nil {
+					return err
+				}
+				state.skillsScope = auth.HashToken(string(raw))
 			}
 		}
 		return w.draftEntry(state, revision, head, format, action, edit, &out)

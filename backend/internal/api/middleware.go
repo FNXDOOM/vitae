@@ -279,6 +279,8 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 			return !s.entryEnabled(s.config.DraftProfileSync)
 		case "sent-custom-sections":
 			return !s.sentCopyEnabled() || !s.config.SentCustomSections
+		case "sent-sections":
+			return !s.sentCopyEnabled() || !s.config.SentSections
 		case "sent-entry-skills":
 			return !s.sentCopyEnabled() || !s.config.SentEntrySkills
 		case "sent-custom-items":

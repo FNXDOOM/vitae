@@ -1590,6 +1590,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
     final generation = _scopeGeneration;
     final owner = widget.isScopeCurrent;
     final sent = widget.sentCopy;
+    final sentLayout = sent && widget.changeSections;
     final writable = sent || widget.changeSections;
     final add = widget.addSection;
     final create = widget.createSection;
@@ -1600,7 +1601,9 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
         generation == _scopeGeneration &&
         (owner?.call() ?? true) &&
         widget.sentCopy == sent &&
-        (sent || widget.sections && widget.changeSections == writable) &&
+        (sent
+            ? widget.changeSections == sentLayout
+            : widget.sections && widget.changeSections == writable) &&
         widget.addSection == add &&
         widget.createSection == create &&
         widget.addItem == item &&
@@ -1619,6 +1622,7 @@ class _LiveDocumentsViewState extends State<LiveDocumentsView> {
           name: widget.draftName,
           writable: writable,
           sent: sent,
+          allowSentLayout: sentLayout,
           addSection: add,
           createSection: create,
           addItem: item,

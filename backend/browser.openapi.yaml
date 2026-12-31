@@ -51,7 +51,11 @@ info:
     switch and the same browser session protections. GET reads the saved copy.
     POST requires documents.sentCopy.edit, an idempotency key, confirm:true,
     the matching revision and either header (sent-header) or unitId and entry
-    (sent-entry-details). No profile refresh, skill changes or delivery.
+    (sent-entry-details). No profile refresh or delivery. With
+    documents.sentCopy.editEntryWithSkills, send skills and skillsRevision
+    together with the details to commit both changes in one version.
+    Optional sent-sections requires a saved layout and confirm true on each
+    write. FOLLOW is unavailable. Layout preferences do not change wording.
     Optional sent-entry-skills uses only frozen linked skills and requires an
     explicit application layout. Confirm a revision and one unit with its
     ordered skills array. Retry with the same body and key.

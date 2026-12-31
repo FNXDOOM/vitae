@@ -277,9 +277,10 @@ try {
   const fillDraft = async (label, value) => {
     const field = page.getByLabel(label, { exact: true });
     await field.click({ timeout: 10000 });
-    // Exercise keyboard input on the initially empty custom item forms.
-    if (label === "Title") await field.pressSequentially(value, { timeout: 10000 });
-    else await field.fill(value, { timeout: 10000 });
+    // Flutter enables Review on text changes; exercise the actual keyboard
+    // path, including replacement of prefilled header and project values.
+    await field.press("ControlOrMeta+a", { timeout: 10000 });
+    await field.pressSequentially(value, { timeout: 10000 });
   };
   await fillDraft("Section name", "Local talks");
   await click("Next: first item");
@@ -364,6 +365,18 @@ try {
   await click("Close documents");
   await page.getByRole("button", { name: /Review documents for Forma Studio/ }).click({ timeout: 10000 });
   await click("Edit sent copy");
+  await click("Saved résumé layout");
+  await page.getByRole("switch", { name: /Print link addresses/, checked: false }).click({ timeout: 10000 });
+  const [sentLayout] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-sections?") && res.request().method() === "POST"),
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-sections?") && res.request().method() === "GET"),
+    click("Update layout"),
+  ]);
+  if (sentLayout.status() !== 204 || !sentLayout.request().headers()["idempotency-key"] ||
+      !sentLayout.request().headers()["x-vitae-web-session"] ||
+      JSON.parse(sentLayout.request().postData()).confirm !== true) throw Error("Sent layout failed");
+  await page.getByRole("switch", { name: /Print link addresses/, checked: true, disabled: false }).waitFor({ timeout: 10000 });
+  await click("Back");
   await click("Choose entry skills");
   await page.getByText("Skills: Role", { exact: true }).click({ timeout: 10000 });
   await click("Hide all skills");

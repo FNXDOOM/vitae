@@ -396,7 +396,11 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 		return ErrConflict
 	}
 	revisionFor := func(operation domain.SectionOperation) (string, error) {
-		binding, err := json.Marshal([]any{operation, revision, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw, w.docRevision.Time, w.appRevision.Time})
+		scope := revision
+		if operation == domain.EntrySkills && state.skillsScope != "" {
+			scope = state.skillsScope
+		}
+		binding, err := json.Marshal([]any{operation, scope, doc.Language, raw, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw, w.docRevision.Time, w.appRevision.Time})
 		return auth.HashToken(string(binding)), err
 	}
 	out.Revision, err = revisionFor(op)

@@ -16,6 +16,8 @@ class ResumeSectionsScreen extends StatefulWidget {
     required this.writable,
     this.application,
     this.sent = false,
+    this.allowSentLayout = false,
+    this.sentLayout = false,
     this.addSection = false,
     this.createSection = false,
     this.addItem = false,
@@ -28,6 +30,7 @@ class ResumeSectionsScreen extends StatefulWidget {
   final String profile, name;
   final bool writable;
   final bool sent;
+  final bool allowSentLayout, sentLayout;
   final bool addSection;
   final bool createSection;
   final bool addItem;
@@ -76,6 +79,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         widget.device,
         widget.profile,
         application: widget.application,
+        sentLayout: widget.sentLayout,
       );
       if (mounted && active) {
         setState(() {
@@ -101,8 +105,37 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
 
   Future<void> change(String action, [String? section, String? title]) async {
     if (!editable) return;
+    final revision = data!.revision;
+    if (widget.sentLayout && action != 'TITLE') {
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Update the saved layout?'),
+          content: const Text(
+            'This affects future exports of this copy only. Nothing will be resent.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Update layout'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          approved != true ||
+          !editable ||
+          data?.revision != revision) {
+        return;
+      }
+    }
     await send({
-      'revision': data!.revision,
+      'revision': revision,
+      if (widget.sentLayout) 'confirm': true,
       'action': action,
       'section': ?section,
       'title': ?title,
@@ -360,12 +393,14 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     final app = widget.application;
     final profile = widget.profile;
     final device = widget.device;
+    final sent = widget.sent;
     bool current() =>
         mounted &&
         active &&
         widget.application == app &&
         widget.device == device &&
         widget.profile == profile &&
+        widget.sent == sent &&
         widget.writable &&
         entryEnabled(action);
     if (app == null || !editable || !current() || drafts.isNotEmpty) return;
@@ -376,7 +411,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         profile,
         app,
         action,
-        sent: widget.sent,
+        sent: sent,
       );
       if (!mounted || !current()) return;
       setState(() => busy = false);
@@ -384,7 +419,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         final take = await reviewProfileSync(
           context,
           result.choices,
-          sent: widget.sent,
+          sent: sent,
         );
         if (take != null && mounted && current() && editable) {
           await send({
@@ -410,7 +445,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                       ? 'No entries with editable details on this résumé.'
                       : action == DraftEntryAction.push
                       ? 'No eligible private entries. Check verification notes and profile field limits.'
-                      : widget.sent
+                      : sent
                       ? 'No missing entries or changed built-in details.'
                       : 'No missing entries or changed built-in details. Use Add from profile for an inline section.',
                 ),
@@ -433,11 +468,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       );
       if (!mounted || !current() || choice == null) return;
       if (action == DraftEntryAction.skills) {
-        final skills = await chooseEntrySkills(
-          context,
-          choice,
-          sent: widget.sent,
-        );
+        final skills = await chooseEntrySkills(context, choice, sent: sent);
         if (skills != null && mounted && current() && editable) {
           await send({
             'revision': result.revision,
@@ -455,7 +486,6 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       if (action == DraftEntryAction.add || action == DraftEntryAction.edit) {
         DraftEntryChoice? linked;
         if (action == DraftEntryAction.edit &&
-            !widget.sent &&
             widget.entries.combined &&
             widget.entries.skills &&
             const {
@@ -464,27 +494,31 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
               'projects',
             }.contains(choice.mode)) {
           setState(() => busy = true);
-          final preview = await widget.api.draftEntryChoices(
-            device,
-            profile,
-            app,
-            DraftEntryAction.skills,
-          );
+          try {
+            final preview = await widget.api.draftEntryChoices(
+              device,
+              profile,
+              app,
+              DraftEntryAction.skills,
+              sent: sent,
+            );
+            skillsRevision = preview.revision;
+            for (final item in preview.choices) {
+              if (item.key == choice.key) linked = item;
+            }
+          } on LiveError catch (e) {
+            // Older copies can have editable titles without a saved layout.
+            // No skill change has been requested at this point.
+            if (!sent || e.status != 409) rethrow;
+          }
           if (!mounted || !current()) return;
           setState(() => busy = false);
-          skillsRevision = preview.revision;
-          for (final item in preview.choices) {
-            if (item.key == choice.key) linked = item;
-          }
         }
         entry = await Navigator.push<Json>(
           context,
           MaterialPageRoute(
-            builder: (_) => DraftEntryForm(
-              choice: choice,
-              skills: linked,
-              sent: widget.sent,
-            ),
+            builder: (_) =>
+                DraftEntryForm(choice: choice, skills: linked, sent: sent),
           ),
         );
         if (entry == null) return;
@@ -507,7 +541,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             : 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the résumé will not remove the shared entry.'
                       : choice.mode == 'UPDATE'
                       ? 'Replace this entry’s details, including any manual changes, with the profile version? The résumé keeps its wording.'
-                      : widget.sent
+                      : sent
                       ? 'Add this entry to the saved copy and replace any omitted wording? Manual details stay in place. Hidden sections stay hidden. Nothing will be resent.'
                       : 'Add this profile entry to the draft? This shows its section and replaces omitted wording. Manually edited details stay in place.',
                 ),
@@ -527,7 +561,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             : 'Copy entry'
                       : choice.mode == 'UPDATE'
                       ? 'Update details'
-                      : widget.sent
+                      : sent
                       ? 'Add to saved copy'
                       : 'Add to draft',
                 ),
@@ -618,7 +652,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           body,
           sent: widget.sent,
         );
-      } else if (body['confirm'] == true) {
+      } else if (body['confirm'] == true && !widget.sentLayout) {
         final allowed = body.containsKey('item')
             ? body.containsKey('section')
                   ? widget.addItem
@@ -640,6 +674,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           widget.profile,
           body,
           application: widget.application,
+          sentLayout: widget.sentLayout,
         );
       }
     } catch (e) {
@@ -651,7 +686,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           pending = null;
           problem = e.status == 409
               ? body['confirm'] == true
-                    ? widget.sent
+                    ? widget.sent || widget.sentLayout
                           ? 'The saved copy changed, is incomplete, or is busy. Review it again before editing.'
                           : 'The profile or draft changed, or another edit is in progress. Reload before continuing.'
                     : 'The layout changed. Reload before making another change.'
@@ -857,7 +892,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.sent
+            widget.sentLayout
+                ? 'Saved résumé layout'
+                : widget.sent
                 ? 'Edit sent copy'
                 : widget.application == null
                 ? 'Résumé sections'
@@ -909,6 +946,29 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             : 'Changes affect this application’s saved copy and future exports. The original delivery settings and shared profile stay unchanged. Nothing will be resent.',
                       ),
                       const SizedBox(height: 16),
+                      if (widget.allowSentLayout)
+                        OutlinedButton.icon(
+                          onPressed: editable
+                              ? () => Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ResumeSectionsScreen(
+                                      api: widget.api,
+                                      device: widget.device,
+                                      profile: widget.profile,
+                                      application: widget.application,
+                                      name: widget.name,
+                                      writable: widget.writable,
+                                      sentLayout: true,
+                                      current: widget.current,
+                                      onWrite: widget.onWrite,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          icon: const Icon(Icons.view_list_outlined),
+                          label: const Text('Saved résumé layout'),
+                        ),
                       OutlinedButton.icon(
                         onPressed: editable ? editHeader : null,
                         icon: const Icon(Icons.edit),
@@ -954,7 +1014,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                         widget.name,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                      if (state.followsBase != null) ...[
+                      if (state.followsBase != null && !widget.sentLayout) ...[
                         Text(
                           state.followsBase!
                               ? 'This draft follows the base résumé. Changes here apply only to this draft.'
@@ -1018,7 +1078,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             child: const Text('Use base résumé layout'),
                           ),
                       ],
-                      if (widget.writable)
+                      if (widget.sentLayout)
+                        const Text(
+                          'Changes affect future exports of this saved copy. Hidden sections keep their content. Nothing will be resent.',
+                        )
+                      else if (widget.writable)
                         const Text(
                           'Changes save immediately. Hiding a section keeps its content. Sent copies stay unchanged.',
                         )
@@ -1028,7 +1092,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                         Text(
                           widget.application == null
                               ? 'Fill in your profile to add sections.'
-                              : 'This draft has no sections to arrange.',
+                              : 'This résumé has no sections to arrange.',
                         ),
                       ...group(
                         state.split ? 'Main column' : 'On your résumé',

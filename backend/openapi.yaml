@@ -3754,7 +3754,7 @@ paths:
         still match. An empty skill array hides the line.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &entryDetailsBody
         required: true
         content:
           application/json:
@@ -3933,22 +3933,11 @@ paths:
       responses: *entryDetailsRead
     post:
       operationId: editSentEntryDetails
-      summary: Edit one saved title line without changing wording, skills or delivery settings
+      summary: Edit a saved title line and optionally its skill selection together
+      description: With documents.sentCopy.editEntryWithSkills include skills and skillsRevision from sent-entry-skills. Both previews must still match.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [revision, confirm, unitId, entry]
-              properties:
-                revision: *entryRevision
-                confirm: *entryConfirm
-                unitId: *entryUnit
-                entry: { $ref: '#/components/schemas/DraftEntryDetails' }
+      requestBody: *entryDetailsBody
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-custom-sections:
     parameters:
@@ -4205,7 +4194,7 @@ paths:
       summary: Read the effective section layout of an unsent draft résumé
       description: Requires documents.sections.read. Only sections with content on this résumé are listed, including hidden sections.
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &applicationLayoutRead
         '200':
           description: Order and visibility without document text or profile entries.
           content:
@@ -4226,7 +4215,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Invalid layout or frozen sent copy. }
+        '409': { description: Invalid or unavailable application layout or snapshot. }
     post:
       operationId: changeDraftSections
       summary: Edit a draft résumé layout or follow the profile layout again
@@ -4256,6 +4245,45 @@ paths:
         '409': { description: 'Stale or invalid layout, protected draft, competing writer or reused request key.' }
         '413': { description: Request exceeds 2 KiB. }
         '415': { description: Use application/json. }
+  /api/mobile/v1/applications/{id}/sent-sections:
+    parameters: *entryParams
+    get:
+      operationId: getSentSections
+      summary: Read the saved application layout with followsBase false
+      security: [{ bearerAuth: [] }]
+      responses: *applicationLayoutRead
+    post:
+      operationId: changeSentSections
+      summary: Confirm one saved layout change without changing document text
+      description: Requires documents.sentCopy.sections and an explicit saved layout. Retry with the original body and request key. FOLLOW is unavailable.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, action]
+              properties:
+                revision: *entryRevision
+                confirm: *entryConfirm
+                action: { type: string }
+                section: { type: string, minLength: 1, maxLength: 100 }
+                title: { type: string, maxLength: 100 }
+              oneOf:
+                - required: [section]
+                  properties: { action: { enum: [UP, DOWN, HIDE, SHOW] } }
+                  not: { required: [title] }
+                - required: [section, title]
+                  properties: { action: { enum: [TITLE] } }
+                - properties: { action: { enum: [ADDRESS, LABEL, SHOW_SKILLS, HIDE_SKILLS] } }
+                  not:
+                    anyOf:
+                      - required: [section]
+                      - required: [title]
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/interview-date:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }

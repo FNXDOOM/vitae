@@ -83,7 +83,7 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("independent sent edits", err)
 	}
 	delete(env, "DOSSIER_GO_SENT_COPY_EDITS")
-	for _, flag := range []string{"DOSSIER_GO_SENT_ENTRIES", "DOSSIER_GO_SENT_PROFILE_PULL", "DOSSIER_GO_SENT_PROFILE_PUSH", "DOSSIER_GO_SENT_PROFILE_SYNC", "DOSSIER_GO_SENT_CUSTOM_SECTIONS", "DOSSIER_GO_SENT_CUSTOM_ITEMS", "DOSSIER_GO_SENT_ENTRY_SKILLS"} {
+	for _, flag := range []string{"DOSSIER_GO_SENT_ENTRIES", "DOSSIER_GO_SENT_PROFILE_PULL", "DOSSIER_GO_SENT_PROFILE_PUSH", "DOSSIER_GO_SENT_PROFILE_SYNC", "DOSSIER_GO_SENT_CUSTOM_SECTIONS", "DOSSIER_GO_SENT_CUSTOM_ITEMS", "DOSSIER_GO_SENT_ENTRY_SKILLS", "DOSSIER_GO_SENT_SECTIONS"} {
 		env[flag] = "true"
 		if _, err := parse(); err == nil {
 			t.Fatal(flag, "without sent editing")
@@ -96,7 +96,8 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 			cfg.SentProfileSync != (flag == "DOSSIER_GO_SENT_PROFILE_SYNC") ||
 			cfg.SentCustomSections != (flag == "DOSSIER_GO_SENT_CUSTOM_SECTIONS") ||
 			cfg.SentCustomItems != (flag == "DOSSIER_GO_SENT_CUSTOM_ITEMS") ||
-			cfg.SentEntrySkills != (flag == "DOSSIER_GO_SENT_ENTRY_SKILLS") {
+			cfg.SentEntrySkills != (flag == "DOSSIER_GO_SENT_ENTRY_SKILLS") ||
+			cfg.SentSections != (flag == "DOSSIER_GO_SENT_SECTIONS") {
 			t.Fatal(flag, err)
 		}
 		delete(env, flag)

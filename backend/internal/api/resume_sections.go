@@ -117,7 +117,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		if resumeFields(fields).exact("revision", "confirm", "unitId", "entry") {
 			return edit, true
 		}
-		return edit, op == domain.EditEntry && resumeFields(fields).exact("revision", "confirm", "unitId", "entry", "skills", "skillsRevision") &&
+		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "entry", "skills", "skillsRevision") &&
 			json.Unmarshal(fields["skills"], &edit.Selection) == nil && edit.Selection != nil &&
 			json.Unmarshal(fields["skillsRevision"], &edit.SkillsRevision) == nil && draftRevision.MatchString(edit.SkillsRevision)
 	case domain.EditHeader, domain.SentHeader:
@@ -225,7 +225,9 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		}
 		keys := r.Header.Values("Idempotency-Key")
 		edit, ok = decodeSectionEdit(fields, op)
-		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok || edit.SkillsRevision != "" && !s.entryEnabled(s.config.DraftEntrySkills) {
+		combined := op == domain.EditEntry && s.entryEnabled(s.config.DraftEntrySkills) ||
+			op == domain.SentEntry && s.sentCopyEnabled() && s.config.SentEntrySkills
+		if len(keys) != 1 || !validIdempotencyKey(keys[0]) || !ok || edit.SkillsRevision != "" && !combined {
 			s.writeValidationError(w, r, map[string]string{"section": "Confirm one section and its revision."})
 			return
 		}
@@ -247,6 +249,14 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 }
 
 func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
+	s.sectionLayout(w, r, false)
+}
+
+func (s *Server) sentSections(w http.ResponseWriter, r *http.Request) {
+	s.sectionLayout(w, r, true)
+}
+
+func (s *Server) sectionLayout(w http.ResponseWriter, r *http.Request, sent bool) {
 	q, ok := positionQuery(r, false)
 	app := r.PathValue("id")
 	if !ok || app != "" && (!mobileResourceID.MatchString(app) || !mobileResourceID.MatchString(q.Get("profileId"))) {
@@ -257,7 +267,9 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		var result any
 		var err error
-		if app == "" {
+		if sent {
+			result, _, err = s.store.SentSections(r.Context(), token, profile, app, "", nil, now)
+		} else if app == "" {
 			result, err = s.store.ResumeSections(r.Context(), token, profile, now)
 		} else {
 			result, err = s.store.DraftSections(r.Context(), token, profile, app, now)
@@ -279,6 +291,13 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 		s.writeValidationError(w, r, map[string]string{"action": "Choose a section change and send its revision and request key."})
 	}
 	var edit domain.ResumeSectionEdit
+	if sent {
+		if string(fields["confirm"]) != "true" {
+			invalid()
+			return
+		}
+		delete(fields, "confirm")
+	}
 	if len(keys) != 1 || !validIdempotencyKey(keys[0]) ||
 		json.Unmarshal(fields["revision"], &edit.Revision) != nil || !draftRevision.MatchString(edit.Revision) ||
 		json.Unmarshal(fields["action"], &edit.Action) != nil {
@@ -301,7 +320,7 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 		delete(fields, "section")
 	case "ADDRESS", "LABEL", "SHOW_SKILLS", "HIDE_SKILLS":
 	case "FOLLOW":
-		if app == "" {
+		if app == "" || sent {
 			invalid()
 			return
 		}
@@ -315,7 +334,9 @@ func (s *Server) resumeSections(w http.ResponseWriter, r *http.Request) {
 	}
 	var replayed bool
 	var err error
-	if app == "" {
+	if sent {
+		_, replayed, err = s.store.SentSections(r.Context(), token, profile, app, keys[0], &edit, now)
+	} else if app == "" {
 		replayed, err = s.store.ChangeResumeSections(r.Context(), token, profile, keys[0], edit, now)
 	} else {
 		replayed, err = s.store.ChangeDraftSections(r.Context(), token, profile, app, keys[0], edit, now)

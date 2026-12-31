@@ -31,7 +31,7 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 // selected wording and details so the user can review what will be copied.
 func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
 	if op.SentAction() != "" {
-		return s.sentCopyEdit(ctx, token, profile, app, key, edit, now, format, op)
+		return s.sentCopyEdit(ctx, token, profile, app, key, edit, now, format, op, nil)
 	}
 	var result domain.DraftSectionChoices
 	custom := op == domain.CreateSection || op == domain.AddCustomItem
