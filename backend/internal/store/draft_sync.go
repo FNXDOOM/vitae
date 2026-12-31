@@ -65,7 +65,7 @@ func syncCopy(old, live snapshotProfile, keep map[string]bool) snapshotProfile {
 
 // Compare only the editable fields. Never put body text or verification
 // notes into a profile comparison.
-func syncDifference(a, b domain.JSONObject) string {
+func syncDifference(a, b domain.JSONObject, local string) string {
 	var changes []string
 	display := func(raw json.RawMessage) string {
 		var text string
@@ -99,13 +99,13 @@ func syncDifference(a, b domain.JSONObject) string {
 		if label == "" {
 			label = strings.ToUpper(k[:1]) + k[1:]
 		}
-		changes = append(changes, label+"\nDraft: "+display(left)+"\nProfile: "+display(b[k]))
+		changes = append(changes, label+"\n"+local+": "+display(left)+"\nProfile: "+display(b[k]))
 	}
 	slices.Sort(changes)
 	return strings.Join(changes, "\n\n")
 }
 
-func syncOverrides(doc *DocumentRenderContext, live snapshotProfile, before versionCopy, out *domain.DraftSectionChoices) (map[string]bool, error) {
+func syncOverrides(doc *DocumentRenderContext, live snapshotProfile, before versionCopy, out *domain.DraftSectionChoices, local string) (map[string]bool, error) {
 	here, err := detailTargets(&doc.Profile)
 	if err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func syncOverrides(doc *DocumentRenderContext, live snapshotProfile, before vers
 		} else {
 			key = "update:" + key
 		}
-		out.Choices = append(out.Choices, domain.DraftSectionChoice{Key: key, Name: name, Format: mode, Detail: syncDifference(a, b)})
+		out.Choices = append(out.Choices, domain.DraftSectionChoice{Key: key, Name: name, Format: mode, Detail: syncDifference(a, b, local)})
 	}
 	header := func(p snapshotProfile) domain.JSONObject {
 		raw, _ := json.Marshal(headerOf(p.Basics))
@@ -235,7 +235,16 @@ func syncUnits(doc *DocumentRenderContext, p snapshotProfile, format ProfileUnit
 
 func (w *documentWrite) syncProfile(doc *DocumentRenderContext, live snapshotProfile, format ProfileUnitFormatter, edit *domain.DraftSectionAddition, out *domain.DraftSectionChoices) error {
 	before := currentCopy(w.frozen)
-	allowed, err := syncOverrides(doc, live, before, out)
+	local := "Draft"
+	if w.sentCopy {
+		local = "Saved copy"
+		// These private fields are outside the sent résumé review. A header
+		// replacement must not import them or expose new reference contacts.
+		old := doc.Profile
+		live.Basics.Address, live.Basics.DOB, live.Basics.ShowAge = old.Basics.Address, old.Basics.DOB, old.Basics.ShowAge
+		live.Basics.Summary, live.Facts, live.References = old.Basics.Summary, old.Facts, old.References
+	}
+	allowed, err := syncOverrides(doc, live, before, out, local)
 	if err != nil {
 		return err
 	}

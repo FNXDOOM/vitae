@@ -3648,7 +3648,7 @@ paths:
       operationId: draftProfileSync
       summary: Review automatic additions and updates and optional manual replacements
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &profileSyncRead
         '200':
           description: Only TAKE keys can be selected. An empty preview means no changes.
           content:
@@ -3681,7 +3681,7 @@ paths:
       summary: Refresh a draft and replace only explicitly selected manual edits
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &profileSyncBody
         required: true
         content:
           application/json:
@@ -3821,6 +3821,21 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
       requestBody: *addResumeEntryBody
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-profile-sync:
+    parameters: *entryParams
+    get:
+      operationId: sentProfileSync
+      summary: Review updates to a saved sent résumé and optional manual replacements
+      security: [{ bearerAuth: [] }]
+      responses: *profileSyncRead
+    post:
+      operationId: syncSentProfile
+      summary: Sync the saved copy without resending or changing frozen delivery settings
+      description: Confirm the preview revision and supply take explicitly. An empty list keeps manual changes. References, private facts and the saved layout stay unchanged.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *profileSyncBody
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/sent-profile-pull:
     parameters: *entryParams

@@ -14,6 +14,117 @@ import (
 
 const sentFixture = `{"profile":{"basics":{"name":"Saved","headline":"Original","summary":"Private summary"},"experience":[{"id":"1","role":"Designer","company":"Studio","descriptor":"","location":"North","skillIds":[],"bullets":"Original bullets"}]},"edited":[],"added":[],"themes":{"RESUME":{"name":"Stored theme","future":42}},"paper":"LETTER","dateFormat":"NUMERIC","entrySkills":false,"includeReferences":true,"followedBase":true,"extension":{"preserve":"yes"}}`
 
+func TestSentSync(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	c := &e.server.config
+	c.GoDocumentWrites, c.SentCopyEdits, c.DraftProfileSync = true, true, true
+	const path = "/api/mobile/v1/applications/app-sent/sent-profile-sync?profileId=profile-1"
+	for _, method := range []string{"GET", "POST"} {
+		if r := e.request(t, method, path, nil, nil); r.Code != 404 {
+			t.Fatal("disabled", method, r.Code)
+		}
+	}
+	c.SentProfileSync = true
+	token := e.issueToken(t, false)
+	writer := bearer(token)
+	if r := e.request(t, "POST", path, nil, bearer(e.issueToken(t, true))); r.Code != 403 {
+		t.Fatal("reader", r.Code)
+	}
+	copy := strings.Replace(sentFixture, `"edited":[]`, `"edited":["header"]`, 1)
+	copy = strings.Replace(copy, `"experience":`, `"projects":[{"id":"old","name":"Old","link":"","skillIds":[],"bullets":"Original"}],"experience":`, 1)
+	copy = strings.Replace(copy, `"headline":"Original"`, `"headline":"Original","address":"Saved address","dob":"1990-01-01","showAge":true`, 1)
+	copy = strings.Replace(copy, `"basics":`, `"facts":[{"id":"f","text":"Private fact"}],"references":[{"id":"r","name":"Saved contact","relation":"","company":"","email":"saved@example.invalid","phone":""}],"basics":`, 1)
+	db.Exec(`UPDATE "Application" SET frozen=`+db.JSONPlaceholder()+`,sections='{"order":[],"off":["projects"],"future":42}' WHERE id='app-sent'`, copy)
+	db.Exec(`UPDATE "Document" SET units='[{"id":"project:old","label":"Old","text":"Tailored","unverified":["Check"],"serves":[]}]',trimmed='[{"kind":"unit","index":0,"unit":{"id":"project:cut","label":"Cut","text":"Omitted"}}]' WHERE id='doc-resume'`)
+	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('old','profile-1','Old','Discard',?),('cut','profile-1','Cut','Omitted',?),('new','profile-1','New','Imported',?)`, db.Now, db.Now, db.Now)
+	preview := func() domain.DraftSectionChoices {
+		t.Helper()
+		r := e.request(t, "GET", path, nil, writer)
+		if r.Code != 200 || strings.Contains(r.Body.String(), "Tailored") || strings.Contains(r.Body.String(), "Omitted") || strings.Contains(r.Body.String(), "Private fact") || strings.Contains(r.Body.String(), "saved@example.invalid") {
+			t.Fatal("preview", r.Code, r.Body)
+		}
+		return decodeBody[domain.DraftSectionChoices](t, r)
+	}
+	p := preview()
+	var manual, add bool
+	for _, v := range p.Choices {
+		if v.Key == "header" && v.Format == "TAKE" && strings.Contains(v.Detail, "Saved copy: Original") {
+			manual = true
+		}
+		if v.Key == "add:project:new" && v.Format == "ADD" {
+			add = true
+		}
+	}
+	if !manual || !add {
+		t.Fatal(p)
+	}
+	body := map[string]any{"revision": p.Revision, "confirm": true}
+	post := func(key string, status int, replay bool) {
+		t.Helper()
+		writer["Idempotency-Key"] = "sent-profile-sync-" + key
+		r := e.request(t, "POST", path, body, writer)
+		if r.Code != status || (r.Header().Get("Idempotency-Replayed") == "true") != replay {
+			t.Fatal(key, r.Code, r.Body)
+		}
+	}
+	post("missing", 400, false)
+	for _, take := range [][]string{nil, {"header", "header"}, {"add:project:new"}} {
+		body["take"] = take
+		post("invalid", 400, false)
+	}
+	db.Exec(`UPDATE "Profile" SET headline='Changed' WHERE id='profile-1'`)
+	body["take"] = []string{}
+	post("stale", 409, false)
+	body["revision"] = preview().Revision
+	db.Exec(`UPDATE "Application" SET "followThemeLayout"=NOT COALESCE("followThemeLayout",false) WHERE id='app-sent'`)
+	post("layout", 409, false)
+	body["revision"] = preview().Revision
+	post("keep", 204, false)
+	post("keep", 204, true)
+	check := func(headline string) {
+		t.Helper()
+		var raw []byte
+		var ok bool
+		err := db.DB.QueryRow(`SELECT a.frozen, CAST(a.sections AS TEXT) LIKE '%projects%' AND CAST(a.sections AS TEXT) LIKE '%future%'
+			AND CAST(d.units AS TEXT) LIKE '%Tailored%' AND CAST(d.units AS TEXT) LIKE '%Check%' AND CAST(d.units AS TEXT) LIKE '%serves%'
+			AND CAST(d.units AS TEXT) LIKE '%Imported%' AND CAST(d.units AS TEXT) NOT LIKE '%Omitted%' AND CAST(d.trimmed AS TEXT) LIKE '%Omitted%'
+			AND EXISTS(SELECT 1 FROM "Profile" WHERE id='profile-1' AND headline='Changed')
+			FROM "Application" a JOIN "Document" d ON a.id=d."applicationId" WHERE d.id='doc-resume'`).Scan(&raw, &ok)
+		var got, want map[string]any
+		if err != nil || !ok || json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(copy), &want) != nil {
+			t.Fatal("saved state", err)
+		}
+		profile, original := got["profile"].(map[string]any), want["profile"].(map[string]any)
+		for _, field := range []string{"facts", "references"} {
+			if !reflect.DeepEqual(profile[field], original[field]) {
+				t.Fatal("changed private field", field)
+			}
+		}
+		b := profile["basics"].(map[string]any)
+		if b["headline"] != headline || b["address"] != "Saved address" || b["showAge"] != true || b["dob"] != "1990-01-01" || b["summary"] != "Private summary" {
+			t.Fatal(b)
+		}
+		checkDeliverySettings(t, got, want)
+	}
+	check("Original")
+	_, versions, _ := resumeState(t, e)
+	body["revision"] = preview().Revision
+	body["take"] = []string{"header"}
+	post("replace", 204, false)
+	check("Changed")
+	if len(preview().Choices) != 0 {
+		t.Fatal("repeat sync offered")
+	}
+	_, _, restore := resumeState(t, e)
+	restore["change"] = map[string]string{"operation": "restore", "versionId": versions[0].ID}
+	if r := postResume(t, e, token, "restore-sent-sync", restore); r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
+	}
+	check("Original")
+}
+
 func TestSentTransfers(t *testing.T) {
 	e := standaloneAPI(t)
 	db := e.database

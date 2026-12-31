@@ -95,8 +95,9 @@ Future<List<String>?> chooseEntrySkills(
 
 Future<List<String>?> reviewProfileSync(
   BuildContext context,
-  List<DraftEntryChoice> choices,
-) {
+  List<DraftEntryChoice> choices, {
+  bool sent = false,
+}) {
   final take = <String>{};
   final automatic = choices.where((c) => c.mode != 'TAKE');
   final manual = choices.where((c) => c.mode == 'TAKE');
@@ -111,6 +112,10 @@ Future<List<String>?> reviewProfileSync(
           children: [
             if (choices.isEmpty)
               const Text('This résumé is up to date.')
+            else if (sent)
+              const Text(
+                'This updates the saved copy and future exports. Tailored wording, omissions, references and delivery settings stay in place. Nothing will be resent.',
+              )
             else
               const Text(
                 'Only this application changes. Tailored wording and omissions stay in place.',

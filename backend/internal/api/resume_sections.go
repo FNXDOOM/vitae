@@ -43,6 +43,10 @@ func (s *Server) sentEntries(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentAdd)
 }
 
+func (s *Server) sentProfileSync(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentSync)
+}
+
 func (s *Server) sentProfilePull(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentPull)
 }
@@ -92,7 +96,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 	switch op {
 	case domain.EntrySkills:
 		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "skills") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["skills"], &edit.Selection) == nil
-	case domain.SyncProfile:
+	case domain.SyncProfile, domain.SentSync:
 		return edit, resumeFields(fields).exact("revision", "confirm", "take") && json.Unmarshal(fields["take"], &edit.Selection) == nil
 	case domain.EditEntry, domain.SentEntry:
 		if json.Unmarshal(fields["unitId"], &edit.UnitID) != nil || json.Unmarshal(fields["entry"], &edit.Entry) != nil {
@@ -169,6 +173,7 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		domain.SentEntry:     s.sentCopyEnabled(),
 		domain.SentAdd:       s.sentCopyEnabled() && s.config.SentEntries,
 		domain.SentPull:      s.sentCopyEnabled() && s.config.SentProfilePull,
+		domain.SentSync:      s.sentCopyEnabled() && s.config.SentProfileSync,
 		domain.SentPush:      s.sentCopyEnabled() && s.config.SentProfilePush,
 		domain.EntrySkills:   s.entryEnabled(s.config.DraftEntrySkills),
 		domain.SyncProfile:   s.entryEnabled(s.config.DraftProfileSync),
@@ -195,7 +200,7 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		if op != domain.ImportSection {
 			limit = 96 << 10
 		}
-		if op == domain.SyncProfile {
+		if op == domain.SyncProfile || op == domain.SentSync {
 			// Up to 2,000 manual override IDs, each up to 200 UTF-16 units.
 			limit = 3 << 20
 		}

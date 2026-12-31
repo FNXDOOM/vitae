@@ -52,6 +52,7 @@ const (
 	SentEntry     SectionOperation = "sentEntryDetails"
 	SentAdd       SectionOperation = "sentEntry"
 	SentPull      SectionOperation = "sentProfilePull"
+	SentSync      SectionOperation = "sentProfileSync"
 	SentPush      SectionOperation = "sentProfilePush"
 	EditEntry     SectionOperation = "draftEntryDetails"
 	EntrySkills   SectionOperation = "draftEntrySkills"
@@ -70,6 +71,8 @@ func (op SectionOperation) SentAction() SectionOperation {
 		return AddEntry
 	case SentPull:
 		return PullEntry
+	case SentSync:
+		return SyncProfile
 	case SentPush:
 		return PushEntry
 	}

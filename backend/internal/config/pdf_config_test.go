@@ -83,14 +83,14 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("independent sent edits", err)
 	}
 	delete(env, "DOSSIER_GO_SENT_COPY_EDITS")
-	for _, flag := range []string{"DOSSIER_GO_SENT_ENTRIES", "DOSSIER_GO_SENT_PROFILE_PULL", "DOSSIER_GO_SENT_PROFILE_PUSH"} {
+	for _, flag := range []string{"DOSSIER_GO_SENT_ENTRIES", "DOSSIER_GO_SENT_PROFILE_PULL", "DOSSIER_GO_SENT_PROFILE_PUSH", "DOSSIER_GO_SENT_PROFILE_SYNC"} {
 		env[flag] = "true"
 		if _, err := parse(); err == nil {
 			t.Fatal(flag, "without sent editing")
 		}
 		env["DOSSIER_GO_SENT_COPY_EDITS"] = "true"
 		cfg, err := parse()
-		if err != nil || cfg.SentEntries != (flag == "DOSSIER_GO_SENT_ENTRIES") || cfg.SentProfilePull != (flag == "DOSSIER_GO_SENT_PROFILE_PULL") || cfg.SentProfilePush != (flag == "DOSSIER_GO_SENT_PROFILE_PUSH") {
+		if err != nil || cfg.SentEntries != (flag == "DOSSIER_GO_SENT_ENTRIES") || cfg.SentProfilePull != (flag == "DOSSIER_GO_SENT_PROFILE_PULL") || cfg.SentProfilePush != (flag == "DOSSIER_GO_SENT_PROFILE_PUSH") || cfg.SentProfileSync != (flag == "DOSSIER_GO_SENT_PROFILE_SYNC") {
 			t.Fatal(flag, err)
 		}
 		delete(env, flag)

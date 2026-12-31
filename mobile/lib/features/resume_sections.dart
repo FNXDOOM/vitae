@@ -345,6 +345,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     return switch (action) {
       DraftEntryAction.edit => true,
       DraftEntryAction.add ||
+      DraftEntryAction.sync ||
       DraftEntryAction.pull ||
       DraftEntryAction.push => action.enabled(widget.entries),
       _ => false,
@@ -376,7 +377,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       if (!mounted || !current()) return;
       setState(() => busy = false);
       if (action == DraftEntryAction.sync) {
-        final take = await reviewProfileSync(context, result.choices);
+        final take = await reviewProfileSync(
+          context,
+          result.choices,
+          sent: widget.sent,
+        );
         if (take != null && mounted && current() && editable) {
           await send({
             'revision': result.revision,

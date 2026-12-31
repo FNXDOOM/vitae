@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 150 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 152 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
@@ -89,7 +89,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | Original writable pairing or Web session and exact retained versions. DOSSIER_GO_UNDO_EMAIL_REWRITE with email writing and document writes. TestStandaloneEmailWriting + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Disable undo before email writing; preserve history. |
 | undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-chat | document_chat | TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions) |
-| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-sync | resume_sections | Partial: DOSSIER_GO_DRAFT_PROFILE_SYNC refreshes unsent drafts with selected manual replacements. Individual updates via draft-profile-pull, draft-header and sent-profile-pull. TestDraftSync, TestDraftEntries, TestDraftHeader, TestSentTransfers. Retain bulk sent synchronization. |
+| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-sync | resume_sections | Partial: DOSSIER_GO_DRAFT_PROFILE_SYNC or sent-profile-sync with DOSSIER_GO_SENT_PROFILE_SYNC refreshes a résumé with selected manual replacements. Sent sync preserves private facts, address, age settings, summary and references. Individual updates via draft-profile-pull, draft-header and sent-profile-pull. TestDraftSync, TestSentSync, TestSentTransfers and Windows/Web journeys. |
 | updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | updateNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 

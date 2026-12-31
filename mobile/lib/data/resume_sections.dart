@@ -36,6 +36,7 @@ enum DraftEntryAction {
     edit => 'sent-entry-details',
     add => 'sent-entries',
     pull => 'sent-profile-pull',
+    sync => 'sent-profile-sync',
     push => 'sent-profile-push',
     _ => throw const FormatException(),
   };

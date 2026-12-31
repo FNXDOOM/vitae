@@ -336,7 +336,10 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	}
 	if s.sentCopyEnabled() {
 		allowed["documents.sentCopy.edit"] = !identity.ReadOnly
-		for name, enabled := range map[string]bool{"addEntry": s.config.SentEntries, "pullEntry": s.config.SentProfilePull, "pushEntry": s.config.SentProfilePush} {
+		for name, enabled := range map[string]bool{
+			"addEntry": s.config.SentEntries, "pullEntry": s.config.SentProfilePull,
+			"pushEntry": s.config.SentProfilePush, "syncProfile": s.config.SentProfileSync,
+		} {
 			if enabled {
 				allowed["documents.sentCopy."+name] = !identity.ReadOnly
 			}

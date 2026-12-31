@@ -22,7 +22,7 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		return out, false, ErrValidation
 	}
 	if edit != nil {
-		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" || edit.Selection != nil ||
+		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" || action != domain.SyncProfile && edit.Selection != nil ||
 			op == domain.SentHeader && (edit.Header == nil || !validDraftHeader(*edit.Header)) ||
 			op != domain.SentHeader && !validEntryRequest(edit, action) {
 			return out, false, ErrValidation
@@ -50,13 +50,14 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		}
 		var head sql.NullString
 		var sent timestamp
+		var follow sql.NullBool
 		var doc DocumentRenderContext
-		err := w.row(`SELECT a."updatedAt",a."sentAt",a.language,a.sections,a.frozen,d.id,d."updatedAt",d.units,d.trimmed,d."writtenWith",
+		err := w.row(`SELECT a."updatedAt",a."sentAt",a.language,a.sections,a.frozen,a."followThemeLayout",d.id,d."updatedAt",d.units,d.trimmed,d."writtenWith",
 			(SELECT id FROM "DocumentVersion" WHERE "documentId"=d.id ORDER BY "createdAt" DESC,id DESC LIMIT 1)
 			FROM "Application" a JOIN "Document" d ON a.id=d."applicationId"
 			WHERE a.id=? AND a."profileId"=? AND a."sentAt" IS NOT NULL AND a."archivedAt" IS NULL
 			AND a."awaitingReview"=false AND d.kind='RESUME'`+lock, app, profile).
-			Scan(&w.appRevision, &sent, &doc.Language, &w.sections, &w.frozen, &r.DocumentID, &w.docRevision, &w.rawUnits, &w.rawTrimmed, &w.generator, &head)
+			Scan(&w.appRevision, &sent, &doc.Language, &w.sections, &w.frozen, &follow, &r.DocumentID, &w.docRevision, &w.rawUnits, &w.rawTrimmed, &w.generator, &head)
 		if err != nil {
 			return notFoundOrWrap("sent résumé", err)
 		}
@@ -72,9 +73,27 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if len(w.frozen.Raw)+len(w.rawUnits.Raw)+len(w.rawTrimmed.Raw) > 16<<20 {
 			return ErrConflict
 		}
-		snapshot, valid := validSnapshotCopyJSON(w.frozen.Raw)
-		if !valid || snapshot.object["themes"] == nil || snapshot.object["paper"] == nil || snapshot.object["dateFormat"] == nil {
+		theme, valid := doc.Layout.applyFrozen(w.frozen.Raw, r.Kind)
+		if !valid {
 			return ErrConflict
+		}
+		if op == domain.SentSync {
+			// Compare printed details using only this application's layout.
+			doc.today = now
+			if theme != nil {
+				doc.Layout.Theme = *theme
+			}
+			if !follow.Valid {
+				follow.Bool = doc.Layout.Theme.KeepsLayout
+			}
+			doc.FollowThemeLayout = &follow.Bool
+			doc.Layout.Sections = defaultSnapshotSectionLayout()
+			if w.sections.Valid && !snapshotRawNull(w.sections.Raw) {
+				doc.Layout.Sections, valid = validSnapshotSectionLayoutJSON(w.sections.Raw)
+				if !valid {
+					return ErrConflict
+				}
+			}
 		}
 		copy := currentCopy(w.frozen)
 		if !copy.Own || copy.Profile == nil {
@@ -90,7 +109,11 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 			r.ExpectedLatestVersionID = &head.String
 		}
 		r.ExpectedApplicationRevision, r.ExpectedDocumentRevision = w.appRevision.Time, w.docRevision.Time
-		raw, err := json.Marshal([]any{op, app, profile, r.DocumentID, sent.Time, doc.Language, w.sections.Raw})
+		scope := []any{op, app, profile, r.DocumentID, sent.Time, doc.Language, w.sections.Raw}
+		if op == domain.SentSync {
+			scope = append(scope, follow)
+		}
+		raw, err := json.Marshal(scope)
 		if err != nil {
 			return err
 		}

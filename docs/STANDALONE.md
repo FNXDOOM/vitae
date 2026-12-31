@@ -178,13 +178,17 @@ Review the confirmation for each entry. A changed preview requires reloading. If
 
 All sent-copy routes require a recorded send time, an active application outside agent review, a résumé and a valid frozen profile with themes, paper and date format. An incomplete snapshot returns 409. The editor never fills gaps from the current profile. The `sent-header` and `sent-entry-details` routes keep the delivery settings, section layout, skill selections, tailored wording and verification notes.
 
-Three optional switches require `DOSSIER_GO_SENT_COPY_EDITS`. Each defaults off. Adding or importing an entry keeps hidden sections hidden. Nothing is resent.
+Four optional switches require `DOSSIER_GO_SENT_COPY_EDITS`. Each defaults off. Adding or importing an entry keeps hidden sections hidden. Nothing is resent.
 
 - `DOSSIER_GO_SENT_ENTRIES` (`documents.sentCopy.addEntry`, `sent-entries`): **Add a résumé entry** saves one private entry in any of the six built-in categories.
 - `DOSSIER_GO_SENT_PROFILE_PULL` (`documents.sentCopy.pullEntry`, `sent-profile-pull`): **Update from profile** imports one missing built-in or custom entry or line, or refreshes a built-in entry’s details. Review the proposed wording. An import clears matching omissions and keeps manual details. A refresh keeps the current résumé wording.
 - `DOSSIER_GO_SENT_PROFILE_PUSH` (`documents.sentCopy.pushEntry`, `sent-profile-push`): **Copy to shared profile** inserts one eligible private entry, line or complete Inline section after confirmation (`share:true`). Other applications can use the shared data. Restoring a sent copy does not remove it. Existing shared rows cannot be overwritten. The same verification, size and linked-skill restrictions apply as for draft transfers.
 
-Each save creates a résumé history version. Use **Retry same change** after an uncertain response. On conflict, review a new preview. PostgreSQL may reject edits during concurrent writes. Check conflict rates and latency before wider use. To roll back one operation, disable its switch and restart. To disable the editor, turn off all three optional switches and sent-copy editing together. Keep shared records, copies, versions and receipts. Draft routes remain restricted to unsent drafts.
+- `DOSSIER_GO_SENT_PROFILE_SYNC` (`documents.sentCopy.syncProfile`, `sent-profile-sync`): **Sync résumé from profile** previews automatic updates and additions in represented sections. Select any manual header or entry edits you want to replace, then choose **Apply sync**. An explicit empty `take` list keeps all manual edits. Only `TAKE` keys from that preview are accepted, up to 2,000 distinct keys. The preview expires if the profile, saved copy or résumé changes.
+
+Sync keeps tailored wording, omissions, private entries, existing custom formats and delivery settings. It can append new inline lines. Unlike the previous editor, it leaves the saved street address, birth date, age visibility, summary, private facts and reference contacts untouched, even when replacing the header. It never updates the shared profile.
+
+Each save creates a résumé history version. Use **Retry same change** after an uncertain response. On conflict, review a new preview. PostgreSQL may reject edits during concurrent writes. Check conflict rates and latency before wider use. To roll back one operation, disable its switch and restart. To disable the editor, turn off all four optional switches and sent-copy editing together. Keep shared records, copies, versions and receipts. Draft routes remain restricted to unsent drafts.
 
 ### Create a section for one application
 

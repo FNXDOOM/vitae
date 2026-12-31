@@ -279,6 +279,8 @@ func (s *Server) disabledApplicationService(request *http.Request) bool {
 			return !s.entryEnabled(s.config.DraftProfileSync)
 		case "sent-entries":
 			return !s.sentCopyEnabled() || !s.config.SentEntries
+		case "sent-profile-sync":
+			return !s.sentCopyEnabled() || !s.config.SentProfileSync
 		case "sent-profile-pull":
 			return !s.sentCopyEnabled() || !s.config.SentProfilePull
 		case "sent-profile-push":

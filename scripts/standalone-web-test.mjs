@@ -383,6 +383,17 @@ try {
       !sentImport.request().headers()["x-vitae-web-session"] ||
       JSON.parse(sentImport.request().postData()).unitId !== "project:web-extra") throw Error("Sent import failed");
   await page.getByRole("button", { name: "Update from profile", disabled: false }).waitFor({ timeout: 10000 });
+  await click("Sync résumé from profile");
+  await click("Cancel");
+  await click("Sync résumé from profile");
+  const [sentSync] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-profile-sync?") && res.request().method() === "POST"),
+    click("Apply sync"),
+  ]);
+  if (sentSync.status() !== 204 || !sentSync.request().headers()["idempotency-key"] ||
+      !sentSync.request().headers()["x-vitae-web-session"] ||
+      JSON.stringify(JSON.parse(sentSync.request().postData()).take) !== "[]") throw Error("Sent sync failed");
+  await page.getByRole("button", { name: "Sync résumé from profile", disabled: false }).waitFor({ timeout: 10000 });
   await click("Back");
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });

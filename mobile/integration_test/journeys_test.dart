@@ -548,6 +548,9 @@ void main() {
           t,
           find.text('Copied to the shared profile. Nothing was resent.'),
         );
+        await tap(t, find.text('Sync résumé from profile'));
+        await tap(t, find.text('Apply sync'));
+        await wait(t, find.text('Sent copy updated. Nothing was resent.'));
         await t.pageBack();
         await settle(t);
         await tap(t, find.byTooltip('Close documents'));

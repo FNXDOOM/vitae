@@ -29,9 +29,11 @@ Json layout() => {
 };
 
 void main() {
-  for (final skills in [true, false]) {
+  for (final mode in ['skills', 'draft sync', 'sent sync']) {
+    final skills = mode == 'skills';
+    final sent = mode == 'sent sync';
     testWidgets(
-      '${skills ? 'Entry skill order' : 'Selective profile sync'} cancels and retries the exact change',
+      '$mode supports cancellation and retries the exact confirmed change',
       (t) async {
         final writes = <http.Request>[];
         final action = skills ? DraftEntryAction.skills : DraftEntryAction.sync;
@@ -51,7 +53,7 @@ void main() {
             }
             expect(
               r.url.path,
-              '/api/mobile/v1/applications/draft/${action.path}',
+              '/api/mobile/v1/applications/draft/${sent ? 'sent-profile-sync' : action.path}',
             );
             if (r.method == 'GET') {
               return http.Response(
@@ -110,6 +112,7 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
+              sent: sent,
               entries: (
                 add: false,
                 push: false,
@@ -133,6 +136,15 @@ void main() {
 
         for (final cancel in [true, false]) {
           await tap(action.label);
+          if (sent) {
+            expect(
+              find.textContaining(
+                'omissions, references and delivery settings',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('Choose entry skills'), findsNothing);
+          }
           if (skills) {
             await tap('Skills: Designer');
             await tap('Hide all skills');
