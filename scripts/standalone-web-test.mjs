@@ -277,7 +277,9 @@ try {
   const fillDraft = async (label, value) => {
     const field = page.getByLabel(label, { exact: true });
     await field.click({ timeout: 10000 });
-    await field.fill(value, { timeout: 10000 });
+    // Exercise keyboard input on the initially empty custom item forms.
+    if (label === "Title") await field.pressSequentially(value, { timeout: 10000 });
+    else await field.fill(value, { timeout: 10000 });
   };
   await fillDraft("Section name", "Local talks");
   await click("Next: first item");
@@ -394,6 +396,26 @@ try {
       !sentSync.request().headers()["x-vitae-web-session"] ||
       JSON.stringify(JSON.parse(sentSync.request().postData()).take) !== "[]") throw Error("Sent sync failed");
   await page.getByRole("button", { name: "Sync résumé from profile", disabled: false }).waitFor({ timeout: 10000 });
+  for (const first of [true, false]) {
+    if (first) {
+      await click("New section for this copy");
+      await fillDraft("Section name", "Saved talks");
+      await click("Next: first item");
+    } else {
+      await click("Add item to custom section");
+      await page.getByText("Saved talks (Entries)", { exact: true }).click({ timeout: 10000 });
+    }
+    await fillDraft("Title", first ? "Opening talk" : "Closing talk");
+    await click(first ? "Review section" : "Review item");
+    const path = first ? "sent-custom-sections" : "sent-custom-items";
+    const [response] = await Promise.all([
+      page.waitForResponse(res => res.url().includes(`/app-sent/${path}?`) && res.request().method() === "POST"),
+      click(first ? "Create section" : "Add item"),
+    ]);
+    if (response.status() !== 204 || !response.request().headers()["idempotency-key"] ||
+        !response.request().headers()["x-vitae-web-session"]) throw Error(`Failed ${path}`);
+    await page.getByRole("button", { name: "Add item to custom section", disabled: false }).waitFor({ timeout: 10000 });
+  }
   await click("Back");
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });

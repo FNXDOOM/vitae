@@ -332,12 +332,13 @@ extension LiveResumeSections on LiveApi {
     String app, {
     bool custom = false,
     bool items = false,
+    bool sent = false,
   }) async {
-    final operation = items
-        ? 'draft-custom-items'
-        : custom
-        ? 'draft-custom-sections'
-        : 'draft-section-additions';
+    final operation = _sectionOperation(
+      sent: sent,
+      custom: custom,
+      items: items,
+    );
     final data = await _request(
       'GET',
       'applications/${Uri.encodeComponent(app)}/$operation',
@@ -380,20 +381,33 @@ extension LiveResumeSections on LiveApi {
     return (revision: revision, choices: choices, formats: formats);
   }
 
+  String _sectionOperation({
+    required bool sent,
+    required bool custom,
+    required bool items,
+  }) {
+    if (items && custom) throw const FormatException();
+    if (items) return sent ? 'sent-custom-items' : 'draft-custom-items';
+    if (custom) return sent ? 'sent-custom-sections' : 'draft-custom-sections';
+    if (sent) throw const FormatException();
+    return 'draft-section-additions';
+  }
+
   Future<void> addDraftSection(
     Device device,
     String profile,
     String app,
-    Json body,
-  ) => _saveDraftPreference(
+    Json body, {
+    bool sent = false,
+  }) => _saveDraftPreference(
     device,
     profile,
     app,
-    body.containsKey('item')
-        ? body.containsKey('section')
-              ? 'draft-custom-items'
-              : 'draft-custom-sections'
-        : 'draft-section-additions',
+    _sectionOperation(
+      sent: sent,
+      custom: body.containsKey('item') && !body.containsKey('section'),
+      items: body.containsKey('item') && body.containsKey('section'),
+    ),
     body,
   );
 

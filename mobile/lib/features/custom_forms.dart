@@ -40,12 +40,14 @@ class CustomSectionForm extends StatefulWidget {
     required this.writable,
     this.preview,
     this.draftOnly = false,
+    this.sent = false,
   });
 
   final Json? section;
   final bool writable;
   final Future<FormatPreview> Function()? preview;
   final bool draftOnly;
+  final bool sent;
 
   @override
   State<CustomSectionForm> createState() => _CustomSectionFormState();
@@ -163,6 +165,7 @@ class _CustomSectionFormState extends State<CustomSectionForm> {
             format: _format,
             writable: true,
             draftTitle: title,
+            sent: widget.sent,
           ),
         ),
       );
@@ -335,6 +338,7 @@ class CustomItemForm extends StatefulWidget {
     super.key,
     this.draftTitle,
     this.appendToDraft = false,
+    this.sent = false,
     required this.item,
     required this.format,
     required this.writable,
@@ -343,6 +347,7 @@ class CustomItemForm extends StatefulWidget {
   final Json item;
   final String? draftTitle;
   final bool appendToDraft;
+  final bool sent;
   final String format;
   final bool writable;
 
@@ -480,7 +485,9 @@ class _CustomItemFormState extends State<CustomItemForm> {
                 : 'Create ${widget.draftTitle}?',
           ),
           content: Text(
-            '${widget.appendToDraft ? 'The section will be visible on this résumé. ' : ''}This application will use its own profile copy. Later profile changes won’t update it automatically. Your shared profile stays unchanged.',
+            widget.sent
+                ? 'This changes the saved copy only. Hidden sections stay hidden. Your shared profile and delivery settings stay unchanged. Nothing will be resent.'
+                : '${widget.appendToDraft ? 'The section will be visible on this résumé. ' : ''}This application will use its own profile copy. Later profile changes won’t update it automatically. Your shared profile stays unchanged.',
           ),
           actions: [
             TextButton(

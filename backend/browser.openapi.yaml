@@ -58,6 +58,9 @@ info:
     These actions preserve frozen settings and section visibility.
     Optional sent-profile-sync uses a sent-specific preview revision and a
     required take array of manual replacements. It never writes shared data.
+    Optional sent-custom-sections and sent-custom-items create private sections
+    and append items using the frozen copy. Both preserve section visibility
+    and require confirmation, a matching preview revision and the original retry key.
     GET and POST /api/mobile/v1/applications/{id}/draft-entry-details also
     use these session protections. POST requires documents.sections.editEntry,
     a request key, revision, confirm:true, unitId and the selected entry fields.

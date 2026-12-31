@@ -588,9 +588,17 @@ void main() {
       },
     );
   }
-  for (final append in [false, true]) {
+  for (final (sent, append) in [
+    (false, false),
+    (false, true),
+    (true, false),
+    (true, true),
+  ]) {
+    final createLabel = sent
+        ? 'New section for this copy'
+        : 'New section for this draft';
     testWidgets(
-      'draft-only inline ${append ? 'item' : 'section'} requires consent and identical retry',
+      '${sent ? 'sent' : 'draft'} inline ${append ? 'item' : 'section'} requires consent and identical retry',
       (t) async {
         final writes = <http.Request>[];
         final api = LiveApi(
@@ -609,7 +617,7 @@ void main() {
             }
             expect(
               r.url.path,
-              '/api/mobile/v1/applications/draft/draft-custom-${append ? 'items' : 'sections'}',
+              '/api/mobile/v1/applications/draft/${sent ? 'sent' : 'draft'}-custom-${append ? 'items' : 'sections'}',
             );
             if (r.method == 'GET') {
               return http.Response(
@@ -643,6 +651,7 @@ void main() {
               writable: true,
               createSection: !append,
               addItem: append,
+              sent: sent,
             ),
           ),
         );
@@ -656,11 +665,11 @@ void main() {
 
         expect(find.text('Add from profile'), findsNothing);
         if (append) {
-          expect(find.text('New section for this draft'), findsNothing);
+          expect(find.text(createLabel), findsNothing);
           await tap('Add item to custom section');
           await tap('Interests (Inline)');
         } else {
-          await tap('New section for this draft');
+          await tap(createLabel);
           await t.enterText(
             find.byKey(const ValueKey('custom-title')),
             'Interests',
@@ -674,7 +683,12 @@ void main() {
         await t.enterText(find.byKey(const ValueKey('custom-title')), text);
         await t.pump();
         await tap(append ? 'Review item' : 'Review section');
-        expect(find.textContaining('own profile copy'), findsOneWidget);
+        expect(
+          find.textContaining(
+            sent ? 'Hidden sections stay hidden.' : 'own profile copy',
+          ),
+          findsOneWidget,
+        );
         await tap('Keep editing');
         expect(writes, isEmpty);
         await tap(append ? 'Review item' : 'Review section');

@@ -3942,9 +3942,9 @@ paths:
       operationId: draftCustomSectionRevision
       summary: Read the revision for creating an application-only résumé section
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &privateSectionRead
         '200':
-          description: Revision bound to the unsent draft and its effective profile. Choices is always empty.
+          description: Revision bound to the application, résumé and effective profile. Choices is always empty.
           content:
             application/json:
               schema:
@@ -3967,7 +3967,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
-      requestBody:
+      requestBody: &privateSectionBody
         required: true
         content:
           application/json:
@@ -4032,7 +4032,7 @@ paths:
       operationId: draftCustomItemChoices
       summary: List custom sections that accept an item on this unsent draft
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &privateItemRead
         '200':
           description: Section keys, headings and formats without saved item text.
           content:
@@ -4066,7 +4066,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKeyHeader' }
-      requestBody:
+      requestBody: &privateItemBody
         required: true
         content:
           application/json:
@@ -4090,6 +4090,34 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/mobile/v1/applications/{id}/sent-custom-sections:
+    parameters: *entryParams
+    get:
+      operationId: sentCustomSectionRevision
+      summary: Review the saved sent résumé revision before creating a private section
+      security: [{ bearerAuth: [] }]
+      responses: *privateSectionRead
+    post:
+      operationId: createSentCustomSection
+      summary: Create a private section and first item without changing delivery settings
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *privateSectionBody
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-custom-items:
+    parameters: *entryParams
+    get:
+      operationId: sentCustomItemChoices
+      summary: List eligible sections from the frozen application copy
+      security: [{ bearerAuth: [] }]
+      responses: *privateItemRead
+    post:
+      operationId: addSentCustomItem
+      summary: Append a private item without changing section visibility or resending
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *privateItemBody
+      responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-section-additions:
     parameters:
       - { $ref: '#/components/parameters/ApplicationID' }

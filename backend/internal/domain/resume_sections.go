@@ -41,22 +41,24 @@ type DraftSectionChoice struct {
 type SectionOperation string
 
 const (
-	ImportSection SectionOperation = "draftSectionAddition"
-	CreateSection SectionOperation = "draftCustomSection"
-	AddCustomItem SectionOperation = "draftCustomItem"
-	AddEntry      SectionOperation = "draftEntry"
-	PullEntry     SectionOperation = "draftProfilePull"
-	PushEntry     SectionOperation = "draftProfilePush"
-	EditHeader    SectionOperation = "draftHeader"
-	SentHeader    SectionOperation = "sentHeader"
-	SentEntry     SectionOperation = "sentEntryDetails"
-	SentAdd       SectionOperation = "sentEntry"
-	SentPull      SectionOperation = "sentProfilePull"
-	SentSync      SectionOperation = "sentProfileSync"
-	SentPush      SectionOperation = "sentProfilePush"
-	EditEntry     SectionOperation = "draftEntryDetails"
-	EntrySkills   SectionOperation = "draftEntrySkills"
-	SyncProfile   SectionOperation = "draftProfileSync"
+	ImportSection     SectionOperation = "draftSectionAddition"
+	CreateSection     SectionOperation = "draftCustomSection"
+	AddCustomItem     SectionOperation = "draftCustomItem"
+	AddEntry          SectionOperation = "draftEntry"
+	PullEntry         SectionOperation = "draftProfilePull"
+	PushEntry         SectionOperation = "draftProfilePush"
+	EditHeader        SectionOperation = "draftHeader"
+	SentHeader        SectionOperation = "sentHeader"
+	SentEntry         SectionOperation = "sentEntryDetails"
+	SentAdd           SectionOperation = "sentEntry"
+	SentCustomSection SectionOperation = "sentCustomSection"
+	SentCustomItem    SectionOperation = "sentCustomItem"
+	SentPull          SectionOperation = "sentProfilePull"
+	SentSync          SectionOperation = "sentProfileSync"
+	SentPush          SectionOperation = "sentProfilePush"
+	EditEntry         SectionOperation = "draftEntryDetails"
+	EntrySkills       SectionOperation = "draftEntrySkills"
+	SyncProfile       SectionOperation = "draftProfileSync"
 )
 
 // Sent actions reuse entry validation and transformations, but never draft
@@ -69,6 +71,10 @@ func (op SectionOperation) SentAction() SectionOperation {
 		return EditEntry
 	case SentAdd:
 		return AddEntry
+	case SentCustomSection:
+		return CreateSection
+	case SentCustomItem:
+		return AddCustomItem
 	case SentPull:
 		return PullEntry
 	case SentSync:

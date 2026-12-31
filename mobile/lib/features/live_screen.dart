@@ -557,8 +557,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _capabilities['documents.sections.read'] == true,
       changeSections: _capabilities['documents.sections.change'] == true,
       addSection: _capabilities['documents.sections.add'] == true,
-      createSection: _capabilities['documents.sections.create'] == true,
-      addItem: _capabilities['documents.sections.addItem'] == true,
+      createSection: item.sentAt != null
+          ? _capabilities['documents.sentCopy.createSection'] == true
+          : _capabilities['documents.sections.create'] == true,
+      addItem: item.sentAt != null
+          ? _capabilities['documents.sentCopy.addItem'] == true
+          : _capabilities['documents.sections.addItem'] == true,
       entries: item.sentAt != null
           ? (
               add: _capabilities['documents.sentCopy.addEntry'] == true,

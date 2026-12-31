@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 152 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 156 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
@@ -99,8 +99,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 |---|---|---|---|---|---|
 | addEntryFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-pull | resume_sections | Update from profile adds one missing built-in entry, custom entry or line with confirmation. DOSSIER_GO_DRAFT_PROFILE_PULL or sent-profile-pull with DOSSIER_GO_SENT_PROFILE_PULL. Sent copies keep hidden sections hidden. TestDraftEntries, TestDraftCustomTransfers and TestSentTransfers. |
 | addPartToProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-push | resume_sections | Copy to shared profile inserts one private entry, line or whole inline section with explicit consent. DOSSIER_GO_DRAFT_PROFILE_PUSH or sent-profile-push with DOSSIER_GO_SENT_PROFILE_PUSH. TestDraftEntries, TestDraftCustomTransfers and TestSentTransfers. |
-| addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entries | resume_sections | Partial: Add a résumé entry (DOSSIER_GO_DRAFT_ENTRIES or sent-entries with DOSSIER_GO_SENT_ENTRIES) or Add item to custom section (draft-custom-items, DOSSIER_GO_DRAFT_CUSTOM_ITEMS). TestDraftEntries, TestDraftCustomItems, TestSentTransfers and Windows/Web journeys. Retain sent custom item creation. |
-| addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-custom-sections | resume_sections | Partial: application-view.tsx → New section for this draft. DOSSIER_GO_DRAFT_CUSTOM_SECTIONS. TestDraftCustomSections and standalone Windows/Web journeys. Retain sent-copy editing. Additional custom items use addResumeEntry. |
+| addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entries | resume_sections | Add a résumé entry (DOSSIER_GO_DRAFT_ENTRIES or sent-entries with DOSSIER_GO_SENT_ENTRIES) or Add item to custom section (draft-custom-items or sent-custom-items with DOSSIER_GO_SENT_CUSTOM_ITEMS). Sent sections keep their visibility. TestDraftEntries, TestDraftCustomItems, TestSentTransfers, TestSentCustom and Windows/Web journeys. |
+| addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-custom-sections | resume_sections | New section for this draft or New section for this copy (sent-custom-sections). DOSSIER_GO_DRAFT_CUSTOM_SECTIONS or DOSSIER_GO_SENT_CUSTOM_SECTIONS. TestDraftCustomSections, TestSentCustom and Windows/Web journeys. Additional custom items use addResumeEntry. |
 
 ## [`src/app/(app)/applications/actions.ts`](<../src/app/(app)/applications/actions.ts>)
 

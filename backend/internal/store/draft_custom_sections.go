@@ -114,6 +114,30 @@ func (w *documentWrite) beginOwnedEdit(profile snapshotProfile, before versionCo
 	return w.beginDraftParts()
 }
 
+// Only draft callers may separately reveal a hidden section after appending.
+func (w *documentWrite) customSectionEdit(doc *DocumentRenderContext, op domain.SectionOperation, edit *domain.DraftSectionAddition, result *domain.DraftSectionChoices) error {
+	if op == domain.AddCustomItem {
+		choices, err := customItemChoices(doc)
+		if err != nil {
+			return err
+		}
+		result.Choices = choices
+	}
+	if edit == nil {
+		return nil
+	}
+	if edit.Revision != result.Revision {
+		return ErrConflict
+	}
+	if err := w.checkRevision(); err != nil {
+		return err
+	}
+	if op == domain.AddCustomItem && !slices.ContainsFunc(result.Choices, func(c domain.DraftSectionChoice) bool { return c.Key == edit.Section && c.Format == edit.Custom.Format }) {
+		return ErrConflict
+	}
+	return w.writeCustomItem(doc.Profile, *edit.Custom, edit.Section)
+}
+
 func (w *documentWrite) writeCustomItem(profile snapshotProfile, c domain.DraftCustomSection, key string) error {
 	before := currentCopy(w.frozen)
 	if err := w.beginOwnedEdit(profile, before); err != nil {

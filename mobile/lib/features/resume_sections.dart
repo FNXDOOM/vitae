@@ -200,7 +200,13 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
 
   Future<void> createSection({bool item = false}) async {
     final app = widget.application;
+    final sent = widget.sent;
+    final profile = widget.profile;
+    final device = widget.device;
     bool allowed() =>
+        widget.sent == sent &&
+        widget.profile == profile &&
+        widget.device == device &&
         widget.application == app &&
         (item ? widget.addItem : widget.createSection);
     if (app == null || !editable || !allowed() || drafts.isNotEmpty) {
@@ -214,6 +220,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         app,
         custom: !item,
         items: item,
+        sent: sent,
       );
       if (!mounted || !active || !allowed()) {
         return;
@@ -260,11 +267,13 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                   format: preview.formats[section]!,
                   draftTitle: preview.choices[section]!,
                   appendToDraft: true,
+                  sent: sent,
                 )
-              : const CustomSectionForm(
+              : CustomSectionForm(
                   section: null,
                   writable: true,
                   draftOnly: true,
+                  sent: sent,
                 ),
         ),
       );
@@ -287,6 +296,8 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         setState(
           () => problem = e is LiveError
               ? e.message
+              : sent
+              ? 'Could not load the saved copy.'
               : 'Could not load this draft.',
         );
       }
@@ -624,6 +635,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
           widget.profile,
           widget.application!,
           body,
+          sent: widget.sent,
         );
       } else {
         await widget.api.saveResumeSection(
@@ -919,6 +931,20 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             }),
                             label: Text(action.label),
                           ),
+                      if (widget.createSection)
+                        OutlinedButton.icon(
+                          onPressed: editable ? createSection : null,
+                          icon: const Icon(Icons.add),
+                          label: const Text('New section for this copy'),
+                        ),
+                      if (widget.addItem)
+                        OutlinedButton.icon(
+                          onPressed: editable
+                              ? () => createSection(item: true)
+                              : null,
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add item to custom section'),
+                        ),
                     ],
                   ),
                 ),

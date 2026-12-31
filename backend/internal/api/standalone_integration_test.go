@@ -420,6 +420,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.SentCopyEdits = true
 	e.server.config.SentProfilePull = true
 	e.server.config.SentProfileSync = true
+	e.server.config.SentCustomSections, e.server.config.SentCustomItems = true, true
 	e.server.config.DraftEntryDetails = true
 	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
@@ -500,6 +501,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser message was not saved once", err)
 	}
 	var formatted bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-export' AND CAST(units AS TEXT) LIKE '%Opening talk%' AND CAST(units AS TEXT) LIKE '%Closing talk%')
+		AND NOT EXISTS(SELECT 1 FROM "CustomSection" WHERE title='Saved talks')
+		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentCustomSection:%' OR operation LIKE 'sentCustomItem:%')=2`).Scan(&formatted); err != nil || !formatted {
+		t.Fatal("private sent items or receipts", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-export' AND CAST(units AS TEXT) LIKE '%Built tools%')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentProfileSync:%')=1`).Scan(&formatted); err != nil || !formatted {
 		t.Fatal("sent sync addition or receipt", err)

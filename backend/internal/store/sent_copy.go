@@ -18,13 +18,16 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 	var locks transactionLocks
 	var binding, operation string
 	action := op.SentAction()
+	custom := action == domain.CreateSection || action == domain.AddCustomItem
 	if action == "" {
 		return out, false, ErrValidation
 	}
 	if edit != nil {
 		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" || action != domain.SyncProfile && edit.Selection != nil ||
 			op == domain.SentHeader && (edit.Header == nil || !validDraftHeader(*edit.Header)) ||
-			op != domain.SentHeader && !validEntryRequest(edit, action) {
+			(edit.Custom != nil) != custom ||
+			custom && !validDraftCustomSection(*edit.Custom, edit.Section, action) ||
+			!custom && op != domain.SentHeader && !validEntryRequest(edit, action) {
 			return out, false, ErrValidation
 		}
 		var err error
@@ -113,11 +116,18 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if op == domain.SentSync {
 			scope = append(scope, follow)
 		}
+		if custom {
+			scope = append(scope, w.appRevision.Time, w.docRevision.Time, head, w.rawUnits.Raw, w.rawTrimmed.Raw, w.generator, w.frozen.Raw)
+		}
 		raw, err := json.Marshal(scope)
 		if err != nil {
 			return err
 		}
 		revision := auth.HashToken(string(raw))
+		if custom {
+			out.Revision = revision
+			return w.customSectionEdit(&doc, action, edit, &out)
+		}
 		if op == domain.SentHeader {
 			return w.draftHeader(doc.Profile, revision, head, edit, &out)
 		}

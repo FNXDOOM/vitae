@@ -133,25 +133,9 @@ func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, 
 			prefix := "draft-custom:"
 			if op == domain.AddCustomItem {
 				prefix = "draft-item:"
-				result.Choices, err = customItemChoices(doc)
-				if err != nil {
-					return err
-				}
 			}
 			result.Revision = auth.HashToken(prefix + string(source))
-			if edit == nil {
-				return nil
-			}
-			if edit.Revision != result.Revision {
-				return ErrConflict
-			}
-			if err := w.checkRevision(); err != nil {
-				return err
-			}
-			if op == domain.AddCustomItem && !slices.ContainsFunc(result.Choices, func(c domain.DraftSectionChoice) bool { return c.Key == edit.Section && c.Format == edit.Custom.Format }) {
-				return ErrConflict
-			}
-			if err := w.writeCustomItem(doc.Profile, *edit.Custom, edit.Section); err != nil {
+			if err := w.customSectionEdit(doc, op, edit, &result); err != nil || edit == nil {
 				return err
 			}
 			if op == domain.CreateSection {

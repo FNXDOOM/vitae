@@ -39,6 +39,14 @@ func (s *Server) sentCopyEnabled() bool {
 	return s.config.Standalone && s.config.GoDocumentWrites && s.config.SentCopyEdits
 }
 
+func (s *Server) sentCustomSections(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentCustomSection)
+}
+
+func (s *Server) sentCustomItems(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentCustomItem)
+}
+
 func (s *Server) sentEntries(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentAdd)
 }
@@ -143,7 +151,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 	edit.Custom = c
 	var item domain.JSONObject
 	field, value := "title", &c.Title
-	if op == domain.AddCustomItem {
+	if op == domain.AddCustomItem || op == domain.SentCustomItem {
 		field, value = "section", &edit.Section
 	}
 	if !resumeFields(fields).exact("revision", "confirm", field, "format", "item") || json.Unmarshal(fields[field], value) != nil || json.Unmarshal(fields["format"], &c.Format) != nil || json.Unmarshal(fields["item"], &item) != nil || json.Unmarshal(fields["item"], &c.Item) != nil {
@@ -169,17 +177,19 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 
 func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.SectionOperation) {
 	enabled := map[domain.SectionOperation]bool{
-		domain.SentHeader:    s.sentCopyEnabled(),
-		domain.SentEntry:     s.sentCopyEnabled(),
-		domain.SentAdd:       s.sentCopyEnabled() && s.config.SentEntries,
-		domain.SentPull:      s.sentCopyEnabled() && s.config.SentProfilePull,
-		domain.SentSync:      s.sentCopyEnabled() && s.config.SentProfileSync,
-		domain.SentPush:      s.sentCopyEnabled() && s.config.SentProfilePush,
-		domain.EntrySkills:   s.entryEnabled(s.config.DraftEntrySkills),
-		domain.SyncProfile:   s.entryEnabled(s.config.DraftProfileSync),
-		domain.EditEntry:     s.entryEnabled(s.config.DraftEntryDetails),
-		domain.EditHeader:    s.entryEnabled(s.config.DraftHeader),
-		domain.CreateSection: s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
+		domain.SentHeader:        s.sentCopyEnabled(),
+		domain.SentEntry:         s.sentCopyEnabled(),
+		domain.SentAdd:           s.sentCopyEnabled() && s.config.SentEntries,
+		domain.SentCustomSection: s.sentCopyEnabled() && s.config.SentCustomSections,
+		domain.SentCustomItem:    s.sentCopyEnabled() && s.config.SentCustomItems,
+		domain.SentPull:          s.sentCopyEnabled() && s.config.SentProfilePull,
+		domain.SentSync:          s.sentCopyEnabled() && s.config.SentProfileSync,
+		domain.SentPush:          s.sentCopyEnabled() && s.config.SentProfilePush,
+		domain.EntrySkills:       s.entryEnabled(s.config.DraftEntrySkills),
+		domain.SyncProfile:       s.entryEnabled(s.config.DraftProfileSync),
+		domain.EditEntry:         s.entryEnabled(s.config.DraftEntryDetails),
+		domain.EditHeader:        s.entryEnabled(s.config.DraftHeader),
+		domain.CreateSection:     s.draftCustomEnabled(), domain.ImportSection: s.sectionAdditionsEnabled(), domain.AddCustomItem: s.draftItemsEnabled(),
 		domain.AddEntry: s.entryEnabled(s.config.DraftEntries), domain.PullEntry: s.entryEnabled(s.config.DraftProfilePull), domain.PushEntry: s.entryEnabled(s.config.DraftProfilePush),
 	}
 	if !enabled[op] {

@@ -551,6 +551,27 @@ void main() {
         await tap(t, find.text('Sync résumé from profile'));
         await tap(t, find.text('Apply sync'));
         await wait(t, find.text('Sent copy updated. Nothing was resent.'));
+        await tap(t, find.text('New section for this copy'));
+        await t.enterText(
+          find.byKey(const ValueKey('custom-title')),
+          'Archive panels',
+        );
+        await tap(t, find.text('Next: first item'));
+        await t.enterText(
+          find.byKey(const ValueKey('custom-title')),
+          'First panel',
+        );
+        await tap(t, find.text('Review section'));
+        await tap(t, find.text('Create section'));
+        await tap(t, find.text('Add item to custom section'));
+        await tap(t, find.text('Archive panels (Entries)'));
+        await t.enterText(
+          find.byKey(const ValueKey('custom-title')),
+          'Second panel',
+        );
+        await tap(t, find.text('Review item'));
+        await tap(t, find.text('Add item'));
+        await wait(t, find.text('Sent copy updated. Nothing was resent.'));
         await t.pageBack();
         await settle(t);
         await tap(t, find.byTooltip('Close documents'));
