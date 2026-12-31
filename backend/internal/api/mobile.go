@@ -301,6 +301,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
 	if s.config.Standalone {
 		allowed["applications.web"] = false
+		if identity.Web && s.config.WritingSettings && s.config.FlutterDir != "" {
+			allowed["settings.writing"] = true
+		}
 	}
 	for area, enabled := range s.workspaceAreas() {
 		if !enabled {

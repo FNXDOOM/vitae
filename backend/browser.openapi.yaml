@@ -160,6 +160,63 @@ paths:
       responses:
         '303': {description: Session cleared}
         '403': {description: Foreign origin}
+  /api/browser/v1/writing-settings:
+    get:
+      summary: Read writing and print defaults shared across profiles
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Current defaults and available document languages. No provider credentials.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, languages, values]
+                additionalProperties: false
+                properties:
+                  revision: &writingRevision {type: string, pattern: '^[a-f0-9]{64}$'}
+                  languages: {type: array, items: {type: string}}
+                  values:
+                    allOf:
+                      - {$ref: '#/components/schemas/WritingValues'}
+                      - required: [aiTimeoutSeconds, aiThinking, creativity, strict, docLanguage, paper, dateFormat, includeRefs, entrySkills]
+        '401': {description: Session expired or changed}
+        '403': {description: 'Missing scope, foreign origin or Authorization header'}
+        '404': {description: Writing settings disabled}
+        '409': {description: Invalid stored defaults or language list}
+    post:
+      summary: Confirm changes across all profiles
+      description: Send changed values only. Reuse the original key and body for uncertain writes. A new confirmation needs a fresh key.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, changes]
+              properties:
+                revision: *writingRevision
+                confirm: {type: boolean, enum: [true]}
+                changes: {$ref: '#/components/schemas/WritingValues'}
+      responses:
+        '204':
+          description: Saved or already applied
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+        '400': {description: Invalid or unconfirmed change}
+        '401': {description: Session expired or changed}
+        '403': {description: 'Missing scope, foreign origin or Authorization header'}
+        '404': {description: Writing settings disabled}
+        '409': {description: 'Stale revision, key conflict, invalid stored data or concurrent writer'}
+        '413': {description: Request exceeds 8192 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/tokens:
     get:
       security: [{session: [], scope: []}]
@@ -228,6 +285,24 @@ paths:
         '401': {description: Web session missing or expired}
         '403': {description: Foreign origin or Authorization header}
 components:
+  schemas:
+    WritingValues:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        aiTimeoutSeconds:
+          type: string
+          description: Whole seconds from 5 to 3600. Empty restores server defaults.
+          pattern: '^([5-9]|[1-9][0-9]{1,2}|[12][0-9]{3}|3[0-5][0-9]{2}|3600)?$'
+        aiThinking: {type: string, enum: [auto, 'off'], description: Saving this field clears the prior AI connection test.}
+        creativity: {type: string, enum: [FAITHFUL, BALANCED, EXPRESSIVE]}
+        strict: &writingFlag {type: string, enum: ['true', 'false']}
+        docLanguage: {type: string, maxLength: 60, description: Empty follows posting language. New names are saved in the language list.}
+        paper: {type: string, enum: [A4, LETTER]}
+        dateFormat: {type: string, enum: [DAY_MONTH_YEAR, MONTH_DAY_YEAR, NUMERIC]}
+        includeRefs: *writingFlag
+        entrySkills: *writingFlag
   securitySchemes:
     scope:
       type: apiKey

@@ -456,3 +456,11 @@ To roll back a local trial, drain writes, stop the pilot, restore the previous f
 ## Remaining dependencies
 
 Standalone Go supports the optional PDF renderer, base résumé and per-profile PDF exports, native unit rewrites, document generation and refinement, profile translation, mobile AI scoring and FREEHIRE search with optional pagination. The original application remains necessary for other portals, automation, Google services, other AI operations, imports, account-wide exports and web-only administration. Some Flutter links still target legacy pages. Native unit regeneration cannot be used from a browser-cookie session. Browser parity, schema upgrades, production data measurements, real devices and providers, deployed observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).
+
+## Shared writing and print defaults
+
+Set `DOSSIER_GO_WRITING_SETTINGS=true` with standalone Flutter Web to enable **Profile sections → Writing settings**. This changes defaults across all profiles. Only a signed-in browser on the same origin can read or change them. Paired devices cannot use these routes. The editor never returns provider credentials or runs a connection test.
+
+Review changes before saving. A blank AI timeout restores server defaults (otherwise 5–3600 whole seconds). Saving thinking mode clears the last AI connection test. Adding a language selects it, reusing existing spelling for case-insensitive matches. Returning to the posting language keeps custom choices. Paper, dates, reference inclusion and entry skill visibility are defaults; saved delivery snapshots and explicit overrides stay intact.
+
+Retry an uncertain save with the same confirmed request. After a conflict, reload and review the current values. PostgreSQL can return 409 while another settings writer is active. Malformed saved values or a custom language list over 128 KiB also block editing. To reverse a change, restore previous values before disabling the switch and restarting. Disabling the editor leaves saved preferences in effect.

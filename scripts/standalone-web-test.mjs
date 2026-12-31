@@ -36,6 +36,25 @@ try {
   const click = name => button(name).click({ timeout: 10000 });
   const select = name => page.getByRole("menuitem", { name, exact: true }).click({ timeout: 10000 });
   await click("Profile sections");
+  await select("Writing settings");
+  const timeoutField = page.getByLabel("Timeout, in seconds", { exact: true });
+  await timeoutField.click({ timeout: 10000 });
+  await timeoutField.pressSequentially("37", { timeout: 10000 });
+  await click("Review changes");
+  const writingResponse = method => page.waitForResponse(res =>
+    res.url() === `${origin}/api/browser/v1/writing-settings` && res.request().method() === method);
+  const [savedDefaults, freshDefaults] = await Promise.all([
+    writingResponse("POST"), writingResponse("GET"), click("Save for all profiles"),
+  ]);
+  const saveHeaders = savedDefaults.request().headers();
+  const submitted = JSON.parse(savedDefaults.request().postData());
+  if (savedDefaults.status() !== 204 || !saveHeaders["idempotency-key"] || saveHeaders.authorization ||
+      saveHeaders["x-vitae-web-session"] !== headers["x-vitae-web-session"] || !submitted.confirm ||
+      JSON.stringify(submitted.changes) !== '{"aiTimeoutSeconds":"37"}' ||
+      (await freshDefaults.json()).values.aiTimeoutSeconds !== "37") throw Error("Writing defaults failed");
+  await page.getByRole("button", { name: "Reload writing settings", disabled: false }).waitFor({ timeout: 10000 });
+  await click("Back");
+  await click("Profile sections");
   await select("Résumé settings");
   const fit = page.getByRole("switch", { name: /Fit to one page/ });
   await fit.click({ timeout: 10000 });

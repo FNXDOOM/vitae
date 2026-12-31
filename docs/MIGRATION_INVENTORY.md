@@ -2,7 +2,7 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 160 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+91 of 297 operations have no mapped Go path. 206 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -250,7 +250,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | addConnectorRedirect | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
-| addDocumentLanguage | `app/(app)/settings/documents-section.tsx` | Retain | — | — | Gap |
+| addDocumentLanguage | `app/(app)/settings/documents-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | TestWritingSettings: confirmed, browser-only defaults across profiles. Adding a language selects it. Saving thinking invalidates the previous connection test. |
 | browsePortals | `app/(app)/settings/browse-portals.tsx` | Retain | — | — | Gap |
 | checkUpdates | `app/(app)/settings/about-section.tsx` | Retain | — | — | Gap |
 | deleteEverything | `app/(app)/settings/data-section.tsx` | Retain | — | — | Gap |
@@ -267,8 +267,8 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | restoreGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
 | revokeToken | `app/(app)/settings/personal-tokens.tsx` | Retain | DELETE /api/browser/v1/tokens/{id} | connected_apps | TestStandaloneWeb: same-origin browser only. Revoke a single credential and refresh the list separately. Token creation and disconnect-all remain open. |
 | saveAiProvider | `app/(app)/settings/ai-provider-section.tsx`<br>`app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
-| saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
-| saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
+| saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | TestWritingSettings: confirmed, browser-only defaults across profiles. Adding a language selects it. Saving thinking invalidates the previous connection test. |
+| saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | TestWritingSettings: confirmed, browser-only defaults across profiles. Adding a language selects it. Saving thinking invalidates the previous connection test. |
 | saveApiKey | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | saveExcludedEmployers | `app/(app)/settings/job-search-section.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
 | saveGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
@@ -287,7 +287,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | testScoringAiConnection | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | testScoringModel | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
 | updatePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
-| updateSettings | `app/(app)/settings/about-section.tsx`<br>`app/(app)/settings/ai-behaviour.tsx`<br>`app/(app)/settings/data-section.tsx`<br>`app/(app)/settings/documents-section.tsx`<br>`app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
+| updateSettings | `app/(app)/settings/about-section.tsx`<br>`app/(app)/settings/ai-behaviour.tsx`<br>`app/(app)/settings/data-section.tsx`<br>`app/(app)/settings/documents-section.tsx`<br>`app/(app)/settings/job-search-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | Partial: TestWritingSettings covers creativity, strict mode, language, paper, date format, references and entry skills. Retain other preferences and callers. |
 
 ## [`src/app/(app)/settings/notifications-actions.ts`](<../src/app/(app)/settings/notifications-actions.ts>)
 

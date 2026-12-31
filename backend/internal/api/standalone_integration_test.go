@@ -408,6 +408,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
+	e.server.config.WritingSettings = true
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
 	e.server.config.ThemeLibrary = true
@@ -489,6 +490,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 				t.Log(line)
 			}
 		}
+	}
+	var timeout string
+	if err := e.database.DB.QueryRow(`SELECT value FROM "Setting" WHERE "key"='aiTimeoutSeconds'`).Scan(&timeout); err != nil || timeout != "37" {
+		t.Fatal("browser did not save timeout", timeout, err)
 	}
 	var dismissed bool
 	var edited bool

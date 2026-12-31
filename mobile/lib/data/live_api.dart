@@ -1092,6 +1092,26 @@ class LiveApi {
     return Device._browser(origin, data['id']);
   }
 
+  Future<Json> writingSettings(Device device) => _request(
+    'GET',
+    'writing-settings',
+    device: device,
+    browserOnly: true,
+    expectedStatuses: {200},
+  );
+
+  Future<void> saveWritingSettings(Device device, Json body, String key) async {
+    await _request(
+      'POST',
+      'writing-settings',
+      device: device,
+      browserOnly: true,
+      body: body,
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+    );
+  }
+
   Future<List<Json>> connectedApps(Device device) async {
     final data = await _request(
       'GET',

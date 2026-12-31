@@ -7,6 +7,7 @@ import 'reply_editor.dart';
 import 'application_delivery.dart';
 import 'message_draft.dart';
 import 'connected_apps.dart';
+import 'writing_settings.dart';
 
 import '../data/demo_data.dart';
 import '../data/live_api.dart';
@@ -1874,6 +1875,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _capabilities['profile.resumeSections.change'] == true;
     final screens = <String, Widget>{
       'Appearance': const SettingsScreen(appearanceOnly: true),
+      if (_browser && _capabilities['settings.writing'] == true)
+        'Writing settings': WritingSettingsScreen(api: api, device: device),
       for (final area in workspaceLabels.entries)
         if (_capabilities['workspace.${area.key}.read'] == true)
           area.value: WorkspaceScreen(
