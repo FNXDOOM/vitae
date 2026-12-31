@@ -83,6 +83,19 @@ func TestStandaloneResumeSettingsConfiguration(t *testing.T) {
 		t.Fatal("independent sent edits", err)
 	}
 	delete(env, "DOSSIER_GO_SENT_COPY_EDITS")
+	for _, flag := range []string{"DOSSIER_GO_SENT_ENTRIES", "DOSSIER_GO_SENT_PROFILE_PULL", "DOSSIER_GO_SENT_PROFILE_PUSH"} {
+		env[flag] = "true"
+		if _, err := parse(); err == nil {
+			t.Fatal(flag, "without sent editing")
+		}
+		env["DOSSIER_GO_SENT_COPY_EDITS"] = "true"
+		cfg, err := parse()
+		if err != nil || cfg.SentEntries != (flag == "DOSSIER_GO_SENT_ENTRIES") || cfg.SentProfilePull != (flag == "DOSSIER_GO_SENT_PROFILE_PULL") || cfg.SentProfilePush != (flag == "DOSSIER_GO_SENT_PROFILE_PUSH") {
+			t.Fatal(flag, err)
+		}
+		delete(env, flag)
+		delete(env, "DOSSIER_GO_SENT_COPY_EDITS")
+	}
 	delete(env, "DOSSIER_GO_DOCUMENT_WRITES")
 	env["DOSSIER_GO_DRAFT_SECTIONS"] = "true"
 	for _, flag := range []string{"DOSSIER_GO_DRAFT_ENTRY_SKILLS", "DOSSIER_GO_DRAFT_PROFILE_SYNC", "DOSSIER_GO_DRAFT_ENTRY_DETAILS", "DOSSIER_GO_DRAFT_HEADER", "DOSSIER_GO_DRAFT_ENTRIES", "DOSSIER_GO_DRAFT_PROFILE_PUSH", "DOSSIER_GO_DRAFT_PROFILE_PULL"} {

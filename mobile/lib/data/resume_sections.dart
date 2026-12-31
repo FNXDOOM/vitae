@@ -32,6 +32,13 @@ enum DraftEntryAction {
 
   const DraftEntryAction(this.path, this.label);
   final String path, label;
+  String get sentPath => switch (this) {
+    edit => 'sent-entry-details',
+    add => 'sent-entries',
+    pull => 'sent-profile-pull',
+    push => 'sent-profile-push',
+    _ => throw const FormatException(),
+  };
   bool enabled(DraftEntryAccess a) => switch (this) {
     add => a.add,
     edit => a.edit,
@@ -212,10 +219,9 @@ extension LiveResumeSections on LiveApi {
     DraftEntryAction action, {
     bool sent = false,
   }) async {
-    if (sent && action != DraftEntryAction.edit) throw const FormatException();
     final data = await _request(
       'GET',
-      'applications/${Uri.encodeComponent(app)}/${sent ? 'sent-entry-details' : action.path}',
+      'applications/${Uri.encodeComponent(app)}/${sent ? action.sentPath : action.path}',
       device: device,
       query: {'profileId': profile},
       expectedStatuses: {200},
@@ -303,12 +309,11 @@ extension LiveResumeSections on LiveApi {
     Json body, {
     bool sent = false,
   }) {
-    if (sent && action != DraftEntryAction.edit) throw const FormatException();
     return _saveDraftPreference(
       device,
       profile,
       app,
-      sent ? 'sent-entry-details' : action.path,
+      sent ? action.sentPath : action.path,
       body,
     );
   }

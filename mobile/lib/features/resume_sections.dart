@@ -43,7 +43,7 @@ class ResumeSectionsScreen extends StatefulWidget {
 class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   ResumeSections? data;
   Json? pending;
-  bool savedCopy = false;
+  String? sentNotice;
   final drafts = <String, String>{};
   bool busy = false;
   String? problem;
@@ -340,6 +340,17 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
     }
   }
 
+  bool entryEnabled(DraftEntryAction action) {
+    if (!widget.sent) return action.enabled(widget.entries);
+    return switch (action) {
+      DraftEntryAction.edit => true,
+      DraftEntryAction.add ||
+      DraftEntryAction.pull ||
+      DraftEntryAction.push => action.enabled(widget.entries),
+      _ => false,
+    };
+  }
+
   Future<void> entryAction(DraftEntryAction action) async {
     final app = widget.application;
     final profile = widget.profile;
@@ -351,9 +362,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
         widget.device == device &&
         widget.profile == profile &&
         widget.writable &&
-        (widget.sent
-            ? action == DraftEntryAction.edit
-            : action.enabled(widget.entries));
+        entryEnabled(action);
     if (app == null || !editable || !current() || drafts.isNotEmpty) return;
     setState(() => busy = true);
     try {
@@ -391,7 +400,9 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                       : action == DraftEntryAction.edit
                       ? 'No entries with editable details on this résumé.'
                       : action == DraftEntryAction.push
-                      ? 'No eligible draft-only entries. Check verification notes and profile field limits.'
+                      ? 'No eligible private entries. Check verification notes and profile field limits.'
+                      : widget.sent
+                      ? 'No missing entries or changed built-in details.'
                       : 'No missing entries or changed built-in details. Use Add from profile for an inline section.',
                 ),
               ),
@@ -479,10 +490,12 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                 Text(
                   share
                       ? choice.key.startsWith('custom-inline:')
-                            ? 'Copy every line shown above into a new shared section? Other applications may use it. Restoring this draft will leave the shared section in place.'
-                            : 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the draft will not remove the shared entry.'
+                            ? 'Copy every line shown above into a new shared section? Other applications may use it. Restoring this résumé will leave the shared section in place.'
+                            : 'Copy this entry and its current wording to the shared profile? Other applications may use it. Restoring the résumé will not remove the shared entry.'
                       : choice.mode == 'UPDATE'
-                      ? 'Replace this entry’s details, including any manual changes, with the profile version? The draft keeps its wording.'
+                      ? 'Replace this entry’s details, including any manual changes, with the profile version? The résumé keeps its wording.'
+                      : widget.sent
+                      ? 'Add this entry to the saved copy and replace any omitted wording? Manual details stay in place. Hidden sections stay hidden. Nothing will be resent.'
                       : 'Add this profile entry to the draft? This shows its section and replaces omitted wording. Manually edited details stay in place.',
                 ),
               ],
@@ -501,6 +514,8 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                             : 'Copy entry'
                       : choice.mode == 'UPDATE'
                       ? 'Update details'
+                      : widget.sent
+                      ? 'Add to saved copy'
                       : 'Add to draft',
                 ),
               ),
@@ -543,7 +558,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       busy = true;
       problem = null;
       pending = body;
-      savedCopy = false;
+      sentNotice = null;
     });
     try {
       widget.onWrite?.call();
@@ -579,10 +594,7 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
             : body['share'] == true
             ? DraftEntryAction.push
             : DraftEntryAction.pull;
-        if ((widget.sent
-                ? action != DraftEntryAction.edit
-                : !action.enabled(widget.entries)) ||
-            widget.application == null) {
+        if (!entryEnabled(action) || widget.application == null) {
           throw const FormatException();
         }
         await widget.api.saveDraftEntry(
@@ -642,7 +654,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       busy = false;
       pending = null;
       if (body['action'] == 'TITLE') drafts.remove(body['section']);
-      savedCopy = widget.sent;
+      if (widget.sent) {
+        sentNotice = body['share'] == true
+            ? 'Copied to the shared profile. Nothing was resent.'
+            : 'Sent copy updated. Nothing was resent.';
+      }
       data = null;
     });
     await load();
@@ -866,20 +882,17 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
-                      if (savedCopy)
-                        Semantics(
-                          liveRegion: true,
-                          child: const Text(
-                            'Sent copy updated. Nothing was resent.',
-                          ),
-                        ),
+                      if (sentNotice != null)
+                        Semantics(liveRegion: true, child: Text(sentNotice!)),
                       Text(
                         widget.name,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 12),
-                      const Text(
-                        'Changes affect this application’s saved copy and future exports. The original delivery settings and shared profile stay unchanged. Nothing will be resent.',
+                      Text(
+                        widget.entries.push
+                            ? 'Edits affect the saved copy and future exports. Only Copy to shared profile changes your profile. Delivery settings stay unchanged. Nothing will be resent.'
+                            : 'Changes affect this application’s saved copy and future exports. The original delivery settings and shared profile stay unchanged. Nothing will be resent.',
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton.icon(
@@ -887,13 +900,20 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
                         icon: const Icon(Icons.edit),
                         label: const Text('Edit résumé header'),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: editable
-                            ? () => entryAction(DraftEntryAction.edit)
-                            : null,
-                        icon: const Icon(Icons.edit),
-                        label: const Text('Edit entry details'),
-                      ),
+                      for (final action in DraftEntryAction.values)
+                        if (entryEnabled(action))
+                          OutlinedButton.icon(
+                            onPressed: editable
+                                ? () => entryAction(action)
+                                : null,
+                            icon: Icon(switch (action) {
+                              DraftEntryAction.add => Icons.add,
+                              DraftEntryAction.pull => Icons.download_outlined,
+                              DraftEntryAction.push => Icons.upload_outlined,
+                              _ => Icons.edit,
+                            }),
+                            label: Text(action.label),
+                          ),
                     ],
                   ),
                 ),

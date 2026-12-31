@@ -373,6 +373,16 @@ try {
       !sentHeader.request().headers()["x-vitae-web-session"]) throw Error("Sent copy save failed");
   // Flutter also announces this status in a separate live region.
   await page.getByText("Sent copy updated. Nothing was resent.", { exact: true }).last().waitFor({ timeout: 10000 });
+  await click("Update from profile");
+  await page.getByText("Add · Projects: Workshop project", { exact: true }).click({ timeout: 10000 });
+  const [sentImport] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-profile-pull?") && res.request().method() === "POST"),
+    click("Add to saved copy"),
+  ]);
+  if (sentImport.status() !== 204 || !sentImport.request().headers()["idempotency-key"] ||
+      !sentImport.request().headers()["x-vitae-web-session"] ||
+      JSON.parse(sentImport.request().postData()).unitId !== "project:web-extra") throw Error("Sent import failed");
+  await page.getByRole("button", { name: "Update from profile", disabled: false }).waitFor({ timeout: 10000 });
   await click("Back");
   await click("Close documents");
   await page.getByRole("tab", { name: "Track", exact: true }).click({ timeout: 10000 });
@@ -403,7 +413,9 @@ try {
   await Promise.all([synced(), click("Done")]);
   await button("Set interview date").waitFor({ timeout: 10000 });
   await click("Saved message");
-  await page.getByRole("textbox", { name: /Message body/ }).fill("Checking in on the role", { timeout: 10000 });
+  const messageBody = page.getByRole("textbox", { name: /Message body/ });
+  await messageBody.click({ timeout: 10000 });
+  await messageBody.fill("Checking in on the role", { timeout: 10000 });
   const [message] = await Promise.all([
     page.waitForResponse(res => res.url().includes("/app-sent/message-draft?") && res.request().method() === "POST"),
     synced(),

@@ -463,8 +463,11 @@ void main() {
     'project:one',
     'custom-inline:languages',
     'project:refresh',
+    'project:sent-share',
+    'project:sent-refresh',
   ]) {
-    final push = id != 'project:refresh';
+    final sent = id.startsWith('project:sent-');
+    final push = !id.endsWith('refresh');
     final copyLabel = id.startsWith('custom-inline:')
         ? 'Copy all lines'
         : 'Copy entry';
@@ -488,7 +491,7 @@ void main() {
             }
             expect(
               r.url.path,
-              '/api/mobile/v1/applications/draft/draft-profile-${push ? 'push' : 'pull'}',
+              '/api/mobile/v1/applications/draft/${sent ? 'sent' : 'draft'}-profile-${push ? 'push' : 'pull'}',
             );
             if (r.method == 'GET') {
               return http.Response(
@@ -520,6 +523,7 @@ void main() {
               application: 'draft',
               name: 'Example',
               writable: true,
+              sent: sent,
               entries: (
                 add: false,
                 push: push,
@@ -558,6 +562,12 @@ void main() {
         await tap('Retry same change');
         expect(writes.length, 2);
         expect(writes.last.body, writes.first.body);
+        if (sent && push) {
+          expect(
+            find.text('Copied to the shared profile. Nothing was resent.'),
+            findsOneWidget,
+          );
+        }
         expect(writes.first.headers['Idempotency-Key'], isNotEmpty);
         expect(
           writes.first.headers['Idempotency-Key'],

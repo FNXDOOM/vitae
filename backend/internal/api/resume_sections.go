@@ -39,6 +39,18 @@ func (s *Server) sentCopyEnabled() bool {
 	return s.config.Standalone && s.config.GoDocumentWrites && s.config.SentCopyEdits
 }
 
+func (s *Server) sentEntries(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentAdd)
+}
+
+func (s *Server) sentProfilePull(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentPull)
+}
+
+func (s *Server) sentProfilePush(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentPush)
+}
+
 func (s *Server) sentHeader(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentHeader)
 }
@@ -108,10 +120,10 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 			}
 		}
 		return edit, json.Unmarshal(fields["header"], &edit.Header) == nil
-	case domain.AddEntry:
+	case domain.AddEntry, domain.SentAdd:
 		return edit, resumeFields(fields).exact("revision", "confirm", "section", "entry") && json.Unmarshal(fields["section"], &edit.Section) == nil && json.Unmarshal(fields["entry"], &edit.Entry) == nil
-	case domain.PushEntry, domain.PullEntry:
-		if op == domain.PushEntry {
+	case domain.PushEntry, domain.PullEntry, domain.SentPull, domain.SentPush:
+		if op == domain.PushEntry || op == domain.SentPush {
 			if string(fields["share"]) != "true" {
 				return nil, false
 			}
@@ -155,6 +167,9 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 	enabled := map[domain.SectionOperation]bool{
 		domain.SentHeader:    s.sentCopyEnabled(),
 		domain.SentEntry:     s.sentCopyEnabled(),
+		domain.SentAdd:       s.sentCopyEnabled() && s.config.SentEntries,
+		domain.SentPull:      s.sentCopyEnabled() && s.config.SentProfilePull,
+		domain.SentPush:      s.sentCopyEnabled() && s.config.SentProfilePush,
 		domain.EntrySkills:   s.entryEnabled(s.config.DraftEntrySkills),
 		domain.SyncProfile:   s.entryEnabled(s.config.DraftProfileSync),
 		domain.EditEntry:     s.entryEnabled(s.config.DraftEntryDetails),

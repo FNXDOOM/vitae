@@ -132,7 +132,9 @@ class _DraftEntryFormState extends State<DraftEntryForm> {
               : 'Discard changes?',
         ),
         content: Text(
-          save && widget.sent
+          save && widget.sent && !editing
+              ? 'Add this entry to the saved copy only? Hidden sections stay hidden. The shared profile stays unchanged and nothing will be resent.'
+              : save && widget.sent
               ? 'Save these details on the sent copy? The résumé wording, delivery settings and shared profile stay unchanged. Nothing will be resent.'
               : save && selection != null
               ? detailsChanged

@@ -30,7 +30,7 @@ func (s *Store) lockSectionAddition(ctx context.Context, tx *sql.Tx) error {
 // Preview and save derive the same choices. Entry transfers also show the
 // selected wording and details so the user can review what will be copied.
 func (s *Store) DraftSectionAdditions(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
-	if op == domain.SentHeader || op == domain.SentEntry {
+	if op.SentAction() != "" {
 		return s.sentCopyEdit(ctx, token, profile, app, key, edit, now, format, op)
 	}
 	var result domain.DraftSectionChoices

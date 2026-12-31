@@ -533,6 +533,21 @@ void main() {
         await tap(t, find.text('Review details'));
         await tap(t, find.text('Save details'));
         await wait(t, find.text('Sent copy updated. Nothing was resent.'));
+        await tap(t, find.text('Add a résumé entry'));
+        await tap(t, find.text('Publications'));
+        await t.enterText(
+          find.byKey(const ValueKey('draft-citation')),
+          'Sent report',
+        );
+        await tap(t, find.text('Review entry'));
+        await tap(t, find.text('Add entry'));
+        await tap(t, find.text('Copy to shared profile'));
+        await tap(t, find.text('Publications: Publication "Sent report"'));
+        await tap(t, find.text('Copy entry'));
+        await wait(
+          t,
+          find.text('Copied to the shared profile. Nothing was resent.'),
+        );
         await t.pageBack();
         await settle(t);
         await tap(t, find.byTooltip('Close documents'));

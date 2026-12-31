@@ -559,17 +559,29 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       addSection: _capabilities['documents.sections.add'] == true,
       createSection: _capabilities['documents.sections.create'] == true,
       addItem: _capabilities['documents.sections.addItem'] == true,
-      entries: (
-        add: _capabilities['documents.sections.addEntry'] == true,
-        header: _capabilities['documents.sections.header'] == true,
-        edit: _capabilities['documents.sections.editEntry'] == true,
-        skills: _capabilities['documents.sections.entrySkills'] == true,
-        sync: _capabilities['documents.sections.syncProfile'] == true,
-        combined:
-            _capabilities['documents.sections.editEntryWithSkills'] == true,
-        pull: _capabilities['documents.sections.pullEntry'] == true,
-        push: _capabilities['documents.sections.pushEntry'] == true,
-      ),
+      entries: item.sentAt != null
+          ? (
+              add: _capabilities['documents.sentCopy.addEntry'] == true,
+              header: _capabilities['documents.sentCopy.edit'] == true,
+              edit: _capabilities['documents.sentCopy.edit'] == true,
+              skills: false,
+              sync: false,
+              combined: false,
+              pull: _capabilities['documents.sentCopy.pullEntry'] == true,
+              push: _capabilities['documents.sentCopy.pushEntry'] == true,
+            )
+          : (
+              add: _capabilities['documents.sections.addEntry'] == true,
+              header: _capabilities['documents.sections.header'] == true,
+              edit: _capabilities['documents.sections.editEntry'] == true,
+              skills: _capabilities['documents.sections.entrySkills'] == true,
+              sync: _capabilities['documents.sections.syncProfile'] == true,
+              combined:
+                  _capabilities['documents.sections.editEntryWithSkills'] ==
+                  true,
+              pull: _capabilities['documents.sections.pullEntry'] == true,
+              push: _capabilities['documents.sections.pushEntry'] == true,
+            ),
       parts:
           item.stage == DossierStage.draft &&
           item.sentAt == null &&

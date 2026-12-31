@@ -52,6 +52,10 @@ info:
     POST requires documents.sentCopy.edit, an idempotency key, confirm:true,
     the matching revision and either header (sent-header) or unitId and entry
     (sent-entry-details). No profile refresh, skill changes or delivery.
+    Independently enabled sent-entries, sent-profile-pull and sent-profile-push
+    use the corresponding draft request shapes with sent-specific previews
+    and keys. Only sent-profile-push writes shared data and requires share:true.
+    These actions preserve frozen settings and section visibility.
     GET and POST /api/mobile/v1/applications/{id}/draft-entry-details also
     use these session protections. POST requires documents.sections.editEntry,
     a request key, revision, confirm:true, unitId and the selected entry fields.

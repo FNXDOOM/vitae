@@ -50,10 +50,31 @@ const (
 	EditHeader    SectionOperation = "draftHeader"
 	SentHeader    SectionOperation = "sentHeader"
 	SentEntry     SectionOperation = "sentEntryDetails"
+	SentAdd       SectionOperation = "sentEntry"
+	SentPull      SectionOperation = "sentProfilePull"
+	SentPush      SectionOperation = "sentProfilePush"
 	EditEntry     SectionOperation = "draftEntryDetails"
 	EntrySkills   SectionOperation = "draftEntrySkills"
 	SyncProfile   SectionOperation = "draftProfileSync"
 )
+
+// Sent actions reuse entry validation and transformations, but never draft
+// authorization, preview revisions or idempotency namespaces.
+func (op SectionOperation) SentAction() SectionOperation {
+	switch op {
+	case SentHeader:
+		return EditHeader
+	case SentEntry:
+		return EditEntry
+	case SentAdd:
+		return AddEntry
+	case SentPull:
+		return PullEntry
+	case SentPush:
+		return PushEntry
+	}
+	return ""
+}
 
 type DraftHeader struct {
 	Name     string       `json:"name"`

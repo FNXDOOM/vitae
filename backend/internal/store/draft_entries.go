@@ -642,7 +642,8 @@ func (w *documentWrite) draftEntry(state sectionState, revision string, head sql
 	if err := w.finishOwnedEdit(before, after, detail, trimChanged); err != nil {
 		return err
 	}
-	if key != "" {
+	// A sent copy keeps the delivery layout, even for an omitted section.
+	if key != "" && !w.sentCopy {
 		return w.showSection(state, key)
 	}
 	return nil

@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 144 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 150 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
@@ -89,7 +89,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | tickPrep | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | undoEmailRewrite | `app/(app)/applications/[id]/application-view.tsx` | Retain | documents/{kind}/changes | live_documents_view | Original writable pairing or Web session and exact retained versions. DOSSIER_GO_UNDO_EMAIL_REWRITE with email writing and document writes. TestStandaloneEmailWriting + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterWebAIHTTPS. Disable undo before email writing; preserve history. |
 | undoMessage | `app/(app)/applications/[id]/application-view.tsx` | Retain | document-chat | document_chat | TestStandaloneDocumentChat + TestStandaloneDocumentChatPages + TestStandaloneFlutterDocumentsHTTPS + TestStandaloneFlutterHTTPS (DOSSIER_GO_DOCUMENT_CHAT and document writes; saved replies, including replies without earlier versions) |
-| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-sync | resume_sections | Partial: DOSSIER_GO_DRAFT_PROFILE_SYNC refreshes unsent drafts with selected manual replacements. Individual updates via draft-profile-pull and draft-header. TestDraftSync, TestDraftEntries, TestDraftHeader. Retain sent copies. |
+| updateFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-sync | resume_sections | Partial: DOSSIER_GO_DRAFT_PROFILE_SYNC refreshes unsent drafts with selected manual replacements. Individual updates via draft-profile-pull, draft-header and sent-profile-pull. TestDraftSync, TestDraftEntries, TestDraftHeader, TestSentTransfers. Retain bulk sent synchronization. |
 | updateInterview | `app/(app)/applications/[id]/interview-panel.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | updateNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 
@@ -97,9 +97,9 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
-| addEntryFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-pull | resume_sections | Partial: Update from profile adds one missing built-in entry, custom entry or line with confirmation. DOSSIER_GO_DRAFT_PROFILE_PULL. TestDraftEntries and TestDraftCustomTransfers. Retain sent-copy imports. |
-| addPartToProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-push | resume_sections | Partial: Copy to shared profile inserts one draft-only entry, line or whole inline section with explicit consent. DOSSIER_GO_DRAFT_PROFILE_PUSH. TestDraftEntries and TestDraftCustomTransfers. Retain sent-copy exports. |
-| addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entries | resume_sections | Partial: application-view.tsx → Add a résumé entry (DOSSIER_GO_DRAFT_ENTRIES) or Add item to custom section (draft-custom-items, DOSSIER_GO_DRAFT_CUSTOM_ITEMS). TestDraftEntries, TestDraftCustomItems and Windows/Web journeys. Retain sent-copy editing. |
+| addEntryFromProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-pull | resume_sections | Update from profile adds one missing built-in entry, custom entry or line with confirmation. DOSSIER_GO_DRAFT_PROFILE_PULL or sent-profile-pull with DOSSIER_GO_SENT_PROFILE_PULL. Sent copies keep hidden sections hidden. TestDraftEntries, TestDraftCustomTransfers and TestSentTransfers. |
+| addPartToProfile | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-profile-push | resume_sections | Copy to shared profile inserts one private entry, line or whole inline section with explicit consent. DOSSIER_GO_DRAFT_PROFILE_PUSH or sent-profile-push with DOSSIER_GO_SENT_PROFILE_PUSH. TestDraftEntries, TestDraftCustomTransfers and TestSentTransfers. |
+| addResumeEntry | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entries | resume_sections | Partial: Add a résumé entry (DOSSIER_GO_DRAFT_ENTRIES or sent-entries with DOSSIER_GO_SENT_ENTRIES) or Add item to custom section (draft-custom-items, DOSSIER_GO_DRAFT_CUSTOM_ITEMS). TestDraftEntries, TestDraftCustomItems, TestSentTransfers and Windows/Web journeys. Retain sent custom item creation. |
 | addResumeSection | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-custom-sections | resume_sections | Partial: application-view.tsx → New section for this draft. DOSSIER_GO_DRAFT_CUSTOM_SECTIONS. TestDraftCustomSections and standalone Windows/Web journeys. Retain sent-copy editing. Additional custom items use addResumeEntry. |
 
 ## [`src/app/(app)/applications/actions.ts`](<../src/app/(app)/applications/actions.ts>)

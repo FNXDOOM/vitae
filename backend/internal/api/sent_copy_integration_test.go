@@ -8,10 +8,109 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
 )
 
 const sentFixture = `{"profile":{"basics":{"name":"Saved","headline":"Original","summary":"Private summary"},"experience":[{"id":"1","role":"Designer","company":"Studio","descriptor":"","location":"North","skillIds":[],"bullets":"Original bullets"}]},"edited":[],"added":[],"themes":{"RESUME":{"name":"Stored theme","future":42}},"paper":"LETTER","dateFormat":"NUMERIC","entrySkills":false,"includeReferences":true,"followedBase":true,"extension":{"preserve":"yes"}}`
+
+func TestSentTransfers(t *testing.T) {
+	e := standaloneAPI(t)
+	db := e.database
+	db.SeedDocuments()
+	c := &e.server.config
+	c.GoDocumentWrites, c.SentCopyEdits = true, true
+	const add = "sent-entries"
+	const pull = "sent-profile-pull"
+	const push = "sent-profile-push"
+	path := func(op string) string { return "/api/mobile/v1/applications/app-sent/" + op + "?profileId=profile-1" }
+	for _, op := range []string{add, pull, push} {
+		for _, m := range []string{"GET", "POST"} {
+			if r := e.request(t, m, path(op), nil, nil); r.Code != 404 {
+				t.Fatal("disabled", op, r.Code)
+			}
+		}
+	}
+	c.SentEntries, c.SentProfilePull, c.SentProfilePush = true, true, true
+	const layout = `{"order":[],"off":["publications","projects"],"extension":42}`
+	db.Exec(`UPDATE "Application" SET frozen=`+db.JSONPlaceholder()+`,sections=`+db.JSONPlaceholder()+` WHERE id='app-sent'`, sentFixture, layout)
+	db.Exec(`INSERT INTO "Project"(id,"profileId",name,bullets,"updatedAt") VALUES ('sent-project','profile-1','Workshop','Original wording',?),('unrelated','profile-2','Foreign','Secret',?)`, db.Now, db.Now)
+	writer, reader := bearer(e.issueToken(t, false)), bearer(e.issueToken(t, true))
+	preview := func(op string) domain.DraftSectionChoices {
+		t.Helper()
+		r := e.request(t, "GET", path(op), nil, writer)
+		if r.Code != 200 || strings.Contains(r.Body.String(), "Secret") {
+			t.Fatal(op, r.Code, r.Body)
+		}
+		return decodeBody[domain.DraftSectionChoices](t, r)
+	}
+	post := func(op, key string, b map[string]any, code int, replay bool) {
+		t.Helper()
+		writer["Idempotency-Key"] = "sent-transfer-" + key
+		r := e.request(t, "POST", path(op), b, writer)
+		if r.Code != code || (r.Header().Get("Idempotency-Replayed") == "true") != replay {
+			t.Fatal(op, key, r.Code, r.Body)
+		}
+		var frozen, sections []byte
+		if err := db.DB.QueryRow(`SELECT frozen,sections FROM "Application" WHERE id='app-sent' AND "sentAt" IS NOT NULL AND status='SCREENING'`).Scan(&frozen, &sections); err != nil {
+			t.Fatal(op, err)
+		}
+		var got, want map[string]any
+		var actualLayout, expectedLayout map[string]any
+		if json.Unmarshal(frozen, &got) != nil || json.Unmarshal([]byte(sentFixture), &want) != nil ||
+			json.Unmarshal(sections, &actualLayout) != nil || json.Unmarshal([]byte(layout), &expectedLayout) != nil {
+			t.Fatal(op, "invalid saved copy")
+		}
+		checkDeliverySettings(t, got, want)
+		if !reflect.DeepEqual(actualLayout, expectedLayout) {
+			t.Fatal(op, "changed layout", actualLayout)
+		}
+	}
+	b := map[string]any{"revision": preview(add).Revision, "confirm": true, "section": "publications", "entry": map[string]string{"citation": "Private report", "link": ""}}
+	post(add, "publication", b, 204, false)
+	post(add, "publication", b, 204, true)
+	p := preview(push)
+	if len(p.Choices) != 1 || p.Choices[0].Detail != "Private report" {
+		t.Fatal("private entry", p)
+	}
+	b = map[string]any{"revision": p.Revision, "confirm": true, "unitId": p.Choices[0].Key}
+	post(push, "publication", b, 400, false)
+	b["share"] = true
+	if r := e.request(t, "POST", path(push), b, reader); r.Code != 403 {
+		t.Fatal("reader", r.Code)
+	}
+	post(push, "share-report", b, 204, false)
+	post(push, "share-report", b, 204, true)
+	if len(preview(push).Choices) != 0 {
+		t.Fatal("duplicate export")
+	}
+	b = map[string]any{"revision": preview(pull).Revision, "confirm": true, "unitId": "project:sent-project"}
+	db.Exec(`UPDATE "Project" SET name='Changed' WHERE id='sent-project'`)
+	post(pull, "project", b, 409, false)
+	b["revision"] = preview(pull).Revision
+	post(pull, "project", b, 204, false)
+	db.Exec(`UPDATE "Project" SET name='Latest',bullets='Never replace' WHERE id='sent-project'`)
+	b["revision"] = preview(pull).Revision
+	post(pull, "refresh", b, 204, false)
+	var ok bool
+	if err := db.DB.QueryRow(`SELECT CAST(a.frozen AS TEXT) LIKE '%Latest%'
+		AND CAST(d.units AS TEXT) LIKE '%Original wording%' AND CAST(d.units AS TEXT) NOT LIKE '%Never replace%'
+		AND (SELECT COUNT(*) FROM "Publication" WHERE "profileId"='profile-1' AND citation='Private report')=1
+		FROM "Application" a JOIN "Document" d ON d."applicationId"=a.id WHERE d.id='doc-resume'`).Scan(&ok); err != nil || !ok {
+		t.Fatal("sent settings, wording or sharing", err)
+	}
+}
+
+func checkDeliverySettings(t *testing.T, got, want map[string]any) {
+	t.Helper()
+	for _, k := range []string{"profile", "edited", "added"} {
+		delete(got, k)
+		delete(want, k)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("changed frozen settings", got)
+	}
+}
 
 func TestSentCopy(t *testing.T) {
 	e := standaloneAPI(t)
@@ -77,13 +176,7 @@ func TestSentCopy(t *testing.T) {
 		if p["basics"].(map[string]any)["headline"] != headline || p["experience"].([]any)[0].(map[string]any)["role"] != role {
 			t.Fatal("wrong copy")
 		}
-		for _, k := range []string{"profile", "edited", "added"} {
-			delete(got, k)
-			delete(want, k)
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatal("changed frozen settings", got)
-		}
+		checkDeliverySettings(t, got, want)
 	}
 	h := preview(header)
 	fields := h["header"].(map[string]any)

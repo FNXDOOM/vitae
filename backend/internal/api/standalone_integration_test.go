@@ -418,6 +418,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.DraftCustomItems = true
 	e.server.config.DraftHeader = true
 	e.server.config.SentCopyEdits = true
+	e.server.config.SentProfilePull = true
 	e.server.config.DraftEntryDetails = true
 	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
@@ -498,6 +499,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser message was not saved once", err)
 	}
 	var formatted bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-export' AND CAST(units AS TEXT) LIKE '%Hosted events%' AND CAST(units AS TEXT) LIKE '%Local proof%') AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentProfilePull:%')=1`).Scan(&formatted); err != nil || !formatted {
+		t.Fatal("sent profile import", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND CAST(frozen AS TEXT) LIKE '%Web correction%' AND CAST(frozen AS TEXT) LIKE '%Stored theme%' AND CAST(frozen AS TEXT) LIKE '%LETTER%') AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentHeader:%')=1`).Scan(&formatted); err != nil || !formatted {
 		t.Fatal("sent header or frozen settings", err)
 	}

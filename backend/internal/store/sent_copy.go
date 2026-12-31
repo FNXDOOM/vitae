@@ -10,17 +10,21 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
-// Sent copies must stand on their own. Never resolve missing data from the
-// current profile, themes or layout, even for an old or damaged snapshot.
+// The saved copy is authoritative. Only explicit transfers consult the live
+// profile, and never as a fallback for an incomplete delivery snapshot.
 func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key string, edit *domain.DraftSectionAddition, now time.Time, format ProfileUnitFormatter, op domain.SectionOperation) (domain.DraftSectionChoices, bool, error) {
 	var out domain.DraftSectionChoices
 	var replay bool
 	var locks transactionLocks
 	var binding, operation string
+	action := op.SentAction()
+	if action == "" {
+		return out, false, ErrValidation
+	}
 	if edit != nil {
 		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" || edit.Selection != nil ||
 			op == domain.SentHeader && (edit.Header == nil || !validDraftHeader(*edit.Header)) ||
-			op == domain.SentEntry && !validEntryRequest(edit, domain.EditEntry) {
+			op != domain.SentHeader && !validEntryRequest(edit, action) {
 			return out, false, ErrValidation
 		}
 		var err error
@@ -94,7 +98,7 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if op == domain.SentHeader {
 			return w.draftHeader(doc.Profile, revision, head, edit, &out)
 		}
-		return w.draftEntry(sectionState{draft: &doc}, revision, head, format, domain.EditEntry, edit, &out)
+		return w.draftEntry(sectionState{draft: &doc}, revision, head, format, action, edit, &out)
 	})
 	return out, replay, err
 }

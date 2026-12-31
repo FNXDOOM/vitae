@@ -3429,7 +3429,7 @@ paths:
       summary: Add a built-in entry to the application's own copy and show its section
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &addResumeEntryBody
         required: true
         content:
           application/json:
@@ -3534,7 +3534,7 @@ paths:
       summary: Add a missing entry or refresh its details while keeping current draft text
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &pullResumeEntryBody
         required: true
         content:
           application/json:
@@ -3560,7 +3560,7 @@ paths:
       description: A custom entry or line may create its parent section. Siblings stay private. A custom-inline unit creates a section from all displayed nonblank lines, up to 500 lines of 3000 UTF-16 units each.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &pushResumeEntryBody
         required: true
         content:
           application/json:
@@ -3807,6 +3807,48 @@ paths:
               oneOf:
                 - required: [header]
                 - required: [useProfile]
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-entries:
+    parameters: *entryParams
+    get:
+      operationId: sentEntryChoices
+      summary: Review built-in entry types available for a saved sent résumé
+      security: [{ bearerAuth: [] }]
+      responses: *entryRead
+    post:
+      operationId: addSentEntry
+      summary: Add a private entry without changing section visibility or delivery settings
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *addResumeEntryBody
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-profile-pull:
+    parameters: *entryParams
+    get:
+      operationId: sentProfilePullChoices
+      summary: Review missing profile entries and changed built-in details
+      security: [{ bearerAuth: [] }]
+      responses: *entryRead
+    post:
+      operationId: pullSentProfileEntry
+      summary: Import one entry or refresh its details while preserving saved wording and layout
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *pullResumeEntryBody
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-profile-push:
+    parameters: *entryParams
+    get:
+      operationId: sentProfilePushChoices
+      summary: Preview a private item or complete inline section for sharing
+      security: [{ bearerAuth: [] }]
+      responses: *entryRead
+    post:
+      operationId: pushSentProfileEntry
+      summary: Insert the reviewed selection in the shared profile with explicit consent
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *pushResumeEntryBody
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/sent-header:
     parameters: *entryParams
