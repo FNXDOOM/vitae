@@ -364,6 +364,16 @@ try {
   await click("Close documents");
   await page.getByRole("button", { name: /Review documents for Forma Studio/ }).click({ timeout: 10000 });
   await click("Edit sent copy");
+  await click("Choose entry skills");
+  await page.getByText("Skills: Role", { exact: true }).click({ timeout: 10000 });
+  await click("Hide all skills");
+  const [sentSkills] = await Promise.all([
+    page.waitForResponse(res => res.url().includes("/app-sent/sent-entry-skills?") && res.request().method() === "POST"),
+    click("Save skills"),
+  ]);
+  if (sentSkills.status() !== 204 || !sentSkills.request().headers()["idempotency-key"] ||
+      !sentSkills.request().headers()["x-vitae-web-session"] ||
+      JSON.stringify(JSON.parse(sentSkills.request().postData()).skills) !== "[]") throw Error("Sent skills failed");
   await click("Edit résumé header");
   await fillDraft("Headline", "Web correction");
   await click("Review");

@@ -30,6 +30,12 @@ func TestFlutterJourneysHTTPS(t *testing.T) {
 	runFullstackJourney(t, "flutter")
 }
 
+func savedRoleWithSkill() string {
+	return strings.NewReplacer(`"skillIds":[]`, `"skillIds":["archived"]`,
+		`"experience":`, `"skills":[{"id":"archived","name":"Illustration"}],"experience":`,
+		`"entrySkills":false`, `"entrySkills":true`).Replace(sentFixture)
+}
+
 func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	if os.Getenv("DOSSIER_TEST_FLUTTER") != "1" {
 		t.Skip("requires a local Flutter desktop toolchain")
@@ -82,9 +88,11 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	e.server.config.SentCopyEdits = true
 	e.server.config.SentProfileSync = true
 	e.server.config.SentCustomSections, e.server.config.SentCustomItems = true, true
+	e.server.config.SentEntrySkills = true
 	e.server.config.SentEntries, e.server.config.SentProfilePush = true, true
 	db.Exec(`INSERT INTO "Application" (id,"profileId",title,company,role,status,"sentAt",frozen,"createdAt","updatedAt")
-		VALUES ('sent-edit','profile-1','Designer','Archive Studio','Designer','SENT',?,`+db.JSONPlaceholder()+`,?,?)`, decisionStamp, sentFixture, decisionStamp, decisionStamp)
+		VALUES ('sent-edit','profile-1','Designer','Archive Studio','Designer','SENT',?,`+db.JSONPlaceholder()+`,?,?)`, decisionStamp, savedRoleWithSkill(), decisionStamp, decisionStamp)
+	db.Exec(`UPDATE "Application" SET sections='{"order":[]}' WHERE id='sent-edit'`)
 	db.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
 		VALUES ('sent-resume','sent-edit','RESUME','[{"id":"experience:1","label":"Role","text":"Saved wording"}]',?)`, decisionStamp)
 	e.server.config.DraftEntryDetails = true
@@ -112,6 +120,9 @@ func TestStandaloneFlutterDocumentsHTTPS(t *testing.T) {
 	}
 	checkPriorEmail(t, e, "Original body")
 	var private bool
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='sent-edit' AND CAST(sections AS TEXT) LIKE '%"experience:1"%[]%')`).Scan(&private); err != nil || !private {
+		t.Fatal("missing saved skill override", err)
+	}
 	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='sent-resume' AND CAST(units AS TEXT) LIKE '%First panel%' AND CAST(units AS TEXT) LIKE '%Second panel%')
 		AND NOT EXISTS(SELECT 1 FROM "CustomSection" WHERE title='Archive panels')`).Scan(&private); err != nil || !private {
 		t.Fatal("sent custom section or private items", err)

@@ -43,6 +43,10 @@ func (s *Server) sentCustomSections(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentCustomSection)
 }
 
+func (s *Server) sentEntrySkills(w http.ResponseWriter, r *http.Request) {
+	s.addSection(w, r, domain.SentEntrySkills)
+}
+
 func (s *Server) sentCustomItems(w http.ResponseWriter, r *http.Request) {
 	s.addSection(w, r, domain.SentCustomItem)
 }
@@ -102,7 +106,7 @@ func decodeSectionEdit(fields domain.JSONObject, op domain.SectionOperation) (*d
 		return nil, false
 	}
 	switch op {
-	case domain.EntrySkills:
+	case domain.EntrySkills, domain.SentEntrySkills:
 		return edit, resumeFields(fields).exact("revision", "confirm", "unitId", "skills") && json.Unmarshal(fields["unitId"], &edit.UnitID) == nil && json.Unmarshal(fields["skills"], &edit.Selection) == nil
 	case domain.SyncProfile, domain.SentSync:
 		return edit, resumeFields(fields).exact("revision", "confirm", "take") && json.Unmarshal(fields["take"], &edit.Selection) == nil
@@ -182,6 +186,7 @@ func (s *Server) addSection(w http.ResponseWriter, r *http.Request, op domain.Se
 		domain.SentAdd:           s.sentCopyEnabled() && s.config.SentEntries,
 		domain.SentCustomSection: s.sentCopyEnabled() && s.config.SentCustomSections,
 		domain.SentCustomItem:    s.sentCopyEnabled() && s.config.SentCustomItems,
+		domain.SentEntrySkills:   s.sentCopyEnabled() && s.config.SentEntrySkills,
 		domain.SentPull:          s.sentCopyEnabled() && s.config.SentProfilePull,
 		domain.SentSync:          s.sentCopyEnabled() && s.config.SentProfileSync,
 		domain.SentPush:          s.sentCopyEnabled() && s.config.SentProfilePush,

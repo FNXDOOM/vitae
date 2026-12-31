@@ -6,6 +6,7 @@ Future<List<String>?> chooseEntrySkills(
   DraftEntryChoice choice, {
   List<String>? initial,
   bool embedded = false,
+  bool sent = false,
 }) {
   final fields = choice.fields!;
   final names = {
@@ -30,6 +31,10 @@ Future<List<String>?> chooseEntrySkills(
               const Text(
                 'Select skills in display order. Clear all to hide this line. This changes only this résumé’s layout.',
               ),
+              if (sent)
+                const Text(
+                  'The saved copy keeps its overall skill visibility setting. Nothing will be resent.',
+                ),
               for (final id in [
                 ...selected,
                 ...names.keys.where((id) => !selected.contains(id)),

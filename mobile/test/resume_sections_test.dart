@@ -29,9 +29,9 @@ Json layout() => {
 };
 
 void main() {
-  for (final mode in ['skills', 'draft sync', 'sent sync']) {
-    final skills = mode == 'skills';
-    final sent = mode == 'sent sync';
+  for (final mode in ['skills', 'sent skills', 'draft sync', 'sent sync']) {
+    final skills = mode.endsWith('skills');
+    final sent = mode.startsWith('sent');
     testWidgets(
       '$mode supports cancellation and retries the exact confirmed change',
       (t) async {
@@ -53,7 +53,11 @@ void main() {
             }
             expect(
               r.url.path,
-              '/api/mobile/v1/applications/draft/${sent ? 'sent-profile-sync' : action.path}',
+              '/api/mobile/v1/applications/draft/${sent
+                  ? skills
+                        ? 'sent-entry-skills'
+                        : 'sent-profile-sync'
+                  : action.path}',
             );
             if (r.method == 'GET') {
               return http.Response(
@@ -136,7 +140,7 @@ void main() {
 
         for (final cancel in [true, false]) {
           await tap(action.label);
-          if (sent) {
+          if (sent && !skills) {
             expect(
               find.textContaining(
                 'omissions, references and delivery settings',
@@ -147,6 +151,12 @@ void main() {
           }
           if (skills) {
             await tap('Skills: Designer');
+            if (sent) {
+              expect(
+                find.textContaining('overall skill visibility setting'),
+                findsOneWidget,
+              );
+            }
             await tap('Hide all skills');
             await tap('Use entry order');
             await t.tap(find.byTooltip('Move Type up'));

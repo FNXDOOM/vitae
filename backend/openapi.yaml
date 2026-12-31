@@ -3580,7 +3580,7 @@ paths:
       operationId: draftEntrySkills
       summary: Review linked skills and their display order on each role or project
       security: [{ bearerAuth: [] }]
-      responses:
+      responses: &entrySkillChoices
         '200':
           description: Options in entry order and the current selection in display order.
           content:
@@ -3628,7 +3628,7 @@ paths:
       summary: Hide with an empty selection or reset with the complete entry order
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
-      requestBody:
+      requestBody: &entrySkillSelection
         required: true
         content:
           application/json:
@@ -3641,6 +3641,22 @@ paths:
                 confirm: *entryConfirm
                 unitId: *entryUnit
                 skills: *draftSelection
+      responses: *entryWrite
+  /api/mobile/v1/applications/{id}/sent-entry-skills:
+    parameters: *entryParams
+    get:
+      operationId: sentEntrySkills
+      summary: List linked skills from the saved sent résumé
+      description: A missing or invalid application layout returns 409.
+      security: [{ bearerAuth: [] }]
+      responses: *entrySkillChoices
+    post:
+      operationId: chooseSentEntrySkills
+      summary: Change one saved skill line without changing the frozen profile
+      description: Requires documents.sentCopy.entrySkills. An empty list hides the line. The complete original order removes its override. Retry only with the same key and body.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyHeader' }]
+      requestBody: *entrySkillSelection
       responses: *entryWrite
   /api/mobile/v1/applications/{id}/draft-profile-sync:
     parameters: *entryParams

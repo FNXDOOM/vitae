@@ -436,6 +436,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/draft-profile-sync", s.requireDevice(s.draftProfileSync, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/sent-custom-sections", s.requireDevice(s.sentCustomSections, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/sent-custom-sections", s.requireDevice(s.sentCustomSections, true))
+	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/sent-entry-skills", s.requireDevice(s.sentEntrySkills, false))
+	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/sent-entry-skills", s.requireDevice(s.sentEntrySkills, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/sent-custom-items", s.requireDevice(s.sentCustomItems, false))
 	mux.HandleFunc("POST /api/mobile/v1/applications/{id}/sent-custom-items", s.requireDevice(s.sentCustomItems, true))
 	mux.HandleFunc("GET /api/mobile/v1/applications/{id}/sent-entries", s.requireDevice(s.sentEntries, false))

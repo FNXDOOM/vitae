@@ -23,7 +23,8 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		return out, false, ErrValidation
 	}
 	if edit != nil {
-		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" || action != domain.SyncProfile && edit.Selection != nil ||
+		if !edit.Confirm || edit.UseProfile || edit.SkillsRevision != "" ||
+			action != domain.SyncProfile && action != domain.EntrySkills && edit.Selection != nil ||
 			op == domain.SentHeader && (edit.Header == nil || !validDraftHeader(*edit.Header)) ||
 			(edit.Custom != nil) != custom ||
 			custom && !validDraftCustomSection(*edit.Custom, edit.Section, action) ||
@@ -131,7 +132,15 @@ func (s *Store) sentCopyEdit(ctx context.Context, token, profile, app, key strin
 		if op == domain.SentHeader {
 			return w.draftHeader(doc.Profile, revision, head, edit, &out)
 		}
-		return w.draftEntry(sectionState{draft: &doc}, revision, head, format, action, edit, &out)
+		state := sectionState{draft: &doc}
+		if action == domain.EntrySkills {
+			// Never materialize a live profile layout on a sent résumé.
+			state.layout, valid = validSnapshotSectionLayoutJSON(w.sections.Raw)
+			if !valid {
+				return ErrConflict
+			}
+		}
+		return w.draftEntry(state, revision, head, format, action, edit, &out)
 	})
 	return out, replay, err
 }

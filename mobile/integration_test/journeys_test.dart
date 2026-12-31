@@ -524,6 +524,11 @@ void main() {
         await tap(t, find.byTooltip('Close documents'));
         await tap(t, find.text('Archive Studio'));
         await tap(t, find.text('Edit sent copy'));
+        await tap(t, find.text('Choose entry skills'));
+        await tap(t, find.text('Skills: Role'));
+        await tap(t, find.text('Hide all skills'));
+        await tap(t, find.text('Save skills'));
+        await wait(t, find.text('Sent copy updated. Nothing was resent.'));
         await tap(t, find.text('Edit entry details'));
         await tap(t, find.text('Experience: Role'));
         await t.enterText(

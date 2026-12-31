@@ -52,6 +52,9 @@ info:
     POST requires documents.sentCopy.edit, an idempotency key, confirm:true,
     the matching revision and either header (sent-header) or unitId and entry
     (sent-entry-details). No profile refresh, skill changes or delivery.
+    Optional sent-entry-skills uses only frozen linked skills and requires an
+    explicit application layout. Confirm a revision and one unit with its
+    ordered skills array. Retry with the same body and key.
     Independently enabled sent-entries, sent-profile-pull and sent-profile-push
     use the corresponding draft request shapes with sent-specific previews
     and keys. Only sent-profile-push writes shared data and requires share:true.

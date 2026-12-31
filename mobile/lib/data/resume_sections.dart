@@ -38,7 +38,7 @@ enum DraftEntryAction {
     pull => 'sent-profile-pull',
     sync => 'sent-profile-sync',
     push => 'sent-profile-push',
-    _ => throw const FormatException(),
+    skills => 'sent-entry-skills',
   };
   bool enabled(DraftEntryAccess a) => switch (this) {
     add => a.add,

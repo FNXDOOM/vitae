@@ -74,6 +74,7 @@ type Config struct {
 	SentEntries                   bool
 	SentCustomSections            bool
 	SentCustomItems               bool
+	SentEntrySkills               bool
 	SentProfilePull               bool
 	SentProfileSync               bool
 	SentProfilePush               bool
@@ -234,6 +235,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_SENT_ENTRIES":            &configuration.SentEntries,
 		"DOSSIER_GO_SENT_CUSTOM_SECTIONS":    &configuration.SentCustomSections,
 		"DOSSIER_GO_SENT_CUSTOM_ITEMS":       &configuration.SentCustomItems,
+		"DOSSIER_GO_SENT_ENTRY_SKILLS":       &configuration.SentEntrySkills,
 		"DOSSIER_GO_SENT_PROFILE_PULL":       &configuration.SentProfilePull,
 		"DOSSIER_GO_SENT_PROFILE_SYNC":       &configuration.SentProfileSync,
 		"DOSSIER_GO_SENT_PROFILE_PUSH":       &configuration.SentProfilePush,
@@ -387,7 +389,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DOSSIER_GO_SENT_COPY_EDITS requires standalone mode and document writes")
 	}
 	if (configuration.SentEntries || configuration.SentProfilePull || configuration.SentProfilePush || configuration.SentProfileSync ||
-		configuration.SentCustomSections || configuration.SentCustomItems) && !configuration.SentCopyEdits {
+		configuration.SentCustomSections || configuration.SentCustomItems || configuration.SentEntrySkills) && !configuration.SentCopyEdits {
 		problems = append(problems, "sent résumé entries, custom sections and profile operations require DOSSIER_GO_SENT_COPY_EDITS")
 	}
 	if (configuration.DraftEntrySkills || configuration.DraftProfileSync || configuration.DraftEntryDetails || configuration.DraftHeader || configuration.DraftEntries || configuration.DraftProfilePull || configuration.DraftProfilePush) && (!configuration.Standalone || !configuration.GoDocumentWrites || !configuration.DraftSections) {

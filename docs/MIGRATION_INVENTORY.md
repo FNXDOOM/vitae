@@ -1,6 +1,6 @@
 # Web operation inventory
 
-261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 156 mobile and 2 web method/path pairs match between Go and OpenAPI.
+261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 158 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
 95 of 297 operations have no mapped Go path. 202 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
@@ -54,7 +54,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | addNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityJourney |
 | deleteNote | `app/(app)/applications/[id]/notes-tab.tsx` | Migrate | activity | live_activity | TestActivityNoteUndoAndPrep |
 | discardMessageDraft | `app/(app)/applications/[id]/message-draft-card.tsx` | Retain | applications/{id}/message-draft | message_draft | message-draft-card.tsx and page.tsx → DOSSIER_GO_MESSAGE_DRAFTS. TestStandaloneMessageDraft, TestStandaloneMessageDraftConcurrent, TestStandaloneFlutterMailHTTPS, TestStandaloneFlutterHTTPS. Local saved messages only; generation and Gmail delivery remain separate. |
-| editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entry-details | resume_sections | Partial: DOSSIER_GO_DRAFT_ENTRY_DETAILS edits unsent title lines. With DOSSIER_GO_DRAFT_ENTRY_SKILLS, linked skills and details save and restore together. DOSSIER_GO_SENT_COPY_EDITS enables sent-entry-details without skill changes. TestDraftEntryDetails, TestDraftSync, TestSentCopy and Windows/Web journeys. Retain sent skill edits. |
+| editEntryDetails | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-entry-details | resume_sections | Partial: DOSSIER_GO_DRAFT_ENTRY_DETAILS edits unsent title lines. With DOSSIER_GO_DRAFT_ENTRY_SKILLS, linked skills and details save and restore together. DOSSIER_GO_SENT_COPY_EDITS enables sent-entry-details. DOSSIER_GO_SENT_ENTRY_SKILLS enables separate sent-entry-skills edits with an explicit saved layout. TestDraftEntryDetails, TestDraftSync, TestSentCopy, TestSentSkills and Windows/Web journeys. Retain combined sent edits and inherited layouts. |
 | editResumeHeader | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-header | resume_sections | Edit a draft header or copy reviewed profile contacts with DOSSIER_GO_DRAFT_HEADER. DOSSIER_GO_SENT_COPY_EDITS enables sent-header for manual corrections while preserving delivery settings. TestDraftHeader, TestSentCopy and Windows/Web journeys. |
 | followBaseSections | `app/(app)/applications/[id]/application-view.tsx` | Retain | applications/{id}/draft-sections | resume_sections | TestStandaloneDraftSections (unsent drafts only) |
 | forgetKnownGap | `app/(app)/applications/[id]/application-view.tsx` | Migrate | activity | live_match | TestActivityMatch |

@@ -178,7 +178,9 @@ Review the confirmation for each entry. A changed preview requires reloading. If
 
 All sent-copy routes require a recorded send time, an active application outside agent review, a résumé and a valid frozen profile with themes, paper and date format. An incomplete snapshot returns 409. The editor never fills gaps from the current profile. The `sent-header` and `sent-entry-details` routes keep the delivery settings, section layout, skill selections, tailored wording and verification notes.
 
-Six optional switches require `DOSSIER_GO_SENT_COPY_EDITS`. Each defaults off. Adding or importing an entry keeps hidden sections hidden. Nothing is resent.
+The following optional switches require `DOSSIER_GO_SENT_COPY_EDITS`. Each defaults off. Adding or importing an entry keeps hidden sections hidden. Nothing is resent.
+
+- `DOSSIER_GO_SENT_ENTRY_SKILLS` (`documents.sentCopy.entrySkills`, `sent-entry-skills`): **Choose entry skills** lists skills linked to a role or project in the saved copy. Clear the selection to hide the line or select the complete original order to remove its override. Overall skill visibility stays unchanged. Missing or invalid application layouts return 409. Save entry details separately.
 
 - `DOSSIER_GO_SENT_ENTRIES` (`documents.sentCopy.addEntry`, `sent-entries`): **Add a résumé entry** saves one private entry in any of the six built-in categories.
 - `DOSSIER_GO_SENT_CUSTOM_SECTIONS` (`documents.sentCopy.createSection`, `sent-custom-sections`): **New section for this copy** creates a private Entries, Lines or Inline section with its first item. Review and confirm both together.
@@ -190,7 +192,7 @@ Six optional switches require `DOSSIER_GO_SENT_COPY_EDITS`. Each defaults off. A
 
 Sync keeps tailored wording, omissions, private entries, existing custom formats and delivery settings. It can append new inline lines. Unlike the previous editor, it leaves the saved street address, birth date, age visibility, summary, private facts and reference contacts untouched, even when replacing the header. It never updates the shared profile.
 
-Each save creates a résumé history version. Use **Retry same change** after an uncertain response. On conflict, review a new preview. PostgreSQL may reject edits during concurrent writes. Check conflict rates and latency before wider use. To roll back one operation, disable its switch and restart. To disable the editor, turn off all six optional switches and sent-copy editing together. Keep shared records, copies, versions and receipts. Draft routes remain restricted to unsent drafts.
+Each save creates a résumé history version. Use **Retry same change** after an uncertain response. On conflict, review a new preview. PostgreSQL may reject edits during concurrent writes. Check conflict rates and latency before wider use. To roll back one operation, disable its switch and restart. To disable the editor, turn off all optional sent-copy switches and sent-copy editing together. Keep shared records, copies, versions and receipts. Draft routes remain restricted to unsent drafts.
 
 ### Create a section for one application
 

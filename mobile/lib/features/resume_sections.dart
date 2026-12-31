@@ -352,15 +352,8 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
   }
 
   bool entryEnabled(DraftEntryAction action) {
-    if (!widget.sent) return action.enabled(widget.entries);
-    return switch (action) {
-      DraftEntryAction.edit => true,
-      DraftEntryAction.add ||
-      DraftEntryAction.sync ||
-      DraftEntryAction.pull ||
-      DraftEntryAction.push => action.enabled(widget.entries),
-      _ => false,
-    };
+    return (widget.sent && action == DraftEntryAction.edit) ||
+        action.enabled(widget.entries);
   }
 
   Future<void> entryAction(DraftEntryAction action) async {
@@ -440,7 +433,11 @@ class _ResumeSectionsState extends State<ResumeSectionsScreen> {
       );
       if (!mounted || !current() || choice == null) return;
       if (action == DraftEntryAction.skills) {
-        final skills = await chooseEntrySkills(context, choice);
+        final skills = await chooseEntrySkills(
+          context,
+          choice,
+          sent: widget.sent,
+        );
         if (skills != null && mounted && current() && editable) {
           await send({
             'revision': result.revision,

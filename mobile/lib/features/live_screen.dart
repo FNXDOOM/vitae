@@ -568,7 +568,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               add: _capabilities['documents.sentCopy.addEntry'] == true,
               header: _capabilities['documents.sentCopy.edit'] == true,
               edit: _capabilities['documents.sentCopy.edit'] == true,
-              skills: false,
+              skills: _capabilities['documents.sentCopy.entrySkills'] == true,
               sync: _capabilities['documents.sentCopy.syncProfile'] == true,
               combined: false,
               pull: _capabilities['documents.sentCopy.pullEntry'] == true,

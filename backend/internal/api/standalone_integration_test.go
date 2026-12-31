@@ -421,6 +421,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.SentProfilePull = true
 	e.server.config.SentProfileSync = true
 	e.server.config.SentCustomSections, e.server.config.SentCustomItems = true, true
+	e.server.config.SentEntrySkills = true
 	e.server.config.DraftEntryDetails = true
 	e.server.config.DraftEntrySkills, e.server.config.DraftProfileSync = true, true
 	e.server.config.DraftEntries, e.server.config.DraftProfilePush, e.server.config.DraftProfilePull = true, true, true
@@ -447,9 +448,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.database.Exec(`INSERT INTO "ChatMessage" (id,"applicationId",role,text,edits,"createdAt")
 		VALUES ('web-reply','web-style','AI','Changed the introduction.',`+e.database.JSONPlaceholder()+`,?)`,
 		`[{"document":"RESUME","unitId":"summary","text":"Draft proof","previousText":"Earlier introduction"}]`, decisionStamp)
-	e.database.Exec(`UPDATE "Application" SET frozen=`+e.database.JSONPlaceholder()+` WHERE id='app-sent'`, sentFixture)
+	e.database.Exec(`UPDATE "Application" SET sections='{"order":[]}',frozen=`+e.database.JSONPlaceholder()+` WHERE id='app-sent'`, savedRoleWithSkill())
 	e.database.Exec(`INSERT INTO "Document" (id,"applicationId",kind,units,"updatedAt")
-		VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"}]',?)`, decisionStamp)
+		VALUES ('web-export','app-sent','RESUME','[{"id":"summary","label":"Summary","text":"Local proof"},{"id":"experience:1","label":"Role","text":"Saved wording"}]',?)`, decisionStamp)
 	if executable := os.Getenv("DOSSIER_TEST_CHROMIUM"); executable != "" {
 		renderer, err := pdf.NewChromium(executable, 25*time.Second)
 		if err != nil {
@@ -501,6 +502,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		t.Fatal("browser message was not saved once", err)
 	}
 	var formatted bool
+	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Application" WHERE id='app-sent' AND CAST(sections AS TEXT) LIKE '%"experience:1"%[]%')`).Scan(&formatted); err != nil || !formatted {
+		t.Fatal("missing saved skill override", err)
+	}
 	if err := e.database.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM "Document" WHERE id='web-export' AND CAST(units AS TEXT) LIKE '%Opening talk%' AND CAST(units AS TEXT) LIKE '%Closing talk%')
 		AND NOT EXISTS(SELECT 1 FROM "CustomSection" WHERE title='Saved talks')
 		AND (SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'sentCustomSection:%' OR operation LIKE 'sentCustomItem:%')=2`).Scan(&formatted); err != nil || !formatted {
