@@ -1092,6 +1092,30 @@ class LiveApi {
     return Device._browser(origin, data['id']);
   }
 
+  Future<Json> notificationPreferences(Device device) => _request(
+    'GET',
+    'notification-preferences',
+    device: device,
+    browserOnly: true,
+    expectedStatuses: {200},
+  );
+
+  Future<void> saveNotificationPreferences(
+    Device device,
+    Json body,
+    String key,
+  ) async {
+    await _request(
+      'POST',
+      'notification-preferences',
+      device: device,
+      browserOnly: true,
+      body: body,
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+    );
+  }
+
   Future<Json> writingGuidance(Device device) => _request(
     'GET',
     'writing-guidance',

@@ -457,6 +457,14 @@ To roll back a local trial, drain writes, stop the pilot, restore the previous f
 
 Standalone Go supports the optional PDF renderer, base résumé and per-profile PDF exports, native unit rewrites, document generation and refinement, profile translation, mobile AI scoring and FREEHIRE search with optional pagination. The original application remains necessary for other portals, automation, Google services, other AI operations, imports, account-wide exports and web-only administration. Some Flutter links still target legacy pages. Native unit regeneration cannot be used from a browser-cookie session. Browser parity, schema upgrades, production data measurements, real devices and providers, deployed observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).
 
+## Notification preferences
+
+Enable `DOSSIER_GO_NOTIFICATION_PREFERENCES=true` with standalone Flutter Web. Open **Profile sections → Notification preferences** in a signed-in browser. Existing email, webhook and ntfy channels share nine subscriptions across profiles. Missing event keys inherit the legacy defaults. The “only new” filter skips scheduled agent runs without new postings or portal failures. Turning off a subscription leaves previously queued messages intact.
+
+Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. This editor never sends a test, schedules delivery, or returns destination settings or secrets. Channel setup, delivery, logs and secret management still require the legacy implementation.
+
+Retry uncertain saves with the same session, request and key. A 409 requires a fresh review. Destination or credential changes invalidate the review. On PostgreSQL, overlapping channel writes can also cause 409. The editor supports up to 500 channels and 64 KiB of stored event settings per channel. Inspect invalid data before retrying. Disable the switch and restart to remove access. Saved changes persist across rollback, including a cleared pause. Back up channel state before cutover and stop delivery before restoring it. Do not run both settings writers concurrently.
+
 ## Writing guidance
 
 With `DOSSIER_GO_WRITING_GUIDANCE=true`, open **Profile sections → Writing guidance** in standalone Flutter Web. This switch is independent of writing settings and AI execution. Only a signed-in browser can review or change guidance. Each confirmed save affects all profiles. Guidance may be sent to a configured provider on future writing requests. Keep credentials and private details out of it.

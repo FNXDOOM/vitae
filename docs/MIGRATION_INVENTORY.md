@@ -2,7 +2,7 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 160 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-89 of 297 operations have no mapped Go path. 208 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+86 of 297 operations have no mapped Go path. 211 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -296,10 +296,10 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | copyWebhookSecret | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 | deleteNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 | regenerateNotificationSecret | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
-| resumeNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| resumeNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery, channel setup and secrets remain legacy. |
 | saveNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
-| setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
-| setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery, channel setup and secrets remain legacy. |
+| setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery, channel setup and secrets remain legacy. |
 | testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 
 ## [`src/app/(app)/startups/actions.ts`](<../src/app/(app)/startups/actions.ts>)

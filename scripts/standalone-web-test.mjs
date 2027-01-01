@@ -91,6 +91,44 @@ try {
   }
   if (guidanceKeys.size !== 2) throw Error("Guidance restore reused the save key");
   await click("Back");
+  const notificationResponse = method => page.waitForResponse(res =>
+    res.url() === `${origin}/api/browser/v1/notification-preferences` && res.request().method() === method);
+  await click("Profile sections");
+  const [initialNotifications] = await Promise.all([notificationResponse("GET"), select("Notification preferences")]);
+  let channel = (await initialNotifications.json()).channels[0];
+  const notificationKeys = new Set();
+  async function confirmNotification(change, confirm) {
+    const [saved, refreshed] = await Promise.all([
+      notificationResponse("POST"), notificationResponse("GET"), click(confirm),
+    ]);
+    const h = saved.request().headers();
+    const body = JSON.parse(saved.request().postData());
+    const expected = { ...change, revision: channel.revision, id: channel.id, confirm: true };
+    if (saved.status() !== 204 || !h["idempotency-key"] || h.authorization ||
+        h["x-vitae-web-session"] !== headers["x-vitae-web-session"] ||
+        Object.entries(expected).some(([key, value]) => body[key] !== value)) {
+      throw Error(`Unexpected notification request: ${change.action}`);
+    }
+    notificationKeys.add(h["idempotency-key"]);
+    const next = (await refreshed.json()).channels[0];
+    if (next.revision === channel.revision || next.id !== channel.id ||
+        next.paused !== (change.action === "resume" ? false : channel.paused) ||
+        next.failures !== (change.action === "resume" ? 0 : channel.failures) ||
+        next.onlyNew !== (change.onlyNew ?? channel.onlyNew) ||
+        next.events["agent.run.finished"] !== (change.on ?? channel.events["agent.run.finished"])) {
+      throw Error(`Notification preference did not persist: ${change.action}`);
+    }
+    channel = next;
+  }
+  await click("Resume channel");
+  await confirmNotification({ action: "resume" }, "Resume for all profiles");
+  await page.getByRole("switch", { name: /Only when/ }).click({ timeout: 10000 });
+  await confirmNotification({ action: "onlyNew", onlyNew: false }, "Turn off for all profiles");
+  await page.getByRole("switch", { name: /Agent run finished/ }).click({ timeout: 10000 });
+  await confirmNotification({ action: "event", event: "agent.run.finished", on: false }, "Turn off for all profiles");
+  if (notificationKeys.size !== 3) throw Error("Notification changes reused a key");
+  await page.getByRole("switch", { name: /Agent run finished/, checked: false, disabled: false }).waitFor({ timeout: 10000 });
+  await click("Back");
   await click("Profile sections");
   await select("Résumé settings");
   const fit = page.getByRole("switch", { name: /Fit to one page/ });
@@ -330,11 +368,18 @@ try {
   await page.getByRole("button", { name: /Resume.*8 versions/s }).waitFor({ timeout: 10000 });
   await click("Draft sections");
   await click("New section for this draft");
-  const fillDraft = async (label, value) => {
+  const fillDraft = async (label, value, initial) => {
     const field = page.getByLabel(label, { exact: true });
     await field.click({ timeout: 10000 });
+    if (initial !== undefined) {
+      await page.waitForFunction(text => document.activeElement?.value === text, initial, { timeout: 10000 });
+      await page.locator("input:focus, textarea:focus").selectText({ timeout: 10000 });
+      await page.keyboard.insertText(value);
+      await page.waitForFunction(text => document.activeElement?.value === text, value, { timeout: 10000 });
+      return;
+    }
     // Flutter enables Review on text changes; exercise the actual keyboard
-    // path, including replacement of prefilled header and project values.
+    // path, including replacement of prefilled header values.
     await field.press("ControlOrMeta+a", { timeout: 10000 });
     await field.pressSequentially(value, { timeout: 10000 });
   };
@@ -402,7 +447,7 @@ try {
   await saveEntry("draft-header", "Replace header");
   await click("Edit entry details");
   await page.getByText("Projects: Open studio project", { exact: true }).click({ timeout: 10000 });
-  await fillDraft("Project name", "Private studio");
+  await fillDraft("Project name", "Private studio", "Open studio");
   await click("Edit linked skills");
   await click("Hide all skills");
   await click("Use selection");

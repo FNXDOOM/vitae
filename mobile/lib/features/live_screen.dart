@@ -8,6 +8,7 @@ import 'application_delivery.dart';
 import 'message_draft.dart';
 import 'connected_apps.dart';
 import 'writing_settings.dart';
+import 'notification_preferences.dart';
 import 'writing_guidance.dart';
 
 import '../data/demo_data.dart';
@@ -1876,6 +1877,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _capabilities['profile.resumeSections.change'] == true;
     final screens = <String, Widget>{
       'Appearance': const SettingsScreen(appearanceOnly: true),
+      if (_browser && _capabilities['settings.notifications'] == true)
+        'Notification preferences': NotificationPreferencesScreen(
+          api: api,
+          device: device,
+        ),
       if (_browser && _capabilities['settings.guidance'] == true)
         'Writing guidance': WritingGuidanceScreen(api: api, device: device),
       if (_browser && _capabilities['settings.writing'] == true)

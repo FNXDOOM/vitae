@@ -9,9 +9,19 @@ import (
 func TestWritingSettingsConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(key string) string { return env[key] }) }
-	if cfg, err := parse(); err != nil || cfg.WritingSettings || cfg.WritingGuidance {
+	if cfg, err := parse(); err != nil || cfg.WritingSettings || cfg.WritingGuidance || cfg.NotificationPreferences {
 		t.Fatal("writing settings must default off", err)
 	}
+	env["DOSSIER_GO_NOTIFICATION_PREFERENCES"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("notification preferences without Web")
+	}
+	env["DOSSIER_GO_FLUTTER_DIR"] = "web"
+	if cfg, err := parse(); err != nil || cfg.WritingSettings || cfg.WritingGuidance || !cfg.NotificationPreferences {
+		t.Fatal("independent notification preferences", err)
+	}
+	delete(env, "DOSSIER_GO_NOTIFICATION_PREFERENCES")
+	delete(env, "DOSSIER_GO_FLUTTER_DIR")
 	env["DOSSIER_GO_WRITING_GUIDANCE"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("guidance without Web")

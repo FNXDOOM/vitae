@@ -293,6 +293,109 @@ paths:
         '409': {description: 'Stale revision, key conflict, invalid stored data or concurrent writer'}
         '413': {description: Request exceeds 32768 bytes}
         '415': {description: Use application/json}
+  /api/browser/v1/notification-preferences:
+    get:
+      summary: Review existing notification channels and effective subscriptions
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Shared preferences without destinations, credentials or messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, channels]
+                additionalProperties: false
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, label, hint]
+                      additionalProperties: false
+                      properties:
+                        key: &notificationEvent
+                          type: string
+                          enum: [agent.run.finished, portal.withdrawn, portal.updated, draft.ready, documents.written, reply.arrived, interview.tomorrow, followup.due, version.new]
+                        label: {type: string}
+                        hint: {type: string}
+                  channels:
+                    type: array
+                    maxItems: 500
+                    items:
+                      type: object
+                      required: [id, type, name, revision, events, onlyNew, paused, failures]
+                      additionalProperties: false
+                      properties:
+                        id: &notificationID {type: string, minLength: 1, maxLength: 100}
+                        type: {type: string, enum: [EMAIL, WEBHOOK, NTFY]}
+                        name: {type: string, minLength: 1, maxLength: 60}
+                        revision: *writingRevision
+                        events:
+                          type: object
+                          description: One effective boolean per key in the events list
+                          additionalProperties: {type: boolean}
+                        onlyNew: {type: boolean}
+                        paused: {type: boolean}
+                        failures: {type: integer, minimum: 0}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or browser scope}
+        '404': {description: Notification preferences disabled}
+        '409': {description: Invalid stored preferences or channel limit exceeded}
+    post:
+      summary: Confirm a single subscription, filter or resume operation
+      description: Applies across profiles. Resume clears the failure count and pause. Delivery requires the legacy worker.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [id, revision, confirm, action, event, 'on']
+                  properties:
+                    id: *notificationID
+                    revision: *writingRevision
+                    confirm: {type: boolean, enum: [true]}
+                    action: {type: string, enum: [event]}
+                    event: *notificationEvent
+                    'on': {type: boolean}
+                - type: object
+                  additionalProperties: false
+                  required: [id, revision, confirm, action, onlyNew]
+                  properties:
+                    id: *notificationID
+                    revision: *writingRevision
+                    confirm: {type: boolean, enum: [true]}
+                    action: {type: string, enum: [onlyNew]}
+                    onlyNew: {type: boolean}
+                - type: object
+                  additionalProperties: false
+                  required: [id, revision, confirm, action]
+                  properties:
+                    id: *notificationID
+                    revision: *writingRevision
+                    confirm: {type: boolean, enum: [true]}
+                    action: {type: string, enum: [resume]}
+      responses:
+        '204':
+          description: Saved or already applied
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+        '400': {description: Invalid or unconfirmed change}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or browser scope}
+        '404': {description: Notification preferences disabled}
+        '409': {description: 'Missing or changed channel, conflicting retry, active channel on resume or concurrent write'}
+        '413': {description: Request exceeds 4096 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/tokens:
     get:
       security: [{session: [], scope: []}]

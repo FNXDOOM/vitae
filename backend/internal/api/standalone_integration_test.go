@@ -409,6 +409,8 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.WritingGuidance = true
+	e.server.config.NotificationPreferences = true
+	e.database.Exec(`INSERT INTO "NotificationChannel"(id,name,type,config,"failuresInARow","pausedAt","updatedAt") VALUES ('web-notifications','Fixture alerts','WEBHOOK','{}',10,?,?)`, decisionStamp, decisionStamp)
 	e.server.config.WritingSettings = true
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
@@ -491,6 +493,11 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 				t.Log(line)
 			}
 		}
+	}
+	var resumed, onlyNew bool
+	var events string
+	if err := e.database.DB.QueryRow(`SELECT ("pausedAt" IS NULL AND "failuresInARow"=0),"onlyNew",events FROM "NotificationChannel" WHERE id='web-notifications'`).Scan(&resumed, &onlyNew, &events); err != nil || !resumed || onlyNew || strings.ReplaceAll(events, " ", "") != `{"agent.run.finished":false}` {
+		t.Fatal("browser notification changes did not persist", err)
 	}
 	var guidance string
 	if err := e.database.DB.QueryRow(`SELECT value FROM "Setting" WHERE "key"='guidance'`).Scan(&guidance); err != nil || guidance != "{}" {

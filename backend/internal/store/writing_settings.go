@@ -125,7 +125,11 @@ func (s *Store) browserSettingsTx(ctx context.Context, session, key, namespace s
 		if s.dialect == DialectPostgres {
 			// Serialize missing rows as well as updates before taking a snapshot.
 			locks = func(ctx context.Context, tx *sql.Tx) error {
-				_, err := tx.ExecContext(ctx, `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`)
+				statement := `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+				if _, channel := command.(domain.NotificationEdit); channel {
+					statement = `LOCK TABLE "NotificationChannel" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+				}
+				_, err := tx.ExecContext(ctx, statement)
 				return emailLockError(err)
 			}
 		}

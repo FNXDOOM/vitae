@@ -78,6 +78,7 @@ type Config struct {
 	SentSections                  bool
 	WritingSettings               bool
 	WritingGuidance               bool
+	NotificationPreferences       bool
 	SentProfilePull               bool
 	SentProfileSync               bool
 	SentProfilePush               bool
@@ -323,6 +324,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_CALENDAR_READ":           &configuration.CalendarRead,
 		"DOSSIER_GO_CALENDAR_CREATE":         &configuration.CalendarCreate,
 		"DOSSIER_GO_CALENDAR_CHANGE":         &configuration.CalendarChange,
+
+		"DOSSIER_GO_NOTIFICATION_PREFERENCES": &configuration.NotificationPreferences,
 	} {
 		if *target, err = boolValue(getenv(name)); err != nil {
 			problems = append(problems, err.Error())
@@ -342,6 +345,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.NotificationPreferences && (!configuration.Standalone || configuration.FlutterDir == "") {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_PREFERENCES requires standalone mode and Flutter Web")
 	}
 	if configuration.WritingGuidance && (!configuration.Standalone || configuration.FlutterDir == "") {
 		problems = append(problems, "DOSSIER_GO_WRITING_GUIDANCE requires standalone mode and Flutter Web")
