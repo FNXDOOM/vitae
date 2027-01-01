@@ -1092,6 +1092,30 @@ class LiveApi {
     return Device._browser(origin, data['id']);
   }
 
+  Future<Json> notificationChannels(Device device) => _request(
+    'GET',
+    'notification-channels',
+    device: device,
+    browserOnly: true,
+    expectedStatuses: {200},
+  );
+
+  Future<void> saveNotificationChannel(
+    Device device,
+    Json body,
+    String key,
+  ) async {
+    await _request(
+      'POST',
+      'notification-channels',
+      device: device,
+      browserOnly: true,
+      body: body,
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+    );
+  }
+
   Future<Json> notificationLog(Device device) => _request(
     'GET',
     'notification-log',

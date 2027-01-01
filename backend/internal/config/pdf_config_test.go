@@ -9,9 +9,19 @@ import (
 func TestNotificationAccessConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
-	if cfg, err := parse(); err != nil || cfg.WebhookKeys || cfg.NotificationLog {
+	if cfg, err := parse(); err != nil || cfg.WebhookKeys || cfg.NotificationLog || cfg.NotificationChannels {
 		t.Fatal("enabled by default", err)
 	}
+	env["DOSSIER_GO_NOTIFICATION_CHANNELS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("channels without web")
+	}
+	env["DOSSIER_GO_FLUTTER_DIR"] = "web"
+	if cfg, err := parse(); err != nil || !cfg.NotificationChannels || cfg.NotificationPreferences || cfg.NotificationLog || cfg.WebhookKeys {
+		t.Fatal("independent channels", err)
+	}
+	delete(env, "DOSSIER_GO_NOTIFICATION_CHANNELS")
+	delete(env, "DOSSIER_GO_FLUTTER_DIR")
 	env["DOSSIER_GO_NOTIFICATION_LOG"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("log without web")

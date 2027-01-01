@@ -127,6 +127,8 @@ func (s *Store) browserSettingsTx(ctx context.Context, session, key, namespace s
 			locks = func(ctx context.Context, tx *sql.Tx) error {
 				statement := `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 				switch command.(type) {
+				case channelReceipt:
+					statement = `LOCK TABLE "NotificationChannel", "NotificationDelivery" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 				case domain.NotificationEdit, domain.WebhookReview:
 					statement = `LOCK TABLE "NotificationChannel" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 				}

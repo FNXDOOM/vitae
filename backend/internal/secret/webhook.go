@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/FNXDOOM/vitae/backend/internal/auth"
+	"github.com/FNXDOOM/vitae/backend/internal/randomid"
 )
 
 const notificationPurpose = "notification-secret-encryption"
@@ -15,7 +16,16 @@ const notificationData = "dossier notification secret v1"
 
 // NewWebhookEnvelope returns only the encrypted Prisma-compatible value.
 func NewWebhookEnvelope(master string) (string, error) {
-	if master == "" {
+	value, err := randomid.Token("whsec_")
+	if err != nil {
+		return "", err
+	}
+	return EncryptNotification(value, master)
+}
+
+// EncryptNotification writes the envelope consumed by legacy notification delivery.
+func EncryptNotification(value, master string) (string, error) {
+	if master == "" || value == "" {
 		return "", ErrUnreadable
 	}
 	key, err := auth.DeriveKey(master, notificationPurpose)
@@ -30,16 +40,12 @@ func NewWebhookEnvelope(master string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	random := make([]byte, 32)
 	iv := make([]byte, gcm.NonceSize())
-	if _, err = rand.Read(random); err != nil {
-		return "", err
-	}
 	if _, err = rand.Read(iv); err != nil {
 		return "", err
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	sealed := gcm.Seal(nil, iv, []byte("whsec_"+encode(random)), []byte(notificationData))
+	sealed := gcm.Seal(nil, iv, []byte(value), []byte(notificationData))
 	return "v1." + encode(iv) + "." + encode(sealed), nil
 }
 

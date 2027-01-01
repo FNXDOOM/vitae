@@ -79,6 +79,7 @@ type Config struct {
 	WritingSettings               bool
 	WritingGuidance               bool
 	NotificationPreferences       bool
+	NotificationChannels          bool
 	NotificationLog               bool
 	WebhookKeys                   bool
 	SentProfilePull               bool
@@ -328,6 +329,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_CALENDAR_CHANGE":         &configuration.CalendarChange,
 
 		"DOSSIER_GO_NOTIFICATION_PREFERENCES": &configuration.NotificationPreferences,
+		"DOSSIER_GO_NOTIFICATION_CHANNELS":    &configuration.NotificationChannels,
 		"DOSSIER_GO_NOTIFICATION_LOG":         &configuration.NotificationLog,
 		"DOSSIER_GO_WEBHOOK_KEYS":             &configuration.WebhookKeys,
 	} {
@@ -349,6 +351,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.NotificationChannels && (!configuration.Standalone || configuration.FlutterDir == "") {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_CHANNELS requires standalone mode and Flutter Web")
 	}
 	if configuration.NotificationLog && (!configuration.Standalone || configuration.FlutterDir == "") {
 		problems = append(problems, "DOSSIER_GO_NOTIFICATION_LOG requires standalone mode and Flutter Web")

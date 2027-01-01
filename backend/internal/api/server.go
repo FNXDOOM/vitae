@@ -23,6 +23,7 @@ type Store interface {
 	StartWebSession(context.Context, string, time.Time, time.Time) error
 	WebSessionActive(context.Context, string, time.Time) (bool, error)
 	WritingSettings(context.Context, string, string, *domain.WritingEdit, time.Time) (domain.WritingSettings, bool, error)
+	NotificationChannels(context.Context, string, string, string, domain.JSONObject, time.Time) (domain.ChannelList, bool, error)
 	NotificationLog(context.Context, string, time.Time) (domain.NotificationLog, error)
 	WebhookKey(context.Context, string, string, string, domain.WebhookReview, bool, time.Time) (string, bool, error)
 	NotificationPreferences(context.Context, string, string, *domain.NotificationEdit, time.Time) (domain.NotificationPreferences, bool, error)

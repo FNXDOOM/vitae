@@ -8,6 +8,7 @@ import 'application_delivery.dart';
 import 'message_draft.dart';
 import 'connected_apps.dart';
 import 'writing_settings.dart';
+import 'notification_channels.dart';
 import 'notification_log.dart';
 import 'notification_preferences.dart';
 import 'writing_guidance.dart';
@@ -1883,6 +1884,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           api: api,
           device: device,
           webhookKeys: _capabilities['settings.webhookKeys'] == true,
+        ),
+      if (_browser && _capabilities['settings.notificationChannels'] == true)
+        'Notification channels': NotificationChannelsScreen(
+          api: api,
+          device: device,
         ),
       if (_browser && _capabilities['settings.notificationLog'] == true)
         'Delivery log': NotificationLogScreen(api: api, device: device),

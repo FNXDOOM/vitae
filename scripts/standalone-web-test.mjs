@@ -159,6 +159,47 @@ try {
   await page.getByText(/Send a test.*Fixture alerts.*Failed.*4 attempts/s).first().waitFor({ timeout: 10000 });
   await click("Back");
   await click("Profile sections");
+  const channelResponse = method => page.waitForResponse(res =>
+    res.url() === `${origin}/api/browser/v1/notification-channels` && res.request().method() === method,
+  { timeout: 12000 });
+  const [list] = await Promise.all([channelResponse("GET"), select("Notification channels")]);
+  const initialChannels = await list.json();
+  const changeChannel = async (label, action, revision) => {
+    const [write, read] = await Promise.all([channelResponse("POST"), channelResponse("GET"), click(label)]);
+    const body = write.request().postDataJSON();
+    const view = await read.json();
+    if (write.status() !== 204 || !body.confirm || body.action !== action || body.revision !== revision ||
+        !write.request().headers()["idempotency-key"] || view.channels.some(c => "config" in c || "secret" in c)) {
+      throw Error(`Channel ${action} failed`);
+    }
+    await page.getByRole("button", { name: "Reload notification channels", disabled: false }).waitFor({ timeout: 10000 });
+    return view.channels;
+  };
+  await click("Add channel");
+  await page.getByRole("checkbox", { name: "Webhook" }).click({ timeout: 10000 });
+  const channelInput = async (name, text) => {
+    await page.getByRole("textbox", { name, exact: true }).click({ timeout: 10000 });
+    await page.locator("input:focus").fill(text, { timeout: 10000 });
+  };
+  await channelInput("Name", "Temporary channel");
+  await channelInput("Address", "https://fixture.invalid/events");
+  await click("Add channel");
+  const createdChannels = await changeChannel("Add for all profiles", "create", initialChannels.revision);
+  if (createdChannels.length !== 2 || createdChannels[1].name !== "Temporary channel" || !createdChannels[1].hasSecret) throw Error("Missing channel");
+  await page.getByRole("group", { name: /^Temporary channel/ }).getByRole("button", { name: "Edit" }).click({ timeout: 10000 });
+  await page.getByRole("switch", { name: /Replace destination/ }).focus({ timeout: 10000 });
+  await page.keyboard.press("Shift+Tab");
+  await page.waitForFunction(() => document.activeElement?.value === "Temporary channel", null, { timeout: 10000 });
+  await page.locator("input:focus").selectText({ timeout: 10000 });
+  await page.keyboard.insertText("Renamed channel");
+  await click("Save changes");
+  const renamed = await changeChannel("Save for all profiles", "update", createdChannels[1].revision);
+  if (renamed[1].name !== "Renamed channel" || renamed[1].id !== createdChannels[1].id) throw Error("Rename failed");
+  await page.getByRole("group", { name: /^Renamed channel/ }).getByRole("button", { name: "Delete" }).click({ timeout: 10000 });
+  const remaining = await changeChannel("Delete for all profiles", "delete", renamed[1].revision);
+  if (remaining.length !== 1 || remaining[0].id !== channel.id) throw Error("Channel removal failed");
+  await click("Back");
+  await click("Profile sections");
   await select("Résumé settings");
   const fit = page.getByRole("switch", { name: /Fit to one page/ });
   await fit.click({ timeout: 10000 });

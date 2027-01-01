@@ -396,6 +396,137 @@ paths:
         '409': {description: 'Missing or changed channel, conflicting retry, active channel on resume or concurrent write'}
         '413': {description: Request exceeds 4096 bytes}
         '415': {description: Use application/json}
+  /api/browser/v1/notification-channels:
+    get:
+      summary: Review shared channels without saved destinations or credentials
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Use the list revision for creation and the channel revision for updates and deletion.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revision, channels]
+                properties:
+                  revision: *writingRevision
+                  channels:
+                    type: array
+                    maxItems: 500
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, revision, type, name, hasSecret, deliveries, active]
+                      properties:
+                        id: *notificationID
+                        revision: *writingRevision
+                        type: &channelType {type: string, enum: [EMAIL, WEBHOOK, NTFY]}
+                        name: &channelName {type: string, minLength: 1, maxLength: 60}
+                        hasSecret: {type: boolean}
+                        deliveries: {type: integer, minimum: 0}
+                        active: {type: integer, minimum: 0}
+        '400': {description: Unexpected query}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Channel management disabled}
+        '409': {description: Invalid or oversized channel list}
+    post:
+      summary: Confirm a shared channel creation, update or deletion
+      description: |
+        Use the original browser session, key and body for retries. Never log request bodies.
+        A webhook requires keep; the server generates its key on creation. Setting a credential
+        requires the complete matching destination. Replacing a destination cannot retain
+        a saved SMTP or ntfy credential. Omit config to preserve the destination.
+        Active deliveries block destination and credential changes and deletion.
+        Deletion removes all completed delivery records for the channel.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, confirm, name, type, config, secret]
+                  properties:
+                    action: {type: string, enum: [create]}
+                    revision: *writingRevision
+                    confirm: &confirmChannel {type: boolean, enum: [true]}
+                    name: *channelName
+                    type: *channelType
+                    config: &channelConfig
+                      oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [host, port, user, from, to]
+                          properties:
+                            host: {type: string, minLength: 1, maxLength: 253}
+                            port: {type: integer, minimum: 1, maximum: 65535}
+                            user: {type: string, maxLength: 320}
+                            from: &channelAddress {type: string, format: email, maxLength: 254}
+                            to: *channelAddress
+                        - type: object
+                          additionalProperties: false
+                          required: [url]
+                          properties:
+                            url: &channelURL {type: string, format: uri, maxLength: 2000, description: HTTPS without user info or fragment}
+                        - type: object
+                          additionalProperties: false
+                          required: [server, topic]
+                          properties:
+                            server: *channelURL
+                            topic: {type: string, pattern: '^[-_A-Za-z0-9]{1,64}$'}
+                    secret: &channelCredential
+                      oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [action]
+                          properties:
+                            action: {type: string, enum: [keep, clear]}
+                        - type: object
+                          additionalProperties: false
+                          required: [action, value]
+                          properties:
+                            action: {type: string, enum: [set]}
+                            value: {type: string, minLength: 1, maxLength: 1000, writeOnly: true}
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, confirm, name, id, secret]
+                  properties:
+                    action: {type: string, enum: [update]}
+                    revision: *writingRevision
+                    confirm: *confirmChannel
+                    name: *channelName
+                    id: *notificationID
+                    config: *channelConfig
+                    secret: *channelCredential
+                - type: object
+                  additionalProperties: false
+                  required: [action, revision, confirm, id]
+                  properties:
+                    action: {type: string, enum: [delete]}
+                    revision: *writingRevision
+                    confirm: *confirmChannel
+                    id: *notificationID
+      responses:
+        '204':
+          description: Applied or previously applied. Reload the list.
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+        '400': {description: Invalid or unconfirmed request}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Channel management disabled}
+        '409': {description: 'Review expired, conflicting request, unsafe credential reuse or active deliveries'}
+        '413': {description: Request exceeds 32768 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/notification-log:
     get:
       summary: Review the latest 50 notification deliveries without payloads or errors

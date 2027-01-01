@@ -410,6 +410,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.WritingGuidance = true
 	e.server.config.NotificationPreferences = true
+	e.server.config.NotificationChannels = true
 	e.server.config.NotificationLog = true
 	e.server.config.WebhookKeys = true
 	e.database.Exec(`INSERT INTO "NotificationChannel"(id,name,type,config,"failuresInARow","pausedAt","updatedAt") VALUES ('web-notifications','Fixture alerts','WEBHOOK','{}',10,?,?)`, decisionStamp, decisionStamp)
@@ -480,7 +481,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	// Keep the journey bounded, including the archive's separate client deadline.
-	budget := 110 * time.Second
+	budget := 130 * time.Second
 	if e.server.config.PDFArchive {
 		budget += 155 * time.Second
 	}
@@ -498,6 +499,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		}
 	}
 	var resumed, onlyNew bool
+	var channelChanges int
+	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'notificationChannels:%'`).Scan(&channelChanges); err != nil || channelChanges != 3 {
+		t.Fatal("expected one channel creation, rename and deletion", channelChanges, err)
+	}
 	var events string
 	if err := e.database.DB.QueryRow(`SELECT ("pausedAt" IS NULL AND "failuresInARow"=0),"onlyNew",events FROM "NotificationChannel" WHERE id='web-notifications'`).Scan(&resumed, &onlyNew, &events); err != nil || !resumed || onlyNew || strings.ReplaceAll(events, " ", "") != `{"agent.run.finished":false}` {
 		t.Fatal("browser notification changes did not persist", err)

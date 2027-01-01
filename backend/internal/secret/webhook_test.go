@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestNotificationCredential(t *testing.T) {
+	t.Parallel()
+	const value = "synthetic notification credential 書"
+	const master = "fixture-master"
+	stored, err := EncryptNotification(value, master)
+	if err != nil || strings.Contains(stored, value) {
+		t.Fatal("encryption", err)
+	}
+	got, err := decryptSecret(stored, master, "notification-secret-encryption", "dossier notification secret v1")
+	if err != nil || got != value {
+		t.Fatal("legacy delivery envelope", err)
+	}
+	if _, err := ReadWebhookKey(stored, master); err != ErrUnreadable {
+		t.Fatal("credential disclosed as signing key")
+	}
+}
+
 func TestWebhookEnvelope(t *testing.T) {
 	t.Parallel()
 	// Synthetic fixtures generated with the legacy Node HKDF and GCM settings.

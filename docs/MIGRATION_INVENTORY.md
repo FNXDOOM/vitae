@@ -2,7 +2,7 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 160 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-84 of 297 operations have no mapped Go path. 213 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+82 of 297 operations have no mapped Go path. 215 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -294,12 +294,12 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | Export | Caller | Target | Related Go path | Flutter | Test lead |
 |---|---|---|---|---|---|
 | copyWebhookSecret | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/webhook-key | notification_preferences | TestWebhookKey: confirmed browser-only read of one revision-bound webhook secret. Clipboard requires a separate user action. |
-| deleteNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| deleteNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-channels | notification_channels | TestNotificationChannels and TestChannelDeliveryFence: browser-only creation, replacement, rename and confirmed cascade deletion. Active deliveries block replacement and deletion. HTTPS required for new URL destinations. Test sends and delivery remain legacy. |
 | regenerateNotificationSecret | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/webhook-key/rotate | notification_preferences | TestWebhookKey and TestWebhookEnvelope: exact rotation retries return no key. Copy separately after reload. Legacy delivery still required. |
-| resumeNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery and channel setup remain legacy. |
-| saveNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
-| setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery and channel setup remain legacy. |
-| setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery and channel setup remain legacy. |
+| resumeNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery remains legacy. |
+| saveNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-channels | notification_channels | TestNotificationChannels and TestChannelDeliveryFence: browser-only creation, replacement, rename and confirmed cascade deletion. Active deliveries block replacement and deletion. HTTPS required for new URL destinations. Test sends and delivery remain legacy. |
+| setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery remains legacy. |
+| setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery remains legacy. |
 | testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
 
 ## [`src/app/(app)/startups/actions.ts`](<../src/app/(app)/startups/actions.ts>)

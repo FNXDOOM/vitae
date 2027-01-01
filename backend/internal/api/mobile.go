@@ -301,6 +301,9 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
 	if s.config.Standalone {
 		allowed["applications.web"] = false
+		if identity.Web && s.config.NotificationChannels && s.config.FlutterDir != "" {
+			allowed["settings.notificationChannels"] = true
+		}
 		if identity.Web && s.config.NotificationLog && s.config.FlutterDir != "" {
 			allowed["settings.notificationLog"] = true
 		}
