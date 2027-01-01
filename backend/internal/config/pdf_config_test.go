@@ -6,6 +6,31 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 )
 
+func TestNotificationAccessConfiguration(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.WebhookKeys || cfg.NotificationLog {
+		t.Fatal("enabled by default", err)
+	}
+	env["DOSSIER_GO_NOTIFICATION_LOG"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("log without web")
+	}
+	env["DOSSIER_GO_FLUTTER_DIR"] = "web"
+	if cfg, err := parse(); err != nil || !cfg.NotificationLog || cfg.WebhookKeys || cfg.NotificationPreferences {
+		t.Fatal("independent log", err)
+	}
+	env["DOSSIER_GO_WEBHOOK_KEYS"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("keys without preferences")
+	}
+	env["DOSSIER_GO_NOTIFICATION_PREFERENCES"] = "true"
+	delete(env, "DOSSIER_GO_NOTIFICATION_LOG")
+	if cfg, err := parse(); err != nil || !cfg.WebhookKeys || cfg.NotificationLog {
+		t.Fatal("keys require only preferences", err)
+	}
+}
+
 func TestWritingSettingsConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(key string) string { return env[key] }) }

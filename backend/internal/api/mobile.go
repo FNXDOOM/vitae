@@ -301,8 +301,14 @@ func (s *Server) capabilities(identity domain.Identity) map[string]bool {
 	allowed := capabilities()
 	if s.config.Standalone {
 		allowed["applications.web"] = false
+		if identity.Web && s.config.NotificationLog && s.config.FlutterDir != "" {
+			allowed["settings.notificationLog"] = true
+		}
 		if identity.Web && s.config.NotificationPreferences && s.config.FlutterDir != "" {
 			allowed["settings.notifications"] = true
+			if s.config.WebhookKeys {
+				allowed["settings.webhookKeys"] = true
+			}
 		}
 		if identity.Web && s.config.WritingGuidance && s.config.FlutterDir != "" {
 			allowed["settings.guidance"] = true

@@ -1092,6 +1092,52 @@ class LiveApi {
     return Device._browser(origin, data['id']);
   }
 
+  Future<Json> notificationLog(Device device) => _request(
+    'GET',
+    'notification-log',
+    device: device,
+    browserOnly: true,
+    expectedStatuses: {200},
+  );
+
+  Future<String> webhookSigningKey(
+    Device device,
+    String id,
+    String revision,
+  ) async {
+    final data = await _request(
+      'POST',
+      'webhook-key',
+      device: device,
+      browserOnly: true,
+      body: {'id': id, 'revision': revision, 'confirm': true},
+      expectedStatuses: {200},
+    );
+    final value = data['secret'];
+    if (data.length != 1 ||
+        value is! String ||
+        !RegExp(r'^whsec_[A-Za-z0-9_-]{43}$').hasMatch(value)) {
+      throw const LiveError('Could not read the signing key.');
+    }
+    return value;
+  }
+
+  Future<void> rotateWebhookSigningKey(
+    Device device,
+    Json body,
+    String key,
+  ) async {
+    await _request(
+      'POST',
+      'webhook-key/rotate',
+      device: device,
+      browserOnly: true,
+      body: body,
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {204},
+    );
+  }
+
   Future<Json> notificationPreferences(Device device) => _request(
     'GET',
     'notification-preferences',

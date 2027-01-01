@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -157,6 +158,7 @@ Future<void> pumpScreen(
   Size size = const Size(360, 760),
   Key? key,
   double textScale = 1,
+  bool webhookKeys = false,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -168,10 +170,79 @@ Future<void> pumpScreen(
         ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: NotificationPreferencesScreen(key: key, api: api, device: device),
+      home: NotificationPreferencesScreen(
+        key: key,
+        api: api,
+        device: device,
+        webhookKeys: webhookKeys,
+      ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+const webhookKeyPath = '/api/browser/v1/webhook-key';
+const webhookRotatePath = '/api/browser/v1/webhook-key/rotate';
+
+String signingKey(int seed) =>
+    'whsec_${base64Url.encode(List.generate(32, (i) => (i + seed) & 0xff)).replaceAll('=', '')}';
+
+MockClient webhookClient({
+  required Json Function() state,
+  required Future<http.Response> Function(Json body) onKey,
+  required Future<http.Response> Function(http.Request request, Json body)
+  onRotate,
+  void Function()? onReload,
+}) => MockClient((request) async {
+  if (request.url.path == '/api/browser/v1/session') {
+    return http.Response(jsonEncode({'id': scope}), 200);
+  }
+  expect(request.url.origin, origin);
+  expect(request.url.query, isEmpty);
+  expect(request.headers['X-Vitae-Web-Session'], scope);
+  expect(request.headers.containsKey('Authorization'), isFalse);
+  if (request.url.path == preferencesPath) {
+    expect(request.method, 'GET');
+    onReload?.call();
+    return http.Response(jsonEncode(state()), 200);
+  }
+  expect(request.method, 'POST');
+  expect(request.headers['content-type'], startsWith('application/json'));
+  final body = jsonDecode(request.body) as Json;
+  if (request.url.path == webhookKeyPath) return onKey(body);
+  if (request.url.path == webhookRotatePath) {
+    expect(request.headers['idempotency-key'], isNotEmpty);
+    return onRotate(request, body);
+  }
+  throw StateError('Unexpected request ${request.method} ${request.url.path}');
+});
+
+List<String> syntheticClipboard(WidgetTester tester, {bool Function()? fail}) {
+  final writes = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      final args = (call.arguments as Map).cast<String, dynamic>();
+      writes.add(args['text'] as String? ?? '');
+      if (fail?.call() ?? false) {
+        throw PlatformException(code: 'clipboard_unavailable');
+      }
+      return null;
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return writes;
+}
+
+void expectKeyNotRendered(WidgetTester tester, String key) {
+  for (final text in tester.widgetList<Text>(find.byType(Text))) {
+    final rendered = text.data ?? text.textSpan?.toPlainText() ?? '';
+    expect(rendered, isNot(contains(key)));
+  }
+  expect(find.textContaining(key), findsNothing);
 }
 
 Future<void> scrollTo(WidgetTester tester, Finder finder) async {
@@ -939,4 +1010,587 @@ void main() {
     expect(find.byKey(const ValueKey('notification-reload')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'webhook signing key actions require the opt-in and a webhook channel',
+    (tester) async {
+      final keyRequests = <Json>[];
+      final client = webhookClient(
+        state: preferencesState,
+        onKey: (body) async {
+          keyRequests.add(body);
+          return http.Response(jsonEncode({'secret': signingKey(1)}), 200);
+        },
+        onRotate: (request, body) async => http.Response('', 204),
+      );
+      final fixture = await browserFixture(client);
+      addTearDown(fixture.api.close);
+
+      await pumpScreen(tester, fixture.api, fixture.device);
+      final hookCard = find.byKey(
+        const ValueKey('notification-channel-chan-hook'),
+      );
+      await scrollTo(tester, hookCard);
+      expect(find.text('Ops webhook'), findsOneWidget);
+      expect(find.text('Copy signing key'), findsNothing);
+      expect(find.text('Rotate signing key'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('notification-webhook-copy-chan-hook')),
+        findsNothing,
+      );
+
+      await pumpScreen(
+        tester,
+        fixture.api,
+        fixture.device,
+        webhookKeys: true,
+        key: UniqueKey(),
+      );
+      final copy = find.byKey(
+        const ValueKey('notification-webhook-copy-chan-hook'),
+      );
+      final rotate = find.byKey(
+        const ValueKey('notification-webhook-rotate-chan-hook'),
+      );
+      await scrollTo(tester, copy);
+      expect(copy, findsOneWidget);
+      expect(rotate, findsOneWidget);
+      expect(find.text('Copy signing key'), findsOneWidget);
+      expect(find.text('Rotate signing key'), findsOneWidget);
+      await scrollToTop(tester);
+      final emailCard = find.byKey(
+        const ValueKey('notification-channel-chan-email'),
+      );
+      await scrollTo(tester, emailCard);
+      expect(
+        find.descendant(of: emailCard, matching: find.text('Copy signing key')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: emailCard,
+          matching: find.text('Rotate signing key'),
+        ),
+        findsNothing,
+      );
+      expect(keyRequests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'copy signing key confirms, fetches, and copies only on the explicit button',
+    (tester) async {
+      final key = signingKey(1);
+      final keyBodies = <Json>[];
+      var clipboardFails = false;
+      final writes = syntheticClipboard(tester, fail: () => clipboardFails);
+      final client = webhookClient(
+        state: preferencesState,
+        onKey: (body) async {
+          keyBodies.add(body);
+          return http.Response(jsonEncode({'secret': key}), 200);
+        },
+        onRotate: (request, body) async => http.Response('', 204),
+      );
+      final fixture = await browserFixture(client);
+      addTearDown(fixture.api.close);
+      await pumpScreen(tester, fixture.api, fixture.device, webhookKeys: true);
+
+      final copy = find.byKey(
+        const ValueKey('notification-webhook-copy-chan-hook'),
+      );
+      await scrollTo(tester, copy);
+      await tapOnScreen(tester, copy);
+      expect(find.text('Copy signing key for "Ops webhook"?'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('notification-clipboard-privacy')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(keyBodies, isEmpty);
+      expect(writes, isEmpty);
+
+      await tapOnScreen(tester, copy);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(keyBodies, [
+        {'id': 'chan-hook', 'revision': 'b' * 64, 'confirm': true},
+      ]);
+      expect(writes, isEmpty);
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsOneWidget,
+      );
+      expect(find.text('Copy to clipboard'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('notification-copy-privacy')),
+        findsOneWidget,
+      );
+      expectKeyNotRendered(tester, key);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      expect(find.textContaining('copied to clipboard'), findsNothing);
+
+      await tapOnScreen(tester, copy);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(keyBodies, hasLength(2));
+      expect(writes, isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+      );
+      await tester.pumpAndSettle();
+      expect(writes, [key]);
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsNothing,
+      );
+      expectKeyNotRendered(tester, key);
+      await scrollToTop(tester);
+      expect(
+        find.textContaining(
+          'Signing key for "Ops webhook" copied to clipboard.',
+        ),
+        findsOneWidget,
+      );
+
+      clipboardFails = true;
+      await tapOnScreen(tester, copy);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+      );
+      await tester.pumpAndSettle();
+      expect(writes, [key, key]);
+      expect(
+        find.text(
+          'Could not confirm the clipboard update. Check clipboard permissions and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('copied to clipboard'), findsNothing);
+      expectKeyNotRendered(tester, key);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsNothing,
+      );
+      expect(find.textContaining('copied to clipboard'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'rotating a webhook key retries exactly, reloads, then copies only after explicit confirm',
+    (tester) async {
+      var state = preferencesState();
+      final oldRevision = 'b' * 64;
+      final newRevision = 'c' * 64;
+      final newKey = signingKey(2);
+      final firstRotate = Completer<http.Response>();
+      final rotateRequests = <({Json body, String key})>[];
+      final keyBodies = <Json>[];
+      var gets = 0;
+      final writes = syntheticClipboard(tester);
+      final client = webhookClient(
+        state: () => state,
+        onKey: (body) async {
+          keyBodies.add(body);
+          return http.Response(jsonEncode({'secret': newKey}), 200);
+        },
+        onRotate: (request, body) async {
+          rotateRequests.add((
+            body: body,
+            key: request.headers['idempotency-key']!,
+          ));
+          if (rotateRequests.length == 1) return firstRotate.future;
+          final channels = (state['channels'] as List).cast<Json>();
+          state = {
+            ...state,
+            'channels': [
+              for (final item in channels)
+                if (item['id'] == 'chan-hook')
+                  {...item, 'revision': newRevision}
+                else
+                  item,
+            ],
+          };
+          return http.Response('', 204);
+        },
+        onReload: () => gets += 1,
+      );
+      final fixture = await browserFixture(client);
+      addTearDown(fixture.api.close);
+      // Keep both the progress bar and second channel mounted during the write.
+      await pumpScreen(
+        tester,
+        fixture.api,
+        fixture.device,
+        webhookKeys: true,
+        size: const Size(800, 1800),
+      );
+      expect(gets, 1);
+
+      final rotate = find.byKey(
+        const ValueKey('notification-webhook-rotate-chan-hook'),
+      );
+      await tapOnScreen(tester, rotate);
+      expect(
+        find.text('Rotate signing key for "Ops webhook"?'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'The old signing key for "Ops webhook" becomes invalid immediately.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Update your webhook receiver with the new key.'),
+        findsOneWidget,
+      );
+      expect(find.text('Queued messages may use the new key.'), findsOneWidget);
+      expect(find.text('This applies to all profiles.'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(rotateRequests, isEmpty);
+      expect(gets, 1);
+
+      await tapOnScreen(tester, rotate);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(rotateRequests, hasLength(1));
+      expect(rotateRequests.single.body, {
+        'id': 'chan-hook',
+        'revision': oldRevision,
+        'confirm': true,
+      });
+      expect(rotateRequests.single.key, isNotEmpty);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(rotate).onPressed, isNull);
+      expect(keyBodies, isEmpty);
+      expect(writes, isEmpty);
+
+      firstRotate.complete(http.Response('', 503));
+      await tester.pumpAndSettle();
+      expect(gets, 1);
+      expect(
+        find.text(
+          'Change unconfirmed. Retry the same change or reopen this screen to check.',
+        ),
+        findsOneWidget,
+      );
+      final retry = find.byKey(const ValueKey('notification-retry'));
+      expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(rotateRequests, hasLength(2));
+      expect(rotateRequests.last.body, rotateRequests.first.body);
+      expect(rotateRequests.last.key, rotateRequests.first.key);
+      expect(gets, 2);
+      expect(retry, findsNothing);
+      expect(keyBodies, isEmpty);
+      expect(writes, isEmpty);
+      expectKeyNotRendered(tester, newKey);
+      expect(
+        find.textContaining(
+          'Signing key rotated for "Ops webhook" across all profiles.',
+        ),
+        findsOneWidget,
+      );
+
+      final copy = find.byKey(
+        const ValueKey('notification-webhook-copy-chan-hook'),
+      );
+      await tapOnScreen(tester, copy);
+      expect(find.text('Copy signing key for "Ops webhook"?'), findsOneWidget);
+      expect(keyBodies, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(keyBodies, [
+        {'id': 'chan-hook', 'revision': newRevision, 'confirm': true},
+      ]);
+      expect(writes, isEmpty);
+      expectKeyNotRendered(tester, newKey);
+      await tester.tap(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+      );
+      await tester.pumpAndSettle();
+      expect(writes, [newKey]);
+      await scrollToTop(tester);
+      expect(
+        find.textContaining(
+          'Signing key for "Ops webhook" copied to clipboard.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('signing key fetch conflicts, revocations, and failures stay safe', (
+    tester,
+  ) async {
+    final writes = syntheticClipboard(tester);
+    final cases =
+        <
+          ({
+            String name,
+            Future<http.Response> Function() reply,
+            String message,
+            bool stale,
+            String? forbidden,
+          })
+        >[
+          (
+            name: 'conflict',
+            reply: () async => http.Response('', 409),
+            message:
+                'The webhook changed or its key is unreadable. Reload and check the server secret before rotating.',
+            stale: true,
+            forbidden: null,
+          ),
+          (
+            name: 'revoked',
+            reply: () async => http.Response('', 401),
+            message: 'Your session ended. Sign in again.',
+            stale: true,
+            forbidden: null,
+          ),
+          (
+            name: 'malformed',
+            reply: () async =>
+                http.Response(jsonEncode({'secret': 'whsec_short'}), 200),
+            message:
+                'Could not retrieve the signing key. Check the connection and try again.',
+            stale: false,
+            forbidden: 'whsec_short',
+          ),
+          (
+            name: 'unavailable',
+            reply: () async => http.Response('', 503),
+            message:
+                'Could not retrieve the signing key. Check the connection and try again.',
+            stale: false,
+            forbidden: null,
+          ),
+        ];
+    for (final item in cases) {
+      final client = webhookClient(
+        state: preferencesState,
+        onKey: (body) async => item.reply(),
+        onRotate: (request, body) async => http.Response('', 204),
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(
+        tester,
+        fixture.api,
+        fixture.device,
+        webhookKeys: true,
+        key: UniqueKey(),
+      );
+      final copy = find.byKey(
+        const ValueKey('notification-webhook-copy-chan-hook'),
+      );
+      await tapOnScreen(tester, copy);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text(item.message), findsOneWidget, reason: item.name);
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsNothing,
+        reason: item.name,
+      );
+      expect(
+        find.byKey(const ValueKey('notification-retry')),
+        findsNothing,
+        reason: item.name,
+      );
+      expect(writes, isEmpty, reason: item.name);
+      if (item.forbidden != null) {
+        expect(
+          find.textContaining(item.forbidden!),
+          findsNothing,
+          reason: item.name,
+        );
+      } else {
+        expectKeyNotRendered(tester, signingKey(1));
+      }
+      if (item.stale) {
+        expect(
+          find.byKey(const ValueKey('notification-reload')),
+          findsOneWidget,
+          reason: item.name,
+        );
+        await scrollTo(tester, copy);
+        expect(
+          tester.widget<OutlinedButton>(copy).onPressed,
+          isNull,
+          reason: item.name,
+        );
+      } else {
+        expect(
+          find.byKey(const ValueKey('notification-reload')),
+          findsNothing,
+          reason: item.name,
+        );
+        await scrollTo(tester, copy);
+        expect(
+          tester.widget<OutlinedButton>(copy).onPressed,
+          isNotNull,
+          reason: item.name,
+        );
+      }
+      fixture.api.close();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'rotation conflicts require reload before resending with a fresh revision and key',
+    (tester) async {
+      var state = preferencesState();
+      final requests = <({Json body, String key})>[];
+      var gets = 0;
+      final writes = syntheticClipboard(tester);
+      final client = webhookClient(
+        state: () => state,
+        onKey: (body) async =>
+            http.Response(jsonEncode({'secret': signingKey(3)}), 200),
+        onRotate: (request, body) async {
+          requests.add((body: body, key: request.headers['idempotency-key']!));
+          final channels = (state['channels'] as List).cast<Json>();
+          if (requests.length == 1) {
+            state = {
+              ...state,
+              'channels': [
+                for (final item in channels)
+                  if (item['id'] == 'chan-hook')
+                    {
+                      ...item,
+                      'revision': 'f' * 64,
+                      'paused': false,
+                      'failures': 0,
+                    }
+                  else
+                    item,
+              ],
+            };
+            return http.Response('', 409);
+          }
+          state = {
+            ...state,
+            'channels': [
+              for (final item in channels)
+                if (item['id'] == 'chan-hook')
+                  {...item, 'revision': '1' * 64}
+                else
+                  item,
+            ],
+          };
+          return http.Response('', 204);
+        },
+        onReload: () => gets += 1,
+      );
+      final fixture = await browserFixture(client);
+      addTearDown(fixture.api.close);
+      await pumpScreen(tester, fixture.api, fixture.device, webhookKeys: true);
+      final rotate = find.byKey(
+        const ValueKey('notification-webhook-rotate-chan-hook'),
+      );
+
+      await tapOnScreen(tester, rotate);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(
+        find.text('This webhook changed elsewhere. Reload to review it.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('notification-retry')), findsNothing);
+      expect(find.byKey(const ValueKey('notification-reload')), findsOneWidget);
+      await scrollTo(tester, rotate);
+      expect(tester.widget<OutlinedButton>(rotate).onPressed, isNull);
+      await scrollToTop(tester);
+      final reload = find.byKey(const ValueKey('notification-reload'));
+      await tapOnScreen(tester, reload);
+      expect(reload, findsNothing);
+      await scrollTo(tester, rotate);
+      expect(tester.widget<OutlinedButton>(rotate).onPressed, isNotNull);
+
+      await tapOnScreen(tester, rotate);
+      expect(
+        find.text('Rotate signing key for "Ops webhook"?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(2));
+      expect(requests.last.body, {
+        'id': 'chan-hook',
+        'revision': 'f' * 64,
+        'confirm': true,
+      });
+      expect(requests.last.key, isNot(requests.first.key));
+      expect(gets, 3);
+      expect(writes, isEmpty);
+      await scrollToTop(tester);
+      expect(
+        find.textContaining(
+          'Signing key rotated for "Ops webhook" across all profiles.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'revoked sessions during rotation stop without retry or key fetch',
+    (tester) async {
+      var keyRequests = 0;
+      final writes = syntheticClipboard(tester);
+      final client = webhookClient(
+        state: preferencesState,
+        onKey: (body) async {
+          keyRequests += 1;
+          return http.Response(jsonEncode({'secret': signingKey(4)}), 200);
+        },
+        onRotate: (request, body) async => http.Response('', 401),
+      );
+      final fixture = await browserFixture(client);
+      addTearDown(fixture.api.close);
+      await pumpScreen(tester, fixture.api, fixture.device, webhookKeys: true);
+      final rotate = find.byKey(
+        const ValueKey('notification-webhook-rotate-chan-hook'),
+      );
+      await tapOnScreen(tester, rotate);
+      await tester.tap(find.byKey(const ValueKey('notification-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Your session ended. Sign in again.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('notification-retry')), findsNothing);
+      expect(find.byKey(const ValueKey('notification-reload')), findsOneWidget);
+      await scrollTo(tester, rotate);
+      expect(tester.widget<OutlinedButton>(rotate).onPressed, isNull);
+      expect(
+        find.byKey(const ValueKey('notification-copy-to-clipboard')),
+        findsNothing,
+      );
+      expect(keyRequests, 0);
+      expect(writes, isEmpty);
+      expectKeyNotRendered(tester, signingKey(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

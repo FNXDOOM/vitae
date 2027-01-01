@@ -396,6 +396,98 @@ paths:
         '409': {description: 'Missing or changed channel, conflicting retry, active channel on resume or concurrent write'}
         '413': {description: Request exceeds 4096 bytes}
         '415': {description: Use application/json}
+  /api/browser/v1/notification-log:
+    get:
+      summary: Review the latest 50 notification deliveries without payloads or errors
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Newest first by creation time. The displayed timestamp is sent time or last update.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [channel, event, status, attempts, at]
+                      properties:
+                        channel: {type: string, minLength: 1, maxLength: 60}
+                        event: {type: string}
+                        status: {type: string, enum: [PENDING, SENDING, SENT, FAILED]}
+                        attempts: {type: integer, minimum: 0}
+                        at: {type: string, format: date-time}
+        '400': {description: Unexpected query}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Log disabled}
+        '409': {description: Invalid stored delivery}
+  /api/browser/v1/webhook-key:
+    post:
+      summary: Request the current signing key for a reviewed webhook
+      description: Explicit confirmation required. Omit Idempotency-Key. Do not cache, log or persist the response.
+      security: [{session: [], scope: []}]
+      requestBody: &webhookReview
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, revision, confirm]
+              properties:
+                id: *notificationID
+                revision: *writingRevision
+                confirm: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: Sensitive signing key
+          headers:
+            Cache-Control: {schema: {type: string, example: 'private, no-store'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [secret]
+                properties:
+                  secret: {type: string, pattern: '^whsec_[A-Za-z0-9_-]{43}$', writeOnly: false}
+        '400': {description: Invalid or unconfirmed request}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Signing key management disabled}
+        '409': {description: Webhook changed or signing key unavailable}
+        '413': {description: Request exceeds 4096 bytes}
+        '415': {description: Use application/json}
+  /api/browser/v1/webhook-key/rotate:
+    post:
+      summary: Replace the reviewed webhook signing key immediately
+      description: Use the original session, body and key for retries. Fetch the new key separately after refreshing preferences.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody: *webhookReview
+      responses:
+        '204':
+          description: Rotated or previously applied. No signing key returned.
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+        '400': {description: Invalid or unconfirmed request}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Signing key management disabled}
+        '409': {description: Webhook changed or conflicting request}
+        '413': {description: Request exceeds 4096 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/tokens:
     get:
       security: [{session: [], scope: []}]

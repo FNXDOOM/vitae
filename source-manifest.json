@@ -129,7 +129,7 @@
   ],
   "backend/browser.openapi.yaml": [
     "100644",
-    "3295e880c9b084c8f34d898eb98fcf89db149c0af7e4dc531ba0a1173b29136c"
+    "6cc7537d9608f0b659e25ee3733bb1e25c143ee7f61720859a9bd9101e9786fc"
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
@@ -657,7 +657,7 @@
   ],
   "backend/internal/api/mobile.go": [
     "100644",
-    "e2c6d25605922891e0eca94e069b0b76b8bd0c76c470eeac0199dd9994877494"
+    "84a92f60a2d34503f60ee98371f84527f033284151bf249b9a58a5fd958ba0b1"
   ],
   "backend/internal/api/mobile_score.go": [
     "100644",
@@ -674,6 +674,14 @@
   "backend/internal/api/mobile_test.go": [
     "100644",
     "7658b0046f7121bdafe44d540c15b1210da06ed37040c778de68367bef1c3d29"
+  ],
+  "backend/internal/api/notification_log.go": [
+    "100644",
+    "a63491beaa3e6019727515dd60dada5a87d397e17f49e3bead71938a7f91dfdf"
+  ],
+  "backend/internal/api/notification_log_integration_test.go": [
+    "100644",
+    "e7a261a1343090e60872c07d7cf2ec2acb393bb4832cc02923128b2d1fef1537"
   ],
   "backend/internal/api/notification_preferences.go": [
     "100644",
@@ -909,7 +917,7 @@
   ],
   "backend/internal/api/server.go": [
     "100644",
-    "b3a576844d27b0705f9954d347fedc293a92a119961f3645089b1b978054109e"
+    "d6d25fd8c576fb1de717ee884f3e16188dc0b1bc13ddfd82d23bcb725ed886fe"
   ],
   "backend/internal/api/skill_order_integration_test.go": [
     "100644",
@@ -929,7 +937,7 @@
   ],
   "backend/internal/api/standalone.go": [
     "100644",
-    "a3734331a941370ddb46b4573bc55160127b3c1ba7ea4667b3d98a57bb79ab12"
+    "d62f00d641c704380fed2d48b1f7ec8af4e0b676766d45218472bdbf8f4d2e63"
   ],
   "backend/internal/api/standalone.html": [
     "100644",
@@ -941,7 +949,7 @@
   ],
   "backend/internal/api/standalone_integration_test.go": [
     "100644",
-    "17e32cc89e21084e021fa4d83c2347fe819fd893d86f903623e460ef7533cf97"
+    "19e38dcab874300f015b4e5c2500e7b70097fadaf1c79c160edc50c59a86a862"
   ],
   "backend/internal/api/targeted_refinement_integration_test.go": [
     "100644",
@@ -966,6 +974,14 @@
   "backend/internal/api/web_document_ai_integration_test.go": [
     "100644",
     "142d7c1ee6399bf8c192126e6b992aeb5d6a59c5fbf1f9e1d780119e073adeea"
+  ],
+  "backend/internal/api/webhook_key.go": [
+    "100644",
+    "49929fb144491af30d2a197e051832ae2777e2f49ee5c3e653ec6f3c54855447"
+  ],
+  "backend/internal/api/webhook_key_integration_test.go": [
+    "100644",
+    "b9775933ad193509085c2a4eb3faae5e2e24d77b5a0d91e79de809bb60a72572"
   ],
   "backend/internal/api/workspace.go": [
     "100644",
@@ -1025,7 +1041,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "b8bf796600731f7c024693e5d3cc2f645e08e67ea04a813e165f2eb3bdf9d686"
+    "425d4d5c23a294321b812f113992b85ad688a0c7c381c8b9e46ba7eee304a367"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -1041,7 +1057,7 @@
   ],
   "backend/internal/config/pdf_config_test.go": [
     "100644",
-    "2572c23085b31201699b54c081425b72eb8c178b2a7ca3e118c90d88668e6479"
+    "85d13b0b9e62d30db90810eb1f80925d802f884c7543d96705352d86b1db850e"
   ],
   "backend/internal/config/portal_flag_test.go": [
     "100644",
@@ -1131,9 +1147,13 @@
     "100644",
     "4cf89e5a6a18b84307f16063751a06e83736026a2a380efbf534ea87eee8f9d2"
   ],
+  "backend/internal/domain/notification_log.go": [
+    "100644",
+    "ca2c7467b9c6708a8f8927f006206889ef71e04d064ad35b6c757800ca07699f"
+  ],
   "backend/internal/domain/notification_preferences.go": [
     "100644",
-    "078c1d5dce04a1b57456d467d0bf9f435c9aae3facf318cd8cf28a4e8316fa5d"
+    "a6456103fad46758d2237b4f91d58829273b1769d0af946678452e8c677c9778"
   ],
   "backend/internal/domain/pairing.go": [
     "100644",
@@ -1787,6 +1807,14 @@
     "100644",
     "3a03ad508d5f0cbc949258f1ec1e3af30cbc2918602979cdcff843d81f0de4b6"
   ],
+  "backend/internal/secret/webhook.go": [
+    "100644",
+    "f8aed9934073be1dca4bb8e4285e6916257424e2d1e7f6234a1c0c542f5164e9"
+  ],
+  "backend/internal/secret/webhook_test.go": [
+    "100644",
+    "a8bc9331691c0bfe85244d7fd5f70fc58bff2448564fdbaceaaf433f842a581a"
+  ],
   "backend/internal/store/002_mobile_regeneration_attempts.sql": [
     "100644",
     "35860772a91fe7081b0e8bd4461bd97c5550a81f8550644ff22ba60684c81a7a"
@@ -2263,6 +2291,10 @@
     "100644",
     "c6a62e91484dbb1bcd2311f2cb68e2c2c86413fdb17f5423d9e1917849bf6e9b"
   ],
+  "backend/internal/store/notification_log.go": [
+    "100644",
+    "e20a50d7aa7b2643409d380a4905a8db3a4bc814f8cb2867df96c05760e7188a"
+  ],
   "backend/internal/store/notification_preferences.go": [
     "100644",
     "bf4527981ef0deb19db4e24ce1c1c845f0253692765cc31e97273d9187e43cf5"
@@ -2559,6 +2591,14 @@
     "100644",
     "ff2a4455d0194cd62495b1b67b6b8af926d5fda5c67547706fd81c64ad624f55"
   ],
+  "backend/internal/store/webhook_key.go": [
+    "100644",
+    "9564fcdf10ddc41f7df004c6469a2bb1060602738967e44c3eb25ab786b5fe29"
+  ],
+  "backend/internal/store/webhook_key_integration_test.go": [
+    "100644",
+    "554a519d1fafc689f1b1186597634c2ddb6b3172769c7cacc696c5316223917e"
+  ],
   "backend/internal/store/worker_lease.go": [
     "100644",
     "36bf87cc21b82c2bf22e0543c9260a9579d630053eddd9bd70befae10ba84936"
@@ -2601,7 +2641,7 @@
   ],
   "backend/internal/store/writing_settings.go": [
     "100644",
-    "e6d96456892432a443ade617b2593f8c90a35926d096e7b9322ff3ec75fc5ad7"
+    "56faa4e56afac8d573a1e9e6afddf28921ecb77a46e523c9407fc0c0492dd9b6"
   ],
   "backend/internal/store/writing_settings_integration_test.go": [
     "100644",
@@ -2801,7 +2841,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "0187c254372c8a93c5bab2fa29635b1dc3ce6579f8e861cc9670c918c8f210eb"
+    "75b3803702fe8d9082ad1c7e5887e11b8a4954cf8a9916e44de066ef7b96505e"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2829,7 +2869,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "4abd5c88914519400feccbe1e541ab34f7d4d9bd5b92d45b2cb479823bcbfc14"
+    "0fa86383225807efb28d55e3ba98e1b9463b1447dc5a46b846d3e9b74f5b2efd"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -3545,7 +3585,7 @@
   ],
   "mobile/lib/data/live_api.dart": [
     "100644",
-    "6ab3154fac7c4367597cf4be26996dac9a6498c88cd5b3ab2b1ad4e00f71f115"
+    "23f384d38d37de92b37105e5698ed8c8edfcc48be14914a3578e4410ddaa9829"
   ],
   "mobile/lib/data/live_dashboard.dart": [
     "100644",
@@ -3717,7 +3757,7 @@
   ],
   "mobile/lib/features/live_screen.dart": [
     "100644",
-    "5d6a00b043117f0556b92de384a7719f43078a0e308e54aa6bb0f61fc11be7b5"
+    "b9a63a0e360bd6c59a0c481ded2fe448027d7c51f693f262f26817c521f25fef"
   ],
   "mobile/lib/features/match_deck_screen.dart": [
     "100644",
@@ -3727,9 +3767,13 @@
     "100644",
     "1a89d9c3b0f41c9d367f11b82ad96bc8f9a9690e38279a12f69b0efa77f59232"
   ],
+  "mobile/lib/features/notification_log.dart": [
+    "100644",
+    "3b9433bec076cb8991c0c1699f92613c2ad9468774a246acb08a09d87a3ae576"
+  ],
   "mobile/lib/features/notification_preferences.dart": [
     "100644",
-    "fcf30de0c9b3cd2e0a1c8040bceed663cfbe5ca10340f8e439fa0d5f6bc4a0c0"
+    "8fc8c47ea4d4664902cc63ff125bd425f2371da04c64567ba597c6d9ede815ad"
   ],
   "mobile/lib/features/pdf_archive.dart": [
     "100644",
@@ -3975,9 +4019,13 @@
     "100644",
     "91ed05f89141fba8637fd2d02c123ed27fc50894c847c8a4481fa1839f30a856"
   ],
+  "mobile/test/notification_log_test.dart": [
+    "100644",
+    "f99c749cf1d5d68962b14c4499c6309e05d33f9ffe54f75f3769aba5724d121b"
+  ],
   "mobile/test/notification_preferences_test.dart": [
     "100644",
-    "7e6c31831ae7d71d3077cf248d5cf6cb34651d43cf68f7505ce6f13387343988"
+    "cd9ca2b2ac8b3f81ff88a5fc37128eddcd8d6051d4a44898afb6dda816f6c99e"
   ],
   "mobile/test/pdf_archive_test.dart": [
     "100644",
@@ -4757,7 +4805,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "cfea50f970ae0c46ed6976679601d6a3153519c39f8ad891720e538e05869898"
+    "ec891c5d7f2c9ca085eb1411b0cc80c5e23f7372bdb415aef820b84054e75773"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",
@@ -4781,7 +4829,7 @@
   ],
   "scripts/standalone-web-test.mjs": [
     "100644",
-    "4c610848518ffdf4d728ae7988330c407cb52939ade6f2da851112f2a6c1e57c"
+    "2cc24de605efdab5505606f5ed8433a67b46eb4bb1c0bba50c755cac280a5ca4"
   ],
   "site/build.sh": [
     "100755",

@@ -38,6 +38,9 @@ func (s *Server) standaloneRoutes(mux *http.ServeMux) {
 	}
 	if s.config.FlutterDir != "" {
 		mux.HandleFunc("GET /api/browser/v1/session", s.browserBootstrap)
+		mux.HandleFunc("GET /api/browser/v1/notification-log", s.browserNotificationLog)
+		mux.HandleFunc("POST /api/browser/v1/webhook-key", s.browserWebhookKey(false))
+		mux.HandleFunc("POST /api/browser/v1/webhook-key/rotate", s.browserWebhookKey(true))
 		mux.HandleFunc("GET /api/browser/v1/notification-preferences", s.browserNotificationPreferences)
 		mux.HandleFunc("POST /api/browser/v1/notification-preferences", s.browserNotificationPreferences)
 		mux.HandleFunc("GET /api/browser/v1/writing-guidance", s.browserWritingGuidance)

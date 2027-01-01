@@ -461,9 +461,17 @@ Standalone Go supports the optional PDF renderer, base résumé and per-profile 
 
 Enable `DOSSIER_GO_NOTIFICATION_PREFERENCES=true` with standalone Flutter Web. Open **Profile sections → Notification preferences** in a signed-in browser. Existing email, webhook and ntfy channels share nine subscriptions across profiles. Missing event keys inherit the legacy defaults. The “only new” filter skips scheduled agent runs without new postings or portal failures. Turning off a subscription leaves previously queued messages intact.
 
-Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. This editor never sends a test, schedules delivery, or returns destination settings or secrets. Channel setup, delivery, logs and secret management still require the legacy implementation.
+Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. The preferences endpoint never sends a test, schedules delivery, or returns destination settings or secrets. Channel setup, test sends and delivery still require the legacy implementation.
 
 Retry uncertain saves with the same session, request and key. A 409 requires a fresh review. Destination or credential changes invalidate the review. On PostgreSQL, overlapping channel writes can also cause 409. The editor supports up to 500 channels and 64 KiB of stored event settings per channel. Inspect invalid data before retrying. Disable the switch and restart to remove access. Saved changes persist across rollback, including a cleared pause. Back up channel state before cutover and stop delivery before restoring it. Do not run both settings writers concurrently.
+
+### Delivery log and webhook signing keys
+
+`DOSSIER_GO_NOTIFICATION_LOG=true` independently enables **Profile sections → Delivery log** in standalone Flutter Web. The latest 50 recorded deliveries appear in creation order, newest first, with channel, event, status and attempt count. The browser shows sent time or last update in its local time zone. Messages and raw provider errors are omitted. Unknown events get a generic label. Disable and restart to hide the log.
+
+`DOSSIER_GO_WEBHOOK_KEYS=true` additionally requires `DOSSIER_GO_NOTIFICATION_PREFERENCES=true`. Enable only for trusted browser users. In **Notification preferences**, confirm a key request for one webhook, then copy it explicitly. Clipboard history or sync may retain copies. Keep response bodies out of proxy logs and monitoring. The key uses the existing `DOSSIER_SECRET` notification envelope. A changed master secret or damaged value can prevent copying. Check the master secret and backups before replacing an unreadable key.
+
+Rotation invalidates the previous key immediately. Coordinate with the receiver and stop legacy delivery before rotation. Retry uncertain rotations with the same browser session, key and body. A successful rotation returns no secret. Reload, copy the current key separately, update the receiver and only then restart delivery. Queued messages can use the new key. On conflict review fresh preferences. Disabling the switch and restarting hides both operations. It cannot undo a rotation. Keep the receiver synchronized if restoring a backup.
 
 ## Writing guidance
 

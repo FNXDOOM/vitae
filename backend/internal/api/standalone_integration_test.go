@@ -410,7 +410,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
 	e.server.config.WritingGuidance = true
 	e.server.config.NotificationPreferences = true
+	e.server.config.NotificationLog = true
+	e.server.config.WebhookKeys = true
 	e.database.Exec(`INSERT INTO "NotificationChannel"(id,name,type,config,"failuresInARow","pausedAt","updatedAt") VALUES ('web-notifications','Fixture alerts','WEBHOOK','{}',10,?,?)`, decisionStamp, decisionStamp)
+	e.database.Exec(`INSERT INTO "NotificationDelivery"(id,"channelId",event,message,status,attempts,"updatedAt") VALUES ('web-delivery','web-notifications','test','{}','FAILED',4,?)`, decisionStamp)
 	e.server.config.WritingSettings = true
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
@@ -477,7 +480,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	server := httptest.NewTLSServer(e.server)
 	defer server.Close()
 	// Keep the journey bounded, including the archive's separate client deadline.
-	budget := 90 * time.Second
+	budget := 110 * time.Second
 	if e.server.config.PDFArchive {
 		budget += 155 * time.Second
 	}

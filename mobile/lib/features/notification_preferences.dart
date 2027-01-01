@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/live_api.dart';
 
@@ -176,17 +177,19 @@ class _NotificationPreferences {
   }
 }
 
-typedef _Request = ({Json body, String key, String notice});
+typedef _Request = ({Json body, String key, String notice, bool rotate});
 
 class NotificationPreferencesScreen extends StatefulWidget {
   const NotificationPreferencesScreen({
     super.key,
     required this.api,
     required this.device,
+    this.webhookKeys = false,
   });
 
   final LiveApi api;
   final Device device;
+  final bool webhookKeys;
 
   @override
   State<NotificationPreferencesScreen> createState() =>
@@ -200,7 +203,9 @@ class _NotificationPreferencesScreenState
   String? _problem;
   String? _notice;
   bool _busy = false;
+  bool _keyBusy = false;
   bool _stale = false;
+  int _epoch = 0;
   final _scroll = ScrollController();
 
   @override
@@ -213,8 +218,12 @@ class _NotificationPreferencesScreenState
       widget.device.browser &&
       _data != null &&
       !_busy &&
+      !_keyBusy &&
       !_stale &&
       _pending == null;
+
+  bool _offersKeys(_Channel channel) =>
+      widget.webhookKeys && channel.type == 'WEBHOOK';
 
   @override
   void initState() {
@@ -229,6 +238,7 @@ class _NotificationPreferencesScreenState
 
   Future<void> _load({bool keepNotice = false}) async {
     if (_busy || _pending != null || !widget.device.browser) return;
+    _epoch += 1;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _busy = true;
@@ -319,6 +329,7 @@ class _NotificationPreferencesScreenState
       notice: on
           ? 'Saved for all profiles: "${event.label}" is on for "${channel.name}".'
           : 'Saved for all profiles: "${event.label}" is off for "${channel.name}".',
+      rotate: false,
     );
     setState(() {
       _pending = request;
@@ -389,6 +400,7 @@ class _NotificationPreferencesScreenState
       notice: value
           ? 'Agent run filter enabled for "${channel.name}" across all profiles.'
           : 'Agent run filter disabled for "${channel.name}" across all profiles.',
+      rotate: false,
     );
     setState(() {
       _pending = request;
@@ -458,6 +470,253 @@ class _NotificationPreferencesScreenState
       key: draftKey(),
       notice:
           'Resumed "${channel.name}" for all profiles. Failures reset to zero.',
+      rotate: false,
+    );
+    setState(() {
+      _pending = request;
+      _notice = null;
+      _problem = null;
+    });
+    await _send(request);
+  }
+
+  Future<void> _copySigningKey(_Channel channel) async {
+    final current = _data;
+    if (!_editable || current == null || !_offersKeys(channel)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('Copy signing key for "${channel.name}"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Fetch the current signing key for "${channel.name}" so you can copy it? The key will not be shown on screen.',
+              key: const ValueKey('notification-confirm-effect'),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Your clipboard is shared with other apps and may be kept in clipboard history. Paste the key only into your webhook receiver and clear the clipboard afterwards.',
+              key: ValueKey('notification-clipboard-privacy'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('notification-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        confirmed != true ||
+        _busy ||
+        _keyBusy ||
+        _stale ||
+        _pending != null ||
+        _data != current ||
+        !_offersKeys(channel)) {
+      return;
+    }
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final epoch = _epoch;
+    setState(() {
+      _keyBusy = true;
+      _problem = null;
+      _notice = null;
+    });
+    String key;
+    try {
+      key = await widget.api.webhookSigningKey(
+        widget.device,
+        channel.id,
+        channel.revision,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      if (epoch != _epoch) {
+        if (_keyBusy) setState(() => _keyBusy = false);
+        return;
+      }
+      setState(() {
+        _keyBusy = false;
+        if (e is LiveError &&
+            const {400, 401, 403, 404, 409, 413, 415, 422}.contains(e.status)) {
+          _stale = true;
+          _problem = e.status == 409
+              ? 'The webhook changed or its key is unreadable. Reload and check the server secret before rotating.'
+              : e.message;
+        } else {
+          _problem =
+              'Could not retrieve the signing key. Check the connection and try again.';
+        }
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (epoch != _epoch ||
+        _data != current ||
+        _stale ||
+        _busy ||
+        _pending != null ||
+        !widget.device.browser) {
+      if (_keyBusy) setState(() => _keyBusy = false);
+      return;
+    }
+    setState(() => _keyBusy = false);
+    final copied = await _showSigningKeyCopy(channel, key);
+    if (!mounted) return;
+    if (copied) {
+      setState(() {
+        _problem = null;
+        _notice =
+            'Signing key for "${channel.name}" copied to clipboard. Clear your clipboard when you are done.';
+      });
+    }
+  }
+
+  Future<bool> _showSigningKeyCopy(_Channel channel, String key) async {
+    bool copying = false;
+    String? error;
+    final copied = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            scrollable: true,
+            title: const Text('Signing key ready to copy'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'The current signing key for "${channel.name}" was retrieved. It is hidden and will only be placed on your clipboard when you choose Copy to clipboard.',
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Clipboard privacy: other apps and clipboard history may read the key. Paste it only into your webhook receiver and clear the clipboard afterwards.',
+                  key: ValueKey('notification-copy-privacy'),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    error!,
+                    key: const ValueKey('notification-copy-error'),
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: copying ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const ValueKey('notification-copy-to-clipboard'),
+                onPressed: copying
+                    ? null
+                    : () async {
+                        if (copying || ModalRoute.of(ctx)?.isCurrent != true) {
+                          return;
+                        }
+                        setDialogState(() => copying = true);
+                        try {
+                          await Clipboard.setData(ClipboardData(text: key));
+                        } catch (_) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              copying = false;
+                              error =
+                                  'Could not confirm the clipboard update. Check clipboard permissions and try again.';
+                            });
+                          }
+                          return;
+                        }
+                        if (ctx.mounted &&
+                            ModalRoute.of(ctx)?.isCurrent == true) {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                child: const Text('Copy to clipboard'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    return copied == true;
+  }
+
+  Future<void> _askRotate(_Channel channel) async {
+    final current = _data;
+    if (!_editable || current == null || !_offersKeys(channel)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('Rotate signing key for "${channel.name}"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'The old signing key for "${channel.name}" becomes invalid immediately.',
+              key: const ValueKey('notification-confirm-effect'),
+            ),
+            const SizedBox(height: 8),
+            const Text('Update your webhook receiver with the new key.'),
+            const SizedBox(height: 4),
+            const Text('Queued messages may use the new key.'),
+            const SizedBox(height: 12),
+            const Text(
+              'This applies to all profiles.',
+              key: ValueKey('notification-confirm-scope'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('notification-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Rotate for all profiles'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        confirmed != true ||
+        _busy ||
+        _keyBusy ||
+        _stale ||
+        _pending != null ||
+        _data != current ||
+        !_offersKeys(channel)) {
+      return;
+    }
+    final request = (
+      body: <String, dynamic>{
+        'id': channel.id,
+        'revision': channel.revision,
+        'confirm': true,
+      },
+      key: draftKey(),
+      notice:
+          'Signing key rotated for "${channel.name}" across all profiles. The old key is invalid now. Use Copy signing key to update your webhook receiver.',
+      rotate: true,
     );
     setState(() {
       _pending = request;
@@ -470,6 +729,7 @@ class _NotificationPreferencesScreenState
   Future<void> _send(_Request request) async {
     if (!widget.device.browser ||
         _busy ||
+        _keyBusy ||
         _stale ||
         _pending == null ||
         _pending?.key != request.key) {
@@ -482,11 +742,19 @@ class _NotificationPreferencesScreenState
       _notice = null;
     });
     try {
-      await widget.api.saveNotificationPreferences(
-        widget.device,
-        request.body,
-        request.key,
-      );
+      if (request.rotate) {
+        await widget.api.rotateWebhookSigningKey(
+          widget.device,
+          request.body,
+          request.key,
+        );
+      } else {
+        await widget.api.saveNotificationPreferences(
+          widget.device,
+          request.body,
+          request.key,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -496,7 +764,9 @@ class _NotificationPreferencesScreenState
           _pending = null;
           _stale = true;
           _problem = e.status == 409
-              ? 'Notification preferences changed elsewhere. Reload to review them.'
+              ? (request.rotate
+                    ? 'This webhook changed elsewhere. Reload to review it.'
+                    : 'Notification preferences changed elsewhere. Reload to review them.')
               : e.message;
         } else {
           _problem =
@@ -612,6 +882,33 @@ class _NotificationPreferencesScreenState
               const SizedBox(height: 4),
               Text(failureText, style: theme.textTheme.bodySmall),
             ],
+            if (_offersKeys(channel)) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton(
+                    key: ValueKey('notification-webhook-copy-${channel.id}'),
+                    onPressed: editable
+                        ? () {
+                            _copySigningKey(channel);
+                          }
+                        : null,
+                    child: const Text('Copy signing key'),
+                  ),
+                  OutlinedButton(
+                    key: ValueKey('notification-webhook-rotate-${channel.id}'),
+                    onPressed: editable
+                        ? () {
+                            _askRotate(channel);
+                          }
+                        : null,
+                    child: const Text('Rotate signing key'),
+                  ),
+                ],
+              ),
+            ],
             SwitchListTile(
               key: ValueKey('notification-onlyNew-${channel.id}'),
               contentPadding: EdgeInsets.zero,
@@ -662,7 +959,11 @@ class _NotificationPreferencesScreenState
     final editable = _editable;
     final pending = _pending;
     final canRetry =
-        widget.device.browser && data != null && pending != null && !_busy;
+        widget.device.browser &&
+        data != null &&
+        pending != null &&
+        !_busy &&
+        !_keyBusy;
     final theme = Theme.of(context);
     final errorStyle = TextStyle(color: theme.colorScheme.error);
 
@@ -706,7 +1007,7 @@ class _NotificationPreferencesScreenState
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy || _keyBusy) const LinearProgressIndicator(),
               if (_problem != null) ...[
                 Semantics(
                   liveRegion: true,

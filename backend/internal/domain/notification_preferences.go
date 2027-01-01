@@ -23,6 +23,12 @@ type NotificationPreferences struct {
 	Events   []NotificationEvent   `json:"events"`
 }
 
+type WebhookReview struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+	Confirm  bool   `json:"confirm"`
+}
+
 type NotificationEdit struct {
 	ID       string `json:"id"`
 	Revision string `json:"revision"`

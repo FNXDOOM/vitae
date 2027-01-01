@@ -128,6 +128,35 @@ try {
   await confirmNotification({ action: "event", event: "agent.run.finished", on: false }, "Turn off for all profiles");
   if (notificationKeys.size !== 3) throw Error("Notification changes reused a key");
   await page.getByRole("switch", { name: /Agent run finished/, checked: false, disabled: false }).waitFor({ timeout: 10000 });
+  await click("Rotate signing key");
+  const [rotation, rotatedPreferences] = await Promise.all([
+    page.waitForResponse(res => res.url() === `${origin}/api/browser/v1/webhook-key/rotate`),
+    notificationResponse("GET"), click("Rotate for all profiles"),
+  ]);
+  const rotationBody = rotation.request().postDataJSON();
+  const rotatedChannel = (await rotatedPreferences.json()).channels[0];
+  if (rotation.status() !== 204 || !rotation.request().headers()["idempotency-key"] ||
+      !rotationBody.confirm || rotationBody.id !== channel.id || rotationBody.revision !== channel.revision ||
+      rotatedChannel.revision === channel.revision || rotatedChannel.id !== channel.id) {
+    throw Error("Webhook rotation failed");
+  }
+  await click("Copy signing key");
+  const [disclosure] = await Promise.all([
+    page.waitForResponse(res => res.url() === `${origin}/api/browser/v1/webhook-key`),
+    click("Continue"),
+  ]);
+  if (disclosure.status() !== 200 || !disclosure.headers()["cache-control"]?.includes("no-store") ||
+      disclosure.request().postDataJSON().revision !== rotatedChannel.revision ||
+      !/^whsec_[A-Za-z0-9_-]{43}$/.test((await disclosure.json()).secret)) {
+    throw Error("Webhook signing key request failed");
+  }
+  // Leave the host clipboard untouched, even for the disposable test key.
+  await button("Copy to clipboard").waitFor({ timeout: 10000 });
+  await click("Cancel");
+  await click("Back");
+  await click("Profile sections");
+  await select("Delivery log");
+  await page.getByText(/Send a test.*Fixture alerts.*Failed.*4 attempts/s).first().waitFor({ timeout: 10000 });
   await click("Back");
   await click("Profile sections");
   await select("Résumé settings");

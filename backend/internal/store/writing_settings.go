@@ -126,7 +126,8 @@ func (s *Store) browserSettingsTx(ctx context.Context, session, key, namespace s
 			// Serialize missing rows as well as updates before taking a snapshot.
 			locks = func(ctx context.Context, tx *sql.Tx) error {
 				statement := `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
-				if _, channel := command.(domain.NotificationEdit); channel {
+				switch command.(type) {
+				case domain.NotificationEdit, domain.WebhookReview:
 					statement = `LOCK TABLE "NotificationChannel" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
 				}
 				_, err := tx.ExecContext(ctx, statement)
