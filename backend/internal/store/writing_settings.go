@@ -107,14 +107,49 @@ func readWritingSettings(ctx context.Context, tx *sql.Tx) (domain.WritingSetting
 	return out, custom, nil
 }
 
-func (s *Store) WritingSettings(ctx context.Context, session, key string, edit *domain.WritingEdit, now time.Time) (domain.WritingSettings, bool, error) {
-	var out domain.WritingSettings
+// A nil command is a read. Lock before the snapshot, including for missing
+// settings, and commit the scoped receipt together with the preference.
+func (s *Store) browserSettingsTx(ctx context.Context, session, key, namespace string, command any, now time.Time, apply func(*sql.Tx) error) (bool, error) {
 	var replay bool
 	if !strings.HasPrefix(session, "web_") {
-		return out, false, ErrUnauthorized
+		return false, ErrUnauthorized
 	}
 	var locks transactionLocks
 	var binding, operation string
+	if command != nil {
+		var err error
+		binding, operation, err = writeReceipt(session, "", "", key, namespace, command)
+		if err != nil {
+			return false, err
+		}
+		if s.dialect == DialectPostgres {
+			// Serialize missing rows as well as updates before taking a snapshot.
+			locks = func(ctx context.Context, tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`)
+				return emailLockError(err)
+			}
+		}
+	}
+	err := s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
+		replay = false
+		if err := s.requireActiveToken(ctx, tx, session, now, command != nil); err != nil {
+			return err
+		}
+		if command != nil {
+			var err error
+			replay, err = s.bindMobileReceipt(ctx, tx, session, binding, operation, namespace, now)
+			if err != nil || replay {
+				return err
+			}
+		}
+		return apply(tx)
+	})
+	return replay, err
+}
+
+func (s *Store) WritingSettings(ctx context.Context, session, key string, edit *domain.WritingEdit, now time.Time) (domain.WritingSettings, bool, error) {
+	var out domain.WritingSettings
+	var command any
 	changes := map[string]string{}
 	if edit != nil {
 		if !edit.Confirm || len(edit.Changes) == 0 {
@@ -127,31 +162,10 @@ func (s *Store) WritingSettings(ctx context.Context, session, key string, edit *
 			}
 			changes[name] = value
 		}
-		var err error
-		binding, operation, err = writeReceipt(session, "", "", key, "writingSettings", *edit)
-		if err != nil {
-			return out, false, err
-		}
-		if s.dialect == DialectPostgres {
-			// Serialize missing rows as well as updates before taking a snapshot.
-			locks = func(ctx context.Context, tx *sql.Tx) error {
-				_, err := tx.ExecContext(ctx, `LOCK TABLE "Setting" IN SHARE ROW EXCLUSIVE MODE NOWAIT`)
-				return emailLockError(err)
-			}
-		}
+		command = *edit
 	}
-	err := s.applicationTransactionWithLocks(ctx, locks, func(tx *sql.Tx) error {
-		replay = false
-		if err := s.requireActiveToken(ctx, tx, session, now, edit != nil); err != nil {
-			return err
-		}
+	replay, err := s.browserSettingsTx(ctx, session, key, "writingSettings", command, now, func(tx *sql.Tx) error {
 		var err error
-		if edit != nil {
-			replay, err = s.bindMobileReceipt(ctx, tx, session, binding, operation, "writingSettings", now)
-			if err != nil || replay {
-				return err
-			}
-		}
 		var custom []string
 		out, custom, err = readWritingSettings(ctx, tx)
 		if err != nil || edit == nil {

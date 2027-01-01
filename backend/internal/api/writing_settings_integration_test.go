@@ -21,7 +21,8 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
-func TestWritingSettings(t *testing.T) {
+func browserSettingsFixture(t *testing.T) (*testAPI, map[string]string, map[string]string) {
+	t.Helper()
 	dir := t.TempDir()
 	for _, name := range []string{"index.html", "flutter_bootstrap.js", "main.dart.js"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
@@ -29,7 +30,6 @@ func TestWritingSettings(t *testing.T) {
 		}
 	}
 	e := standaloneWithFiles(t, dir, "")
-	const path = "/api/browser/v1/writing-settings"
 
 	login := func() map[string]string {
 		t.Helper()
@@ -53,7 +53,12 @@ func TestWritingSettings(t *testing.T) {
 		h[webScopeHeader] = decodeBody[map[string]string](t, scope)["id"]
 		return h
 	}
-	first, second := login(), login()
+	return e, login(), login()
+}
+
+func TestWritingSettings(t *testing.T) {
+	const path = "/api/browser/v1/writing-settings"
+	e, first, second := browserSettingsFixture(t)
 	web := domain.Identity{Web: true}
 	if e.server.capabilities(web)["settings.writing"] {
 		t.Fatal("disabled editor advertised")

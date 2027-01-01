@@ -23,6 +23,7 @@ type Store interface {
 	StartWebSession(context.Context, string, time.Time, time.Time) error
 	WebSessionActive(context.Context, string, time.Time) (bool, error)
 	WritingSettings(context.Context, string, string, *domain.WritingEdit, time.Time) (domain.WritingSettings, bool, error)
+	WritingGuidance(context.Context, string, string, []domain.GuidanceItem, *domain.GuidanceEdit, time.Time) (domain.WritingGuidance, bool, error)
 	EndWebSession(context.Context, string) error
 	Ping(ctx context.Context) error
 	ListProfiles(ctx context.Context, now time.Time) ([]domain.Profile, error)

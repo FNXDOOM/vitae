@@ -9,9 +9,19 @@ import (
 func TestWritingSettingsConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(key string) string { return env[key] }) }
-	if cfg, err := parse(); err != nil || cfg.WritingSettings {
+	if cfg, err := parse(); err != nil || cfg.WritingSettings || cfg.WritingGuidance {
 		t.Fatal("writing settings must default off", err)
 	}
+	env["DOSSIER_GO_WRITING_GUIDANCE"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("guidance without Web")
+	}
+	env["DOSSIER_GO_FLUTTER_DIR"] = "web"
+	if cfg, err := parse(); err != nil || cfg.WritingSettings || !cfg.WritingGuidance {
+		t.Fatal("independent guidance", err)
+	}
+	delete(env, "DOSSIER_GO_WRITING_GUIDANCE")
+	delete(env, "DOSSIER_GO_FLUTTER_DIR")
 	env["DOSSIER_GO_WRITING_SETTINGS"] = "true"
 	if _, err := parse(); err == nil {
 		t.Fatal("writing settings without Web")

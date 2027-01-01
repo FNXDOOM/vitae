@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/FNXDOOM/vitae/backend/internal/domain"
 )
 
 type GuidanceDefault struct {
@@ -32,7 +34,7 @@ var guidanceDefaults = map[string]GuidanceDefault{
 - The reply: one or two friendly sentences.`},
 	"answer-question": {1, "- Be brief: a few sentences, or a short list."},
 	"write-message": {1, `- Under 150 words.
-- A follow-up: short and friendly. Say when the application was sent and for which role, restate in one sentence why you fit, and ask whether there's news. No pressure, no apology for writing.
+- A follow-up: short and friendly. Say when the application was sent and for which role, restate in one sentence why the candidate fits, and ask whether there's news. No pressure, no apology for writing.
 - Accepting an offer: warm and brief. Thank them, and confirm the start date if the offer gives one.
 - Asking whether there's room on the salary: polite, keen on the role, grounded in the posted range and what the candidate brings.
 - Declining an offer: polite and warm. Thank them for their time and leave the door open, without a long explanation.`},
@@ -73,13 +75,16 @@ func defaultTaskOptions(values map[string]string) TaskOptions {
 		options.Strict = strings.EqualFold(values["strict"], "true")
 	}
 	options.Language = strings.TrimSpace(values["docLanguage"])
-	var custom map[string]struct {
-		Text string `json:"text"`
-		From int    `json:"from"`
-	}
+	// Future entries may have another shape. Decode only known keys and
+	// preserve case so extension fields cannot override text or version.
+	var custom domain.JSONObject
 	if err := json.Unmarshal([]byte(values["guidance"]), &custom); err == nil {
-		for key, value := range custom {
-			if _, known := guidanceDefaults[key]; known && trim(value.Text) != "" && len(utf16.Encode([]rune(value.Text))) <= 4000 && value.From >= 1 {
+		for key, raw := range custom {
+			var fields domain.JSONObject
+			var value domain.GuidanceOverride
+			if _, known := guidanceDefaults[key]; known && json.Unmarshal(raw, &fields) == nil &&
+				json.Unmarshal(fields["text"], &value.Text) == nil && json.Unmarshal(fields["from"], &value.From) == nil &&
+				trim(value.Text) != "" && len(utf16.Encode([]rune(value.Text))) <= 4000 && value.From >= 1 {
 				options.Guidance[key] = value.Text
 			}
 		}

@@ -408,6 +408,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	root := filepath.Join("..", "..", "..")
 	e := standaloneWithFiles(t, filepath.Join(root, "mobile", "build", "web"), "")
+	e.server.config.WritingGuidance = true
 	e.server.config.WritingSettings = true
 	e.server.config.ResumeSettings = true
 	e.server.config.ResumeSections = true
@@ -490,6 +491,10 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 				t.Log(line)
 			}
 		}
+	}
+	var guidance string
+	if err := e.database.DB.QueryRow(`SELECT value FROM "Setting" WHERE "key"='guidance'`).Scan(&guidance); err != nil || guidance != "{}" {
+		t.Fatal("browser did not restore the only guidance override", err)
 	}
 	var timeout string
 	if err := e.database.DB.QueryRow(`SELECT value FROM "Setting" WHERE "key"='aiTimeoutSeconds'`).Scan(&timeout); err != nil || timeout != "37" {

@@ -77,6 +77,7 @@ type Config struct {
 	SentEntrySkills               bool
 	SentSections                  bool
 	WritingSettings               bool
+	WritingGuidance               bool
 	SentProfilePull               bool
 	SentProfileSync               bool
 	SentProfilePush               bool
@@ -240,6 +241,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_SENT_ENTRY_SKILLS":       &configuration.SentEntrySkills,
 		"DOSSIER_GO_SENT_SECTIONS":           &configuration.SentSections,
 		"DOSSIER_GO_WRITING_SETTINGS":        &configuration.WritingSettings,
+		"DOSSIER_GO_WRITING_GUIDANCE":        &configuration.WritingGuidance,
 		"DOSSIER_GO_SENT_PROFILE_PULL":       &configuration.SentProfilePull,
 		"DOSSIER_GO_SENT_PROFILE_SYNC":       &configuration.SentProfileSync,
 		"DOSSIER_GO_SENT_PROFILE_PUSH":       &configuration.SentProfilePush,
@@ -340,6 +342,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.WritingGuidance && (!configuration.Standalone || configuration.FlutterDir == "") {
+		problems = append(problems, "DOSSIER_GO_WRITING_GUIDANCE requires standalone mode and Flutter Web")
 	}
 	if configuration.WritingSettings && (!configuration.Standalone || configuration.FlutterDir == "") {
 		problems = append(problems, "DOSSIER_GO_WRITING_SETTINGS requires standalone mode and Flutter Web")

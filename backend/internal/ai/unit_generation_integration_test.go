@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/FNXDOOM/vitae/backend/internal/ai"
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
@@ -53,8 +54,8 @@ func TestFactoryGeneratesThroughRealLoopbackProvider(t *testing.T) {
 			if strings.Contains(system, "private-contact@fixture.invalid") {
 				t.Error("contact data reached provider")
 			}
-			if !strings.Contains(system, "Keep every timeline exact.") {
-				t.Errorf("custom guidance missing")
+			if !strings.Contains(system, "Keep every timeline exact.") || strings.Contains(system, "Earlier guidance.") || strings.Contains(system, "Do not disclose.") {
+				t.Errorf("wrong custom guidance")
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"choices": []any{map[string]any{"message": map[string]string{"content": `{"text":"Go work with 37% improvement."}`, "role": "assistant"}, "finish_reason": "stop"}},
@@ -68,9 +69,24 @@ func TestFactoryGeneratesThroughRealLoopbackProvider(t *testing.T) {
 	t.Cleanup(server.Close)
 	for key, value := range map[string]string{
 		"provider": "LOCAL", "baseUrl": server.URL, "model": "qwen-fixture", "creativity": "FAITHFUL", "strict": "true",
-		"guidance": `{"regenerate-unit":{"text":"Keep every timeline exact.","from":2}}`,
+		"guidance": `{"regenerate-unit":{"text":"Earlier guidance.","from":2},"future":{"text":"Do not disclose.","from":1}}`,
 	} {
 		e.Exec(`INSERT INTO "Setting" (key,value,"updatedAt") VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value, e.Now)
+	}
+	const session = "web_0123456789abcdef0123456789abcdef"
+	if err := e.Store.StartWebSession(t.Context(), session, e.Now, e.Now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	view, _, err := e.Store.WritingGuidance(t.Context(), session, "", ai.GuidanceCatalog(), nil, e.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := &domain.GuidanceEdit{Revision: view.Revision, Key: "regenerate-unit", Confirm: true, Text: json.RawMessage(`"Keep every timeline exact."`)}
+	if _, replay, err := e.Store.WritingGuidance(t.Context(), session, "loopback-guidance-edit", ai.GuidanceCatalog(), change, e.Now); err != nil || replay {
+		t.Fatal("save guidance", err, replay)
+	}
+	if err := e.Store.EndWebSession(t.Context(), session); err != nil {
+		t.Fatal(err)
 	}
 	factory, err := ai.NewUnitFactory(e.Store, "abcdefghijkl0123456789abcdefghijkl", "0.8.0")
 	if err != nil {

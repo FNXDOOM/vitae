@@ -217,6 +217,82 @@ paths:
         '409': {description: 'Stale revision, key conflict, invalid stored data or concurrent writer'}
         '413': {description: Request exceeds 8192 bytes}
         '415': {description: Use application/json}
+  /api/browser/v1/writing-guidance:
+    get:
+      summary: Read versioned writing guidance shared across profiles
+      security: [{session: [], scope: []}]
+      responses:
+        '200':
+          description: Editable task and shared wording only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, items]
+                additionalProperties: false
+                properties:
+                  revision: *writingRevision
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, about, group, version, own, mine]
+                      properties:
+                        key: &guidanceKey
+                          type: string
+                          enum: [tailor-resume, write-cover-letter, write-email, regenerate-unit, refine-chat, answer-question, write-message, draft-reply, prepare-interview, daily-note, 'tone:WARM', 'tone:DIRECT', 'tone:FORMAL', 'creativity:FAITHFUL', 'creativity:BALANCED', 'creativity:EXPRESSIVE', house-style, letter-approach]
+                        name: {type: string}
+                        about: {type: string}
+                        group: {type: string, enum: [prompts, shared]}
+                        version: {type: integer, minimum: 1}
+                        own: {type: string}
+                        mine:
+                          type: object
+                          nullable: true
+                          required: [text, from]
+                          additionalProperties: false
+                          properties:
+                            text: {type: string, maxLength: 4000}
+                            from: {type: integer, minimum: 1}
+        '401': {description: Session expired or changed}
+        '403': {description: 'Missing scope, foreign origin or Authorization header'}
+        '404': {description: Writing guidance disabled}
+        '409': {description: Invalid stored guidance}
+    post:
+      summary: Confirm one guidance change across all profiles
+      description: Empty or default wording restores the current default. Retry only with the original body and key.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, confirm, key, text]
+              properties:
+                revision: *writingRevision
+                confirm: {type: boolean, enum: [true]}
+                key: *guidanceKey
+                text: {type: string, description: Up to 4000 UTF-16 units after trimming}
+      responses:
+        '204':
+          description: Saved or already applied
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+        '400': {description: Invalid or unconfirmed guidance}
+        '401': {description: Session expired or changed}
+        '403': {description: 'Missing scope, foreign origin or Authorization header'}
+        '404': {description: Writing guidance disabled}
+        '409': {description: 'Stale revision, key conflict, invalid stored data or concurrent writer'}
+        '413': {description: Request exceeds 32768 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/tokens:
     get:
       security: [{session: [], scope: []}]

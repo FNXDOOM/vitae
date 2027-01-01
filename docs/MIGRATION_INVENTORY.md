@@ -2,7 +2,7 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 160 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-91 of 297 operations have no mapped Go path. 206 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+89 of 297 operations have no mapped Go path. 208 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -264,14 +264,14 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | previewPortal | `app/(app)/settings/add-portal.tsx` | Retain | — | — | Gap |
 | removeConnectorRedirect | `app/(app)/settings/connector-section.tsx` | Retain | — | — | Gap |
 | removePortal | `app/(app)/settings/job-search-section.tsx` | Retain | — | — | Gap |
-| restoreGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
+| restoreGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | POST /api/browser/v1/writing-guidance | writing_guidance | TestWritingGuidance and TestGuidancePromptIsolation: browser-only edits and restoration for 18 versioned texts. Retain legacy daily note and inbox reply generation and full fixed-rule display. |
 | revokeToken | `app/(app)/settings/personal-tokens.tsx` | Retain | DELETE /api/browser/v1/tokens/{id} | connected_apps | TestStandaloneWeb: same-origin browser only. Revoke a single credential and refresh the list separately. Token creation and disconnect-all remain open. |
 | saveAiProvider | `app/(app)/settings/ai-provider-section.tsx`<br>`app/(setup)/welcome/ai-step.tsx` | Retain | — | — | Gap |
 | saveAiThinking | `app/(app)/settings/ai-provider-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | TestWritingSettings: confirmed, browser-only defaults across profiles. Adding a language selects it. Saving thinking invalidates the previous connection test. |
 | saveAiTimeout | `app/(app)/settings/ai-provider-section.tsx` | Retain | POST /api/browser/v1/writing-settings | writing_settings | TestWritingSettings: confirmed, browser-only defaults across profiles. Adding a language selects it. Saving thinking invalidates the previous connection test. |
 | saveApiKey | `app/(app)/settings/ai-provider-section.tsx` | Retain | — | — | Gap |
 | saveExcludedEmployers | `app/(app)/settings/job-search-section.tsx` | Migrate | workspace | workspace_preferences | TestWorkspacePreferencesAgentAndStartups |
-| saveGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | — | — | Gap |
+| saveGuidanceText | `app/(app)/settings/prompts-section.tsx` | Retain | POST /api/browser/v1/writing-guidance | writing_guidance | TestWritingGuidance and TestGuidancePromptIsolation: browser-only edits and restoration for 18 versioned texts. Retain legacy daily note and inbox reply generation and full fixed-rule display. |
 | saveOpenRouterScoringModel | `app/(app)/settings/scoring-section.tsx`<br>`app/(setup)/welcome/scoring-step.tsx` | Retain | — | — | Gap |
 | savePortalField | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |
 | savePortalKey | `app/(app)/settings/job-search-section.tsx`<br>`app/(setup)/welcome/jobs-step.tsx` | Retain | — | — | Gap |

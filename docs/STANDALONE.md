@@ -457,6 +457,14 @@ To roll back a local trial, drain writes, stop the pilot, restore the previous f
 
 Standalone Go supports the optional PDF renderer, base résumé and per-profile PDF exports, native unit rewrites, document generation and refinement, profile translation, mobile AI scoring and FREEHIRE search with optional pagination. The original application remains necessary for other portals, automation, Google services, other AI operations, imports, account-wide exports and web-only administration. Some Flutter links still target legacy pages. Native unit regeneration cannot be used from a browser-cookie session. Browser parity, schema upgrades, production data measurements, real devices and providers, deployed observation and coordinated rollback remain release gates. See the [migration checklist](MIGRATION_CHECKLIST.md).
 
+## Writing guidance
+
+With `DOSSIER_GO_WRITING_GUIDANCE=true`, open **Profile sections → Writing guidance** in standalone Flutter Web. This switch is independent of writing settings and AI execution. Only a signed-in browser can review or change guidance. Each confirmed save affects all profiles. Guidance may be sent to a configured provider on future writing requests. Keep credentials and private details out of it.
+
+The editor uses the worker's current defaults for ten tasks and eight shared instructions. Daily note and employer reply generation still require the legacy workflows. The editor changes wording only. Fixed output formats and source handling rules remain in code. The legacy screen still provides the full fixed-rule display.
+
+Each edit accepts up to 4,000 UTF-16 units after trimming. Empty text or the current default removes the override. Retry an uncertain write with its original key and body. On conflict reload before confirming again. Invalid stored overrides or a guidance record over 1 MiB require operator review. Restore previous wording before disabling the switch if needed. Disabling the editor and restarting preserves saved guidance and receipts.
+
 ## Shared writing and print defaults
 
 Set `DOSSIER_GO_WRITING_SETTINGS=true` with standalone Flutter Web to enable **Profile sections → Writing settings**. This changes defaults across all profiles. Only a signed-in browser on the same origin can read or change them. Paired devices cannot use these routes. The editor never returns provider credentials or runs a connection test.

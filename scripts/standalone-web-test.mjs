@@ -55,6 +55,43 @@ try {
   await page.getByRole("button", { name: "Reload writing settings", disabled: false }).waitFor({ timeout: 10000 });
   await click("Back");
   await click("Profile sections");
+  await select("Writing guidance");
+  await page.getByText(/Résumé.*Tailor a résumé/s).first().click({ timeout: 10000 });
+  await button("Back to list").waitFor({ timeout: 10000 });
+  const guidance = page.getByRole("textbox", { name: /How to write it/ });
+  await guidance.click({ timeout: 10000 });
+  const wording = "Use concise examples.";
+  // Wait for Flutter to populate the native editor before replacing the default.
+  await page.waitForFunction(() => document.activeElement?.matches("textarea") &&
+    document.activeElement.value.length > 0, null, { timeout: 10000 });
+  await page.locator("textarea:focus").selectText({ timeout: 10000 });
+  await page.keyboard.insertText(wording);
+  await click("Review and save");
+  await page.getByText(wording, { exact: true }).first().waitFor({ timeout: 10000 });
+  const guidanceResponse = method => page.waitForResponse(res =>
+    res.url() === `${origin}/api/browser/v1/writing-guidance` && res.request().method() === method);
+  const guidanceKeys = new Set();
+  for (const restore of [false, true]) {
+    if (restore) await click("Restore default");
+    const [saved, refreshed] = await Promise.all([
+      guidanceResponse("POST"), guidanceResponse("GET"),
+      click(restore ? "Restore for all profiles" : "Save for all profiles"),
+    ]);
+    const h = saved.request().headers();
+    const body = JSON.parse(saved.request().postData());
+    const item = (await refreshed.json()).items.find(row => row.key === "tailor-resume");
+    if (saved.status() !== 204 || !h["idempotency-key"] || h.authorization ||
+        h["x-vitae-web-session"] !== headers["x-vitae-web-session"] || !body.confirm ||
+        body.key !== item.key || body.text !== (restore ? "" : wording) ||
+        (restore ? item.mine !== null : item.mine.text !== wording || item.mine.from !== item.version)) {
+      throw Error(`Guidance ${restore ? "restore" : "save"} status=${saved.status()} key=${body.key} length=${body.text.length} expected=${wording.length} matched=${item.mine?.text === wording}`);
+    }
+    guidanceKeys.add(h["idempotency-key"]);
+    await page.getByRole("button", { name: "Reload writing guidance", disabled: false }).waitFor({ timeout: 10000 });
+  }
+  if (guidanceKeys.size !== 2) throw Error("Guidance restore reused the save key");
+  await click("Back");
+  await click("Profile sections");
   await select("Résumé settings");
   const fit = page.getByRole("switch", { name: /Fit to one page/ });
   await fit.click({ timeout: 10000 });
