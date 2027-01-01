@@ -172,17 +172,36 @@ class _Draft {
   final bool noDestinations;
 }
 
-typedef _Pending = ({Json body, String key, String notice});
+const _testConflictMessage =
+    'The channel is busy, has changed, or cannot send to this destination. Reload and check the receiver before starting a new test.';
+const _testRetryNote =
+    'Retry uses the original request key to avoid sending a duplicate.';
+const _testUnconfirmedMessage =
+    'Delivery unconfirmed. Retry this request here or check the receiver before starting a new test.';
+String _testUnknown(String name) =>
+    'Delivery unconfirmed for "$name". Vitae won’t resend automatically. Check the receiver before starting a new test.';
+String _testFailed(String name) =>
+    'The test sample to "$name" failed. Check the saved destination and delivery log.';
+
+typedef _Pending = ({
+  Json body,
+  String key,
+  String notice,
+  bool test,
+  String name,
+});
 
 class NotificationChannelsScreen extends StatefulWidget {
   const NotificationChannelsScreen({
     super.key,
     required this.api,
     required this.device,
+    this.testSends = false,
   });
 
   final LiveApi api;
   final Device device;
+  final bool testSends;
 
   @override
   State<NotificationChannelsScreen> createState() =>
@@ -223,12 +242,15 @@ class _NotificationChannelsScreenState
       !_stale &&
       _pending == null;
 
-  Future<void> _load({bool keepNotice = false}) async {
+  Future<void> _load({
+    bool keepNotice = false,
+    bool keepProblem = false,
+  }) async {
     if (_busy || _pending != null || !widget.device.browser) return;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _busy = true;
-      _problem = null;
+      if (!keepProblem) _problem = null;
       if (!keepNotice) _notice = null;
       _formOpen = false;
       _editing = null;
@@ -246,9 +268,12 @@ class _NotificationChannelsScreenState
       if (!mounted) return;
       setState(() {
         _stale = true;
-        _problem = e is LiveError
+        final message = e is LiveError
             ? e.message
             : 'Could not load notification channels. Check the connection and try again.';
+        _problem = keepProblem && _problem != null
+            ? '$_problem\n$message'
+            : message;
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -352,6 +377,8 @@ class _NotificationChannelsScreenState
       body: draft.body,
       key: draftKey(),
       notice: draft.notice,
+      test: false,
+      name: '',
     );
     setState(() {
       _formOpen = false;
@@ -384,6 +411,86 @@ class _NotificationChannelsScreenState
     );
   }
 
+  Future<void> _askTest(_Channel channel) async {
+    final current = _data;
+    if (!widget.testSends ||
+        _confirming ||
+        !_editable ||
+        _formOpen ||
+        current == null) {
+      return;
+    }
+    _confirming = true;
+    final theme = Theme.of(context);
+    final effects = <String>[
+      'This sends one real notification now.',
+      'The sample includes the channel name "${channel.name}", even while the channel is paused.',
+      'Check the saved destination before sending. Saved destination settings are not returned.',
+    ];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('Send a test to "${channel.name}"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < effects.length; i++) ...[
+              if (i > 0) const SizedBox(height: 6),
+              Text(effects[i], key: ValueKey('channel-test-effect-$i')),
+            ],
+            if (channel.type == _ChannelType.ntfy) ...[
+              const SizedBox(height: 12),
+              Text(
+                _ntfyPublicWarning,
+                key: const ValueKey('channel-test-ntfy-warning'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('channel-test-cancel'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('channel-test-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send once'),
+          ),
+        ],
+      ),
+    );
+    _confirming = false;
+    if (!mounted ||
+        confirmed != true ||
+        !_editable ||
+        _formOpen ||
+        _data != current) {
+      return;
+    }
+    final _Pending pending = (
+      body: <String, dynamic>{
+        'id': channel.id,
+        'revision': channel.revision,
+        'confirm': true,
+      },
+      key: draftKey(),
+      notice: 'Test sample sent to "${channel.name}".',
+      test: true,
+      name: channel.name,
+    );
+    setState(() {
+      _pending = pending;
+      _problem = null;
+      _notice = null;
+    });
+    await _send(pending);
+  }
+
   Future<void> _send(_Pending request) async {
     if (!widget.device.browser ||
         _busy ||
@@ -397,12 +504,21 @@ class _NotificationChannelsScreenState
       _problem = null;
       _notice = null;
     });
+    String? outcome;
     try {
-      await widget.api.saveNotificationChannel(
-        widget.device,
-        request.body,
-        request.key,
-      );
+      if (request.test) {
+        outcome = await widget.api.testNotificationChannel(
+          widget.device,
+          request.body,
+          request.key,
+        );
+      } else {
+        await widget.api.saveNotificationChannel(
+          widget.device,
+          request.body,
+          request.key,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -411,24 +527,49 @@ class _NotificationChannelsScreenState
           _pending = null;
           _stale = true;
           _problem = e.status == 409
-              ? 'Notification channels changed elsewhere. Reload before trying again.'
+              ? (request.test
+                    ? _testConflictMessage
+                    : 'Notification channels changed elsewhere. Reload before trying again.')
               : e.message;
         } else {
-          _problem =
-              'Change unconfirmed. Retry the same change or reopen this screen to check.';
+          _problem = request.test
+              ? _testUnconfirmedMessage
+              : 'Change unconfirmed. Retry the same change or reopen this screen to check.';
         }
       });
       return;
     }
     if (!mounted) return;
+    if (!request.test) {
+      setState(() {
+        _busy = false;
+        _pending = null;
+        _stale = false;
+        _data = null;
+        _notice = request.notice;
+      });
+      await _load(keepNotice: true);
+      return;
+    }
+    String? notice;
+    String? problem;
+    if (outcome == 'SENT') {
+      notice = request.notice;
+    } else if (outcome == 'FAILED') {
+      problem = _testFailed(request.name);
+    } else {
+      // UNKNOWN, or anything unrecognised, is never resent automatically.
+      problem = _testUnknown(request.name);
+    }
     setState(() {
       _busy = false;
       _pending = null;
       _stale = false;
       _data = null;
-      _notice = request.notice;
+      _notice = notice;
+      _problem = problem;
     });
-    await _load(keepNotice: true);
+    await _load(keepNotice: true, keepProblem: problem != null);
   }
 
   static String _secretTitle(_ChannelType type) =>
@@ -630,6 +771,16 @@ class _NotificationChannelsScreenState
               spacing: 8,
               runSpacing: 4,
               children: [
+                if (widget.testSends)
+                  OutlinedButton(
+                    key: ValueKey('channel-test-${channel.id}'),
+                    onPressed: actionsEnabled
+                        ? () {
+                            _askTest(channel);
+                          }
+                        : null,
+                    child: const Text('Send a test'),
+                  ),
                 OutlinedButton(
                   key: ValueKey('channel-edit-${channel.id}'),
                   onPressed: actionsEnabled ? () => _openForm(channel) : null,
@@ -678,10 +829,26 @@ class _NotificationChannelsScreenState
           ? null
           : SafeArea(
               minimum: const EdgeInsets.all(16),
-              child: FilledButton(
-                key: const ValueKey('channel-retry'),
-                onPressed: _busy || _stale ? null : () => _send(pending),
-                child: const Text('Retry same change'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (pending.test) ...[
+                    Text(
+                      _testRetryNote,
+                      key: const ValueKey('channel-retry-note'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  FilledButton(
+                    key: const ValueKey('channel-retry'),
+                    onPressed: _busy || _stale ? null : () => _send(pending),
+                    child: Text(
+                      pending.test ? 'Retry same test' : 'Retry same change',
+                    ),
+                  ),
+                ],
               ),
             ),
       body: SafeArea(

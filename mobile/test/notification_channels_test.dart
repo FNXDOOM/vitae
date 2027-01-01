@@ -11,8 +11,19 @@ import 'package:vitae_mobile/features/notification_channels.dart';
 const origin = 'https://vitae.example';
 const scope = 'web_0123456789abcdef0123456789abcdef';
 const channelsPath = '/api/browser/v1/notification-channels';
+const testPath = '/api/browser/v1/notification-test';
 const publicWarning =
     'Anyone who knows this topic can read these messages. Use a hard-to-guess topic or an access token.';
+const testRetryNote =
+    'Retry uses the original request key to avoid sending a duplicate.';
+const testUnconfirmed =
+    'Delivery unconfirmed. Retry this request here or check the receiver before starting a new test.';
+const testConflict =
+    'The channel is busy, has changed, or cannot send to this destination. Reload and check the receiver before starting a new test.';
+const testFailed =
+    'The test sample to "Work email" failed. Check the saved destination and delivery log.';
+const testUnknown =
+    'Delivery unconfirmed for "Work email". Vitae won’t resend automatically. Check the receiver before starting a new test.';
 
 Json channelJson({
   String id = 'c-email',
@@ -127,6 +138,36 @@ MockClient channelClient({
   return onPost(body, key, posts.length);
 });
 
+MockClient testSendClient({
+  required Json Function() state,
+  required List<http.Request> gets,
+  required List<({Json body, String key})> tests,
+  required Future<http.Response> Function(Json body, String key, int call)
+  onTest,
+}) => MockClient((request) async {
+  if (request.url.path == '/api/browser/v1/session') {
+    return http.Response(jsonEncode({'id': scope}), 200);
+  }
+  expect(request.url.origin, origin);
+  expect(request.url.query, isEmpty);
+  expect(request.headers['X-Vitae-Web-Session'], scope);
+  expect(request.headers.containsKey('Authorization'), isFalse);
+  if (request.url.path == channelsPath) {
+    expect(request.method, 'GET');
+    gets.add(request);
+    return http.Response(jsonEncode(state()), 200);
+  }
+  expect(request.url.path, testPath);
+  expect(request.method, 'POST');
+  expect(request.headers['content-type'], startsWith('application/json'));
+  final body = jsonDecode(request.body) as Json;
+  final key = request.headers['idempotency-key'];
+  expect(key, isNotNull);
+  expect(key, isNotEmpty);
+  tests.add((body: body, key: key!));
+  return onTest(body, key, tests.length);
+});
+
 Future<({LiveApi api, Device device})> browserFixture(MockClient client) async {
   final api = LiveApi(origin, client: client);
   addTearDown(api.close);
@@ -139,12 +180,17 @@ Future<void> pumpScreen(
   LiveApi api,
   Device device, {
   Size size = const Size(360, 760),
+  bool testSends = false,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
-      home: NotificationChannelsScreen(api: api, device: device),
+      home: NotificationChannelsScreen(
+        api: api,
+        device: device,
+        testSends: testSends,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -170,6 +216,23 @@ Future<void> enterKey(WidgetTester tester, String key, String value) async {
   await revealKey(tester, key);
   await tester.enterText(find.byKey(ValueKey(key)), value);
   await tester.pump();
+}
+
+Future<void> expectTestButton(
+  WidgetTester tester,
+  String id, {
+  required bool enabled,
+}) async {
+  final key = 'channel-test-$id';
+  await revealKey(tester, key);
+  final finder = find.byKey(ValueKey(key));
+  expect(finder, findsOneWidget);
+  final button = tester.widget<OutlinedButton>(finder);
+  expect(
+    button.onPressed == null,
+    !enabled,
+    reason: '$key enabled should be $enabled',
+  );
 }
 
 Future<void> tapDialog(WidgetTester tester, String key) async {
@@ -1431,4 +1494,361 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('test sends are opt-in and gated while the form is open', (
+    tester,
+  ) async {
+    final state = listState(
+      channels: [
+        channelJson(),
+        channelJson(
+          id: 'c-hook',
+          name: 'Ops webhook',
+          type: 'WEBHOOK',
+          revision: 'c' * 64,
+        ),
+      ],
+    );
+    final gets = <http.Request>[];
+    final tests = <({Json body, String key})>[];
+    final client = testSendClient(
+      state: () => state,
+      gets: gets,
+      tests: tests,
+      onTest: (body, key, call) async =>
+          http.Response(jsonEncode({'status': 'SENT'}), 200),
+    );
+    final fixture = await browserFixture(client);
+    await pumpScreen(tester, fixture.api, fixture.device);
+
+    expect(find.text('Send a test'), findsNothing);
+    expect(find.byKey(const ValueKey('channel-test-c-email')), findsNothing);
+    expect(find.byKey(const ValueKey('channel-test-c-hook')), findsNothing);
+
+    await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+    await expectTestButton(tester, 'c-email', enabled: true);
+    await expectTestButton(tester, 'c-hook', enabled: true);
+
+    await tapKey(tester, 'channel-add');
+    expect(find.byKey(const ValueKey('channel-form')), findsOneWidget);
+    await expectTestButton(tester, 'c-email', enabled: false);
+    await expectTestButton(tester, 'c-hook', enabled: false);
+    expect(tests, isEmpty);
+
+    await tapKey(tester, 'channel-form-cancel');
+    await expectTestButton(tester, 'c-email', enabled: true);
+    await expectTestButton(tester, 'c-hook', enabled: true);
+    expect(tests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'test consent warns about real samples, paused names, saved destinations, and ntfy privacy',
+    (tester) async {
+      final state = listState(
+        channels: [
+          channelJson(deliveries: 3),
+          channelJson(
+            id: 'c-phone',
+            name: 'Phone',
+            type: 'NTFY',
+            revision: 'c' * 64,
+            hasSecret: false,
+          ),
+        ],
+      );
+      final gets = <http.Request>[];
+      final tests = <({Json body, String key})>[];
+      final client = testSendClient(
+        state: () => state,
+        gets: gets,
+        tests: tests,
+        onTest: (body, key, call) async =>
+            http.Response(jsonEncode({'status': 'SENT'}), 200),
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+
+      await tapKey(tester, 'channel-test-c-email');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Send a test to "Work email"?'), findsOneWidget);
+      expect(
+        find.text('This sends one real notification now.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'The sample includes the channel name "Work email", even while the channel is paused.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Check the saved destination before sending. Saved destination settings are not returned.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Send once'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('channel-test-confirm')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('channel-test-cancel')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('channel-confirm-legacy')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('channel-confirm-scope')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('channel-test-ntfy-warning')),
+        findsNothing,
+      );
+      expect(tests, isEmpty);
+      expect(gets, hasLength(1));
+
+      await tapDialog(tester, 'channel-test-cancel');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tests, isEmpty);
+      await expectTestButton(tester, 'c-email', enabled: true);
+
+      await tapKey(tester, 'channel-test-c-phone');
+      expect(find.text('Send a test to "Phone"?'), findsOneWidget);
+      expect(find.text(publicWarning), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('channel-test-ntfy-warning')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('channel-confirm-legacy')),
+        findsNothing,
+      );
+      expect(tests, isEmpty);
+
+      await tapDialog(tester, 'channel-test-cancel');
+      expect(tests, isEmpty);
+      expect(gets, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'confirmed test sends the exact body once with a draft key, reloads, and reports SENT',
+    (tester) async {
+      final gets = <http.Request>[];
+      final tests = <({Json body, String key})>[];
+      final client = testSendClient(
+        state: () => listState(
+          channels: [channelJson(deliveries: gets.length == 1 ? 0 : 5)],
+        ),
+        gets: gets,
+        tests: tests,
+        onTest: (body, key, call) async =>
+            http.Response(jsonEncode({'status': 'SENT'}), 200),
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+      expect(
+        find.text('Email · 0 deliveries · No active deliveries'),
+        findsOneWidget,
+      );
+
+      await tapKey(tester, 'channel-test-c-email');
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(1));
+      expect(tests.single.body, {
+        'id': 'c-email',
+        'revision': 'b' * 64,
+        'confirm': true,
+      });
+      expect(tests.single.key, isNotEmpty);
+      expect(gets, hasLength(2));
+      expect(find.byKey(const ValueKey('channel-problem')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-retry')), findsNothing);
+      expect(find.text('Test sample sent to "Work email".'), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-legacy-note')), findsOneWidget);
+      await expectTestButton(tester, 'c-email', enabled: true);
+      expect(
+        find.text('Email · 5 deliveries · No active deliveries'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'failed test is reported and unknown is never resent automatically',
+    (tester) async {
+      final gets = <http.Request>[];
+      final tests = <({Json body, String key})>[];
+      final client = testSendClient(
+        state: () => listState(
+          channels: [channelJson(deliveries: gets.length == 1 ? 0 : 5)],
+        ),
+        gets: gets,
+        tests: tests,
+        onTest: (body, key, call) async => http.Response(
+          jsonEncode({'status': call == 1 ? 'FAILED' : 'UNKNOWN'}),
+          200,
+        ),
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+
+      await tapKey(tester, 'channel-test-c-email');
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(1));
+      expect(gets, hasLength(2));
+      expect(find.text(testFailed), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-problem')), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-notice')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-retry')), findsNothing);
+      await expectTestButton(tester, 'c-email', enabled: true);
+      expect(
+        find.text('Email · 5 deliveries · No active deliveries'),
+        findsOneWidget,
+      );
+
+      await tapKey(tester, 'channel-test-c-email');
+      expect(find.text('Send a test to "Work email"?'), findsOneWidget);
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(2));
+      expect(tests.last.key, isNot(tests.first.key));
+      expect(tests.last.body['revision'], 'b' * 64);
+      expect(gets, hasLength(3));
+      expect(find.text(testUnknown), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-problem')), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-notice')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-retry')), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(tests, hasLength(2));
+      expect(gets, hasLength(3));
+
+      await expectTestButton(tester, 'c-email', enabled: true);
+      await tapKey(tester, 'channel-test-c-email');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tapDialog(tester, 'channel-test-cancel');
+      expect(tests, hasLength(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'transient test error keeps pending and retries the exact body with the original key',
+    (tester) async {
+      final state = listState(channels: [channelJson()]);
+      final gets = <http.Request>[];
+      final tests = <({Json body, String key})>[];
+      final client = testSendClient(
+        state: () => state,
+        gets: gets,
+        tests: tests,
+        onTest: (body, key, call) async => call == 1
+            ? http.Response('', 503)
+            : http.Response(jsonEncode({'status': 'SENT'}), 200),
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+
+      await tapKey(tester, 'channel-test-c-email');
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(1));
+      final body = tests.single.body;
+      final key = tests.single.key;
+      expect(body, {'id': 'c-email', 'revision': 'b' * 64, 'confirm': true});
+      expect(gets, hasLength(1));
+      expect(find.text(testUnconfirmed), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-problem')), findsOneWidget);
+      expect(find.text('Retry same test'), findsOneWidget);
+      expect(find.text(testRetryNote), findsOneWidget);
+      final retry = find.byKey(const ValueKey('channel-retry'));
+      expect(retry, findsOneWidget);
+      expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+      await expectTestButton(tester, 'c-email', enabled: false);
+
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(tests, hasLength(2));
+      expect(tests.last.body, body);
+      expect(tests.last.key, key);
+      expect(gets, hasLength(2));
+      expect(find.byKey(const ValueKey('channel-retry')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-problem')), findsNothing);
+      expect(find.text(testRetryNote), findsNothing);
+      expect(find.text('Test sample sent to "Work email".'), findsOneWidget);
+      await expectTestButton(tester, 'c-email', enabled: true);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'test 409 requires reload for a stale revision or disallowed destination, then uses a fresh revision and key',
+    (tester) async {
+      var state = listState(channels: [channelJson()]);
+      final gets = <http.Request>[];
+      final tests = <({Json body, String key})>[];
+      final client = testSendClient(
+        state: () => state,
+        gets: gets,
+        tests: tests,
+        onTest: (body, key, call) async {
+          if (call == 1) {
+            state = listState(
+              revision: 'e' * 64,
+              channels: [
+                channelJson(name: 'Changed elsewhere', revision: 'e' * 64),
+              ],
+            );
+            return http.Response('', 409);
+          }
+          return http.Response(jsonEncode({'status': 'SENT'}), 200);
+        },
+      );
+      final fixture = await browserFixture(client);
+      await pumpScreen(tester, fixture.api, fixture.device, testSends: true);
+
+      await tapKey(tester, 'channel-test-c-email');
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(1));
+      expect(tests.single.body['revision'], 'b' * 64);
+      expect(gets, hasLength(1));
+      expect(find.text(testConflict), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-retry')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-reload')), findsOneWidget);
+      await expectTestButton(tester, 'c-email', enabled: false);
+
+      await tapKey(tester, 'channel-reload');
+      expect(gets, hasLength(2));
+      expect(find.byKey(const ValueKey('channel-problem')), findsNothing);
+      expect(find.byKey(const ValueKey('channel-reload')), findsNothing);
+      await expectTestButton(tester, 'c-email', enabled: true);
+      expect(find.text('Changed elsewhere'), findsOneWidget);
+
+      await tapKey(tester, 'channel-test-c-email');
+      await tapDialog(tester, 'channel-test-confirm');
+
+      expect(tests, hasLength(2));
+      expect(tests.last.body, {
+        'id': 'c-email',
+        'revision': 'e' * 64,
+        'confirm': true,
+      });
+      expect(tests.last.key, isNot(tests.first.key));
+      expect(gets, hasLength(3));
+      expect(
+        find.text('Test sample sent to "Changed elsewhere".'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

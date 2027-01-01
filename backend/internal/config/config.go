@@ -80,6 +80,8 @@ type Config struct {
 	WritingGuidance               bool
 	NotificationPreferences       bool
 	NotificationChannels          bool
+	NotificationTests             bool
+	NotificationTargets           map[string]bool
 	NotificationLog               bool
 	WebhookKeys                   bool
 	SentProfilePull               bool
@@ -330,6 +332,7 @@ func Parse(getenv func(string) string) (Config, error) {
 
 		"DOSSIER_GO_NOTIFICATION_PREFERENCES": &configuration.NotificationPreferences,
 		"DOSSIER_GO_NOTIFICATION_CHANNELS":    &configuration.NotificationChannels,
+		"DOSSIER_GO_NOTIFICATION_TESTS":       &configuration.NotificationTests,
 		"DOSSIER_GO_NOTIFICATION_LOG":         &configuration.NotificationLog,
 		"DOSSIER_GO_WEBHOOK_KEYS":             &configuration.WebhookKeys,
 	} {
@@ -351,6 +354,30 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
+	}
+	if configuration.NotificationTests {
+		if !configuration.NotificationChannels {
+			problems = append(problems, "DOSSIER_GO_NOTIFICATION_TESTS requires DOSSIER_GO_NOTIFICATION_CHANNELS")
+		}
+		configuration.NotificationTargets = map[string]bool{}
+		for _, entry := range strings.Split(getenv("DOSSIER_GO_NOTIFICATION_TARGETS"), ",") {
+			kind, address, _ := strings.Cut(strings.TrimSpace(entry), "=")
+			u, err := url.Parse(address)
+			if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
+				address != u.Scheme+"://"+u.Host || strings.HasSuffix(u.Host, ":") || strings.ContainsAny(u.Host, "*%\\") ||
+				!((kind == "EMAIL" && u.Scheme == "smtp" && u.Port() != "") || ((kind == "WEBHOOK" || kind == "NTFY") && u.Scheme == "https")) {
+				problems = append(problems, "DOSSIER_GO_NOTIFICATION_TARGETS requires comma-separated WEBHOOK=https://host, NTFY=https://host or EMAIL=smtp://host:port entries")
+				break
+			}
+			if p := u.Port(); p != "" {
+				n, err := strconv.Atoi(p)
+				if err != nil || n < 1 || n > 65535 {
+					problems = append(problems, "invalid notification destination port")
+					break
+				}
+			}
+			configuration.NotificationTargets[kind+"="+strings.ToLower(address)] = true
+		}
 	}
 	if configuration.NotificationChannels && (!configuration.Standalone || configuration.FlutterDir == "") {
 		problems = append(problems, "DOSSIER_GO_NOTIFICATION_CHANNELS requires standalone mode and Flutter Web")

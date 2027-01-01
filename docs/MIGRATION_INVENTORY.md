@@ -2,7 +2,7 @@
 
 261 server actions and 36 HTTP methods. Proposed targets: 122 migrate, 175 retain, 0 decide. 160 mobile and 2 web method/path pairs match between Go and OpenAPI.
 
-82 of 297 operations have no mapped Go path. 215 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
+81 of 297 operations have no mapped Go path. 216 have a related handler, including partial replacements and bridge routes. These counts measure mapping coverage only. Full method and path entries include standalone browser and health routes checked against both OpenAPI contracts.
 
 Among the mapped operations, 6 actions and 2 internal routes are explicitly marked **Bridge required** for agent preparation, Gmail or Calendar. Internal routes can serve the same workflows as actions. Other mappings still need caller and behavior review before cutover.
 
@@ -300,7 +300,7 @@ Regenerate with `node scripts/migration-inventory.mjs`; use `--check` to detect 
 | saveNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-channels | notification_channels | TestNotificationChannels and TestChannelDeliveryFence: browser-only creation, replacement, rename and confirmed cascade deletion. Active deliveries block replacement and deletion. HTTPS required for new URL destinations. Test sends and delivery remain legacy. |
 | setNotificationEvent | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery remains legacy. |
 | setNotificationOnlyNew | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-preferences | notification_preferences | TestNotificationPreferences and TestNotificationDestinationRevision: browser-only existing channel preferences and paused channel reset. Delivery remains legacy. |
-| testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | — | — | Gap |
+| testNotificationChannel | `app/(app)/settings/notifications-section.tsx` | Retain | POST /api/browser/v1/notification-test | notification_channels | TestNotificationTestSend: confirmed, allowlisted TLS sample only. Exact replay cannot resend. Unknown outcomes need manual review. Automatic delivery remains legacy. |
 
 ## [`src/app/(app)/startups/actions.ts`](<../src/app/(app)/startups/actions.ts>)
 

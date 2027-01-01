@@ -6,6 +6,31 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 )
 
+func TestNotificationTestTargets(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_FLUTTER_DIR": "web"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.NotificationTests {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_NOTIFICATION_TESTS"] = "true"
+	env["DOSSIER_GO_NOTIFICATION_TARGETS"] = "WEBHOOK=https://hooks.invalid"
+	if _, err := parse(); err == nil {
+		t.Fatal("requires channel management")
+	}
+	env["DOSSIER_GO_NOTIFICATION_CHANNELS"] = "true"
+	for _, bad := range []string{"", "WEBHOOK=http://hooks.invalid", "WEBHOOK=https://*.invalid", "NTFY=https://user@example.invalid", "EMAIL=smtp://example.invalid", "EMAIL=smtp://example.invalid:65536", "WEBHOOK=https://example.invalid/x", "NTFY=https://example.invalid?token=fixture", "EMAIL=https://example.invalid:465"} {
+		env["DOSSIER_GO_NOTIFICATION_TARGETS"] = bad
+		if _, err := parse(); err == nil {
+			t.Fatal("accepted invalid target", bad)
+		}
+	}
+	env["DOSSIER_GO_NOTIFICATION_TARGETS"] = "WEBHOOK=https://hooks.invalid, NTFY=https://ntfy.invalid:8443, EMAIL=smtp://smtp.invalid:587"
+	cfg, err := parse()
+	if err != nil || !cfg.NotificationTests || len(cfg.NotificationTargets) != 3 || !cfg.NotificationTargets["EMAIL=smtp://smtp.invalid:587"] {
+		t.Fatal("valid targets", err)
+	}
+}
+
 func TestNotificationAccessConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

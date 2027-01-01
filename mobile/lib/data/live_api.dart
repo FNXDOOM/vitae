@@ -1092,6 +1092,29 @@ class LiveApi {
     return Device._browser(origin, data['id']);
   }
 
+  Future<String> testNotificationChannel(
+    Device device,
+    Json body,
+    String key,
+  ) async {
+    final result = await _request(
+      'POST',
+      'notification-test',
+      device: device,
+      browserOnly: true,
+      body: body,
+      headers: {'Idempotency-Key': key},
+      expectedStatuses: {200},
+    );
+    final status = result['status'];
+    if (result.length != 1 ||
+        status is! String ||
+        !const {'SENT', 'FAILED', 'UNKNOWN'}.contains(status)) {
+      throw const LiveError('Test delivery could not be confirmed.');
+    }
+    return status;
+  }
+
   Future<Json> notificationChannels(Device device) => _request(
     'GET',
     'notification-channels',

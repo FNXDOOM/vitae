@@ -37,6 +37,9 @@ func (s *Store) WebhookKey(ctx context.Context, session, key, master string, rev
 			return ErrConflict
 		}
 		if rotate {
+			if err := s.checkNotificationTest(ctx, tx, c.ID); err != nil {
+				return err
+			}
 			envelope, err := secret.NewWebhookEnvelope(master)
 			if err != nil {
 				return err

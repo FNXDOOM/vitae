@@ -6,6 +6,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -25,6 +27,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
+	"github.com/FNXDOOM/vitae/backend/internal/notification"
 	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 	"github.com/FNXDOOM/vitae/backend/internal/storetest"
@@ -411,6 +414,24 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	e.server.config.WritingGuidance = true
 	e.server.config.NotificationPreferences = true
 	e.server.config.NotificationChannels = true
+	var testCalls atomic.Int32
+	receiver := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testCalls.Add(1)
+		var msg notification.Message
+		if r.Method != "POST" || r.URL.Path != "/events" || r.Header.Get("X-Dossier-Signature") == "" || r.Header.Get("Authorization") != "" ||
+			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&msg) != nil || msg.Event != "test" || !msg.Data["test"] || !strings.Contains(msg.Text, "Renamed channel") {
+			t.Error("unexpected webhook sample")
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer receiver.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(receiver.Certificate())
+	e.server.sendNotification = (&notification.Sender{TLSConfig: &tls.Config{RootCAs: roots}}).Send
+	e.server.config.NotificationTests = true
+	e.server.config.NotificationTargets = map[string]bool{"WEBHOOK=" + receiver.URL: true}
 	e.server.config.NotificationLog = true
 	e.server.config.WebhookKeys = true
 	e.database.Exec(`INSERT INTO "NotificationChannel"(id,name,type,config,"failuresInARow","pausedAt","updatedAt") VALUES ('web-notifications','Fixture alerts','WEBHOOK','{}',10,?,?)`, decisionStamp, decisionStamp)
@@ -487,7 +508,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), budget)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts", "standalone-web-test.mjs"), server.URL)
+	cmd := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts", "standalone-web-test.mjs"), server.URL, receiver.URL)
 	cmd.Stdin = strings.NewReader(fixturePassword)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("live Flutter browser: %v\n%s", err, output)
@@ -499,6 +520,9 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		}
 	}
 	var resumed, onlyNew bool
+	if testCalls.Load() != 1 {
+		t.Fatal("expected one test notification", testCalls.Load())
+	}
 	var channelChanges int
 	if err := e.database.DB.QueryRow(`SELECT COUNT(*) FROM "MobileRequest" WHERE operation LIKE 'notificationChannels:%'`).Scan(&channelChanges); err != nil || channelChanges != 3 {
 		t.Fatal("expected one channel creation, rename and deletion", channelChanges, err)

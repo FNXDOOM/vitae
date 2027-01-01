@@ -13,6 +13,7 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/domain"
 	"github.com/FNXDOOM/vitae/backend/internal/jobs"
 	"github.com/FNXDOOM/vitae/backend/internal/jobsearch"
+	"github.com/FNXDOOM/vitae/backend/internal/notification"
 	"github.com/FNXDOOM/vitae/backend/internal/pdf"
 	"github.com/FNXDOOM/vitae/backend/internal/store"
 )
@@ -23,6 +24,7 @@ type Store interface {
 	StartWebSession(context.Context, string, time.Time, time.Time) error
 	WebSessionActive(context.Context, string, time.Time) (bool, error)
 	WritingSettings(context.Context, string, string, *domain.WritingEdit, time.Time) (domain.WritingSettings, bool, error)
+	NotificationTest(context.Context, string, string, string, domain.WebhookReview, map[string]bool, store.SendNotification, time.Time) (string, bool, error)
 	NotificationChannels(context.Context, string, string, string, domain.JSONObject, time.Time) (domain.ChannelList, bool, error)
 	NotificationLog(context.Context, string, time.Time) (domain.NotificationLog, error)
 	WebhookKey(context.Context, string, string, string, domain.WebhookReview, bool, time.Time) (string, bool, error)
@@ -144,6 +146,7 @@ type Server struct {
 	verifyPassword    func(string) bool
 	loginSlots        chan struct{}
 	archiveSlot       chan struct{}
+	sendNotification  store.SendNotification
 	sourceLicense     []byte
 	store             Store
 	auth              *auth.Authenticator
@@ -260,15 +263,16 @@ func New(
 		logger = slog.Default()
 	}
 	server := &Server{
-		store:          store,
-		auth:           authenticator,
-		config:         configuration,
-		logger:         logger,
-		now:            time.Now,
-		limiter:        newRateLimiter(),
-		archiveSlot:    make(chan struct{}, 1),
-		internalClient: newRegenerationHTTPClient(),
-		dispatchReady:  make(chan struct{}),
+		store:            store,
+		auth:             authenticator,
+		config:           configuration,
+		logger:           logger,
+		now:              time.Now,
+		sendNotification: (&notification.Sender{}).Send,
+		limiter:          newRateLimiter(),
+		archiveSlot:      make(chan struct{}, 1),
+		internalClient:   newRegenerationHTTPClient(),
+		dispatchReady:    make(chan struct{}),
 	}
 	if configuration.Standalone {
 		if nextInternalURL != "" {

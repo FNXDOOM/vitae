@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const origin = process.argv[2];
+const receiver = process.argv[3];
+if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(receiver)) throw Error("Expected local webhook fixture");
 if (!/^https:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error("Expected local Go fixture");
 const browser = await chromium.launch();
 try {
@@ -182,7 +184,7 @@ try {
     await page.locator("input:focus").fill(text, { timeout: 10000 });
   };
   await channelInput("Name", "Temporary channel");
-  await channelInput("Address", "https://fixture.invalid/events");
+  await channelInput("Address", `${receiver}/events`);
   await click("Add channel");
   const createdChannels = await changeChannel("Add for all profiles", "create", initialChannels.revision);
   if (createdChannels.length !== 2 || createdChannels[1].name !== "Temporary channel" || !createdChannels[1].hasSecret) throw Error("Missing channel");
@@ -195,8 +197,21 @@ try {
   await click("Save changes");
   const renamed = await changeChannel("Save for all profiles", "update", createdChannels[1].revision);
   if (renamed[1].name !== "Renamed channel" || renamed[1].id !== createdChannels[1].id) throw Error("Rename failed");
+  const sampleButton = page.getByRole("group", { name: /^Renamed channel/ }).getByRole("button", { name: "Send a test" });
+  await sampleButton.click({ timeout: 10000 });
+  await click("Cancel");
+  await sampleButton.click({ timeout: 10000 });
+  const [sample, afterSample] = await Promise.all([
+    page.waitForResponse(res => res.url() === `${origin}/api/browser/v1/notification-test`, { timeout: 12000 }),
+    channelResponse("GET"), click("Send once"),
+  ]);
+  const tested = (await afterSample.json()).channels[1];
+  if (sample.status() !== 200 || (await sample.json()).status !== "SENT" || !sample.request().headers()["idempotency-key"] ||
+      sample.request().postDataJSON().revision !== renamed[1].revision || tested.deliveries !== 1 || tested.active !== 0) {
+    throw Error("Sample delivery failed");
+  }
   await page.getByRole("group", { name: /^Renamed channel/ }).getByRole("button", { name: "Delete" }).click({ timeout: 10000 });
-  const remaining = await changeChannel("Delete for all profiles", "delete", renamed[1].revision);
+  const remaining = await changeChannel("Delete for all profiles", "delete", tested.revision);
   if (remaining.length !== 1 || remaining[0].id !== channel.id) throw Error("Channel removal failed");
   await click("Back");
   await click("Profile sections");

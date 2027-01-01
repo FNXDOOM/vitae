@@ -23,6 +23,14 @@ func NewWebhookEnvelope(master string) (string, error) {
 	return EncryptNotification(value, master)
 }
 
+// ReadNotificationCredential accepts only the legacy notification envelope.
+func ReadNotificationCredential(stored, master string) (string, error) {
+	if master == "" || len(stored) > 8192 {
+		return "", ErrUnreadable
+	}
+	return decryptSecret(stored, master, notificationPurpose, notificationData)
+}
+
 // EncryptNotification writes the envelope consumed by legacy notification delivery.
 func EncryptNotification(value, master string) (string, error) {
 	if master == "" || value == "" {

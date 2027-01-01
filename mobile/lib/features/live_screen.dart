@@ -1889,6 +1889,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         'Notification channels': NotificationChannelsScreen(
           api: api,
           device: device,
+          testSends: _capabilities['settings.notificationTests'] == true,
         ),
       if (_browser && _capabilities['settings.notificationLog'] == true)
         'Delivery log': NotificationLogScreen(api: api, device: device),

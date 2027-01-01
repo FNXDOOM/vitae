@@ -527,6 +527,52 @@ paths:
         '409': {description: 'Review expired, conflicting request, unsafe credential reuse or active deliveries'}
         '413': {description: Request exceeds 32768 bytes}
         '415': {description: Use application/json}
+  /api/browser/v1/notification-test:
+    post:
+      summary: Send one immediate sample to an approved saved channel
+      description: |
+        Includes the channel name even for paused channels. No background retry.
+        Retry only with the original browser session, key and channel revision.
+        UNKNOWN includes an in-progress attempt or an unconfirmed outcome.
+        A new key can cause another delivery. Review the receiver first.
+      security: [{session: [], scope: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, revision, confirm]
+              properties:
+                id: *notificationID
+                revision: *writingRevision
+                confirm: *confirmChannel
+      responses:
+        '200':
+          description: SENT means accepted by the transport. FAILED means a definite failure. UNKNOWN must be reconciled manually.
+          headers:
+            Idempotency-Replayed: {schema: {type: boolean}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {type: string, enum: [SENT, FAILED, UNKNOWN]}
+        '400': {description: Invalid or unconfirmed test}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or scope}
+        '404': {description: Test sending disabled}
+        '409': {description: 'Channel changed or busy, destination unavailable or request conflicts'}
+        '413': {description: Request exceeds 4096 bytes}
+        '415': {description: Use application/json}
   /api/browser/v1/notification-log:
     get:
       summary: Review the latest 50 notification deliveries without payloads or errors

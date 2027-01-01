@@ -139,6 +139,9 @@ func (s *Store) NotificationChannels(ctx context.Context, session, key, master s
 			if c.Revision != edit.revision {
 				return ErrConflict
 			}
+			if err := s.checkNotificationTest(ctx, tx, c.ID); err != nil {
+				return err
+			}
 			if edit.action == "delete" {
 				if c.Active != 0 {
 					return ErrConflict

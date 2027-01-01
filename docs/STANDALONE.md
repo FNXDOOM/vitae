@@ -461,7 +461,7 @@ Standalone Go supports the optional PDF renderer, base résumé and per-profile 
 
 Enable `DOSSIER_GO_NOTIFICATION_PREFERENCES=true` with standalone Flutter Web. Open **Profile sections → Notification preferences** in a signed-in browser. Existing email, webhook and ntfy channels share nine subscriptions across profiles. Missing event keys inherit the legacy defaults. The “only new” filter skips scheduled agent runs without new postings or portal failures. Turning off a subscription leaves previously queued messages intact.
 
-Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. The preferences endpoint never sends a test, schedules delivery, or returns destination settings or secrets. Test sends and delivery still require the legacy implementation.
+Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. The preferences endpoint never sends a test, schedules delivery, or returns destination settings or secrets. Scheduled delivery still requires the legacy implementation.
 
 ### Notification channels
 
@@ -472,6 +472,20 @@ The list hides saved destinations and credentials. Renaming preserves both, incl
 Pending or sending deliveries block removal, destination replacement and credential changes here. Deletion also removes the displayed number of completed delivery records. Concurrent writes to either table can cause a conflict on PostgreSQL. Reload and review before confirming again. Retry an uncertain write in the same open screen with **Retry same change**. After closing, check the list and legacy settings before making another change. Disable the switch and restart to hide the editor. Restoring deleted records or previous credentials requires a backup.
 
 Retry uncertain saves with the same session, request and key. A 409 requires a fresh review. Destination or credential changes invalidate the review. On PostgreSQL, overlapping channel writes can also cause 409. The editor supports up to 500 channels and 64 KiB of stored event settings per channel. Inspect invalid data before retrying. Disable the switch and restart to remove access. Saved changes persist across rollback, including a cleared pause. Back up channel state before cutover and stop delivery before restoring it. Do not run both settings writers concurrently.
+
+### Sending one test notification
+
+Enable `DOSSIER_GO_NOTIFICATION_TESTS=true` only with channel management enabled and `DOSSIER_GO_NOTIFICATION_TARGETS` set to a comma-separated list of trusted destinations. Example using reserved names:
+
+```
+DOSSIER_GO_NOTIFICATION_TARGETS=WEBHOOK=https://hooks.example.invalid,NTFY=https://notify.example.invalid:8443,EMAIL=smtp://mail.example.invalid:587
+```
+
+Match the channel type, hostname and explicit port exactly. Omit paths, trailing slashes, user info and query strings. This allows all paths, topics or recipients on each approved service. Restrict network egress and use dedicated services you trust. SMTP requires verified TLS from the start on port 465 or STARTTLS elsewhere. HTTP destinations are unsupported. Webhooks require a readable signing key. Keep the legacy worker stopped during tests to avoid unrelated traffic.
+
+In **Notification channels**, verify the saved destination in legacy settings, choose **Send a test**, then **Send once**. This sends the channel name, even on paused channels. The sample omits the settings link. A transport acceptance does not establish inbox delivery. Confirmed outcomes appear in the separate delivery log without provider details. Tests leave pause state, subscriptions and failure counters unchanged.
+
+Vitae commits a session-bound receipt before dispatch. The transport has a 15-second deadline. If the response is lost, use only the original retry in the same open screen. An interrupted or ambiguous test returns `UNKNOWN` on replay; check the receiver before starting another test. It leaves no retryable delivery row. Channel edits and key rotation can be blocked for a minute after interruption. Disabling the switch and restarting stops new tests. It cannot recall messages. Normal event generation, scheduled sends and retries still require the legacy worker.
 
 ### Delivery log and webhook signing keys
 
