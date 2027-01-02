@@ -6,6 +6,32 @@ import (
 	"github.com/FNXDOOM/vitae/backend/internal/config"
 )
 
+func TestNotificationDeliveryConfiguration(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
+	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
+	if cfg, err := parse(); err != nil || cfg.NotificationDelivery || cfg.NotificationRetention {
+		t.Fatal("default", err)
+	}
+	env["DOSSIER_GO_NOTIFICATION_RETENTION"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.NotificationRetention || cfg.NotificationDelivery || cfg.Retention {
+		t.Fatal("independent retention", err)
+	}
+	delete(env, "DOSSIER_GO_NOTIFICATION_RETENTION")
+	env["DOSSIER_GO_NOTIFICATION_DELIVERY"] = "true"
+	if _, err := parse(); err == nil {
+		t.Fatal("missing targets")
+	}
+	env["DOSSIER_GO_NOTIFICATION_TARGETS"] = "NTFY=https://notify.invalid"
+	if cfg, err := parse(); err != nil || !cfg.NotificationDelivery || cfg.NotificationTests || cfg.NotificationChannels || !cfg.NotificationTargets["NTFY=https://notify.invalid"] {
+		t.Fatal("independent activation", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	env["DOSSIER_NEXT_INTERNAL_URL"] = "http://127.0.0.1:3000"
+	if _, err := parse(); err == nil {
+		t.Fatal("bridge worker")
+	}
+}
+
 func TestNotificationTestTargets(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true", "DOSSIER_GO_FLUTTER_DIR": "web"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }

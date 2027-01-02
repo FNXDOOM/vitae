@@ -61,9 +61,17 @@ void main() {
     expect(find.textContaining('PRIVATE'), findsNothing);
     expect(find.text('Send a test'), findsNothing);
     expect(find.text('Could not read the delivery log.'), findsOneWidget);
+    items = [
+      {...entry, 'status': 'UNKNOWN'},
+    ];
+    await refresh();
+    expect(
+      find.textContaining('Unconfirmed — check the receiver before resending'),
+      findsOneWidget,
+    );
     items = [];
     await refresh();
     expect(find.text('No notification deliveries recorded.'), findsOneWidget);
-    expect(calls, 3);
+    expect(calls, 4);
   });
 }

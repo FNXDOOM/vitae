@@ -14,6 +14,32 @@ import (
 type RetentionCounts struct {
 	Jobs                       int
 	Sessions, Receipts, Pastes int64
+	Deliveries                 int64
+}
+
+// SweepNotificationHistory protects the newest 200 rows across all channels.
+// An ambiguous external outcome must survive even after its edit guard expires.
+func (s *Store) SweepNotificationHistory(ctx context.Context, now time.Time) (RetentionCounts, error) {
+	created, _ := s.retentionTime(`"createdAt"`, now)
+	var count int64
+	err := s.applicationTransactionWithLocks(ctx, s.notificationLocks, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM "NotificationDelivery" WHERE id IN (
+			SELECT id FROM "NotificationDelivery"
+			WHERE (status='SENT' OR (status='FAILED' AND COALESCE(error,'')<>?))
+			AND `+created+` IS NOT NULL AND id NOT IN (
+				SELECT id FROM "NotificationDelivery" ORDER BY `+created+` DESC,id DESC LIMIT 200
+			) ORDER BY `+created+`,id LIMIT 100
+		)`), deliveryUnknown)
+		if err != nil {
+			return err
+		}
+		count, err = result.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return RetentionCounts{}, err
+	}
+	return RetentionCounts{Deliveries: count}, nil
 }
 
 // SQLite installations may contain Prisma epoch milliseconds and ISO strings

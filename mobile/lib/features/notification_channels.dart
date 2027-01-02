@@ -345,7 +345,7 @@ class _NotificationChannelsScreenState
             ],
             const SizedBox(height: 12),
             const Text(
-              'Legacy delivery is still required. Verify the destination in legacy settings before relying on alerts.',
+              'Verify the destination in legacy settings. An enabled delivery worker can send queued alerts.',
               key: ValueKey('channel-confirm-legacy'),
             ),
             const SizedBox(height: 8),
@@ -900,7 +900,7 @@ class _NotificationChannelsScreenState
               ),
               const SizedBox(height: 8),
               _note(
-                'Legacy delivery is still required. Verify destinations in legacy settings before relying on alerts.',
+                'Verify destinations in legacy settings. An enabled delivery worker can send queued alerts.',
                 const ValueKey('channel-legacy-note'),
               ),
               _note(

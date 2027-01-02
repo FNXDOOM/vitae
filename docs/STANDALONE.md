@@ -461,7 +461,7 @@ Standalone Go supports the optional PDF renderer, base résumé and per-profile 
 
 Enable `DOSSIER_GO_NOTIFICATION_PREFERENCES=true` with standalone Flutter Web. Open **Profile sections → Notification preferences** in a signed-in browser. Existing email, webhook and ntfy channels share nine subscriptions across profiles. Missing event keys inherit the legacy defaults. The “only new” filter skips scheduled agent runs without new postings or portal failures. Turning off a subscription leaves previously queued messages intact.
 
-Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. The legacy delivery worker can then deliver messages, including queued messages. Verify the destination in legacy settings before resuming. The preferences endpoint never sends a test, schedules delivery, or returns destination settings or secrets. Scheduled delivery still requires the legacy implementation.
+Confirm one change at a time. Resuming a paused channel resets consecutive failures to zero. An enabled delivery worker can then send queued messages. Verify the destination in legacy settings before resuming. The preferences endpoint never sends a test, schedules delivery, or returns destination settings or secrets.
 
 ### Notification channels
 
@@ -485,7 +485,23 @@ Match the channel type, hostname and explicit port exactly. Omit paths, trailing
 
 In **Notification channels**, verify the saved destination in legacy settings, choose **Send a test**, then **Send once**. This sends the channel name, even on paused channels. The sample omits the settings link. A transport acceptance does not establish inbox delivery. Confirmed outcomes appear in the separate delivery log without provider details. Tests leave pause state, subscriptions and failure counters unchanged.
 
-Vitae commits a session-bound receipt before dispatch. The transport has a 15-second deadline. If the response is lost, use only the original retry in the same open screen. An interrupted or ambiguous test returns `UNKNOWN` on replay; check the receiver before starting another test. It leaves no retryable delivery row. Channel edits and key rotation can be blocked for a minute after interruption. Disabling the switch and restarting stops new tests. It cannot recall messages. Normal event generation, scheduled sends and retries still require the legacy worker.
+Vitae commits a session-bound receipt before dispatch. The transport has a 15-second deadline. If the response is lost, use only the original retry in the same open screen. An interrupted or ambiguous test returns `UNKNOWN` on replay; check the receiver before starting another test. It leaves no retryable delivery row. Channel edits and key rotation can be blocked for a minute after interruption. Disabling the switch and restarting stops new tests. It cannot recall messages.
+
+### Notification history cleanup
+
+`DOSSIER_GO_NOTIFICATION_RETENTION=true` independently enables cleanup in standalone mode. Back up history before enabling it. Every minute Go keeps the newest 200 rows across all channels and deletes up to 100 older completed rows, preserving pending, sending and unconfirmed attempts. Disabling the switch and restarting stops future cleanup. Only a backup can recover deleted history. Legacy cleanup can remove unconfirmed rows, so reconcile them before rollback.
+
+### Delivering queued notifications
+
+`DOSSIER_GO_NOTIFICATION_DELIVERY=true` enables a standalone worker for **existing** `NotificationDelivery` rows. It uses the same type-specific `DOSSIER_GO_NOTIFICATION_TARGETS` list and verified TLS requirements as sample delivery. It is independent of Web, channel management and test sends. Event creation and reminder scheduling remain legacy. Enabling this switch **can immediately send previously queued private data** such as employer names, contacts, links and search results.
+
+1. Stop the legacy scheduler and all legacy delivery jobs. Never run them alongside the Go worker. Back up the database, review the backlog and verify the exact saved destinations, including recipients, paths and topics. A service allowlist approves the entire origin. Resolve old `SENDING` rows manually with the receiver before switching workers.
+2. Start one instance with the switch and approved targets. The worker acquires the `notification` lease after startup validation and checks ownership when reserving and recording results. It polls every five seconds while idle and sends one message at a time. PostgreSQL briefly excludes other channel and delivery writers before reservation. No database lock spans the network request.
+3. Review **Delivery log** and the pending backlog. Only due, unsent `PENDING` rows for known events on unpaused channels qualify. Unknown event names, unapproved destinations and unreadable credentials stay pending. The worker rechecks subscriptions and the agent’s “Only when there’s something new” filter. Filtered messages, malformed known messages and exhausted attempts are marked failed without contacting the destination. Review legacy rows before switching: Go requires the exact event fields, UTC millisecond timestamps, HTTPS or null links, at most 1 MiB per stored envelope and 10,000 items per array. The worker does not purge history. Check queue age and storage usage during a pilot.
+
+Confirmed acceptance resets consecutive failures. Definite failures retry after 1, 5 and 30 minutes. The fourth failure ends that message and counts once toward pausing the channel at ten consecutive failures. An interrupted or ambiguous attempt stays terminal with the fixed reason “Delivery outcome unknown. Check the receiver before sending again.” Go displays `UNKNOWN` (also briefly during dispatch). The database uses `FAILED` so the legacy restart timer cannot retry it. Check the receiver before considering any replacement. Edits can be blocked for up to one minute.
+
+For rollback, disable delivery, stop Go and verify the lease has been released or expired. Reconcile unconfirmed attempts, pending destinations and legacy jobs before starting the previous scheduler. Its destination policy and recovery rules differ. Do not restore a pre-send backup into a running scheduler; reconcile already accepted messages first.
 
 ### Delivery log and webhook signing keys
 
@@ -493,7 +509,7 @@ Vitae commits a session-bound receipt before dispatch. The transport has a 15-se
 
 `DOSSIER_GO_WEBHOOK_KEYS=true` additionally requires `DOSSIER_GO_NOTIFICATION_PREFERENCES=true`. Enable only for trusted browser users. In **Notification preferences**, confirm a key request for one webhook, then copy it explicitly. Clipboard history or sync may retain copies. Keep response bodies out of proxy logs and monitoring. The key uses the existing `DOSSIER_SECRET` notification envelope. A changed master secret or damaged value can prevent copying. Check the master secret and backups before replacing an unreadable key.
 
-Rotation invalidates the previous key immediately. Coordinate with the receiver and stop legacy delivery before rotation. Retry uncertain rotations with the same browser session, key and body. A successful rotation returns no secret. Reload, copy the current key separately, update the receiver and only then restart delivery. Queued messages can use the new key. On conflict review fresh preferences. Disabling the switch and restarting hides both operations. It cannot undo a rotation. Keep the receiver synchronized if restoring a backup.
+Rotation invalidates the previous key immediately. Coordinate with the receiver and stop delivery before rotation. Retry uncertain rotations with the same browser session, key and body. A successful rotation returns no secret. Reload, copy the current key separately, update the receiver and only then restart delivery. Queued messages can use the new key. On conflict review fresh preferences. Disabling the switch and restarting hides both operations. It cannot undo a rotation. Keep the receiver synchronized if restoring a backup.
 
 ## Writing guidance
 

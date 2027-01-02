@@ -62,12 +62,12 @@ type Target struct {
 // time, and any RFC 3339 value is normalised to UTC with milliseconds.
 // Preserve the legacy webhook and delivery log field names and order.
 type Message struct {
-	Event string          `json:"event"`
-	Title string          `json:"title"`
-	Text  string          `json:"text"`
-	Link  *string         `json:"link"`
-	At    string          `json:"at"`
-	Data  map[string]bool `json:"data"`
+	Event string  `json:"event"`
+	Title string  `json:"title"`
+	Text  string  `json:"text"`
+	Link  *string `json:"link"`
+	At    string  `json:"at"`
+	Data  any     `json:"data"`
 }
 
 // Sender uses verified system roots by default. Only RootCAs is read from

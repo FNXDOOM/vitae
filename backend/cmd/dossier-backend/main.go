@@ -110,6 +110,9 @@ func run() (err error) {
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var options []api.Option
+	if configuration.NotificationDelivery {
+		options = append(options, api.WithNotificationDelivery(signalContext))
+	}
 	if configuration.PDFChromium != "" {
 		renderer, renderErr := pdf.NewChromium(configuration.PDFChromium, 25*time.Second)
 		if renderErr != nil {
@@ -236,6 +239,19 @@ func run() (err error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	if configuration.NotificationDelivery {
+		defer func() {
+			shutdown, cancel := context.WithTimeout(context.Background(), 22*time.Second)
+			defer cancel()
+			if stopErr := application.StopNotificationDelivery(shutdown); stopErr != nil {
+				err = errors.Join(err, fmt.Errorf("stop notification delivery: %w", stopErr))
+			}
+		}()
+	}
+	if configuration.NotificationRetention {
+		stop := startRetention(signalContext, database.SweepNotificationHistory, "", logger, time.Minute)
+		defer stop()
 	}
 	if configuration.Retention {
 		stopRetention := startRetention(signalContext, database.SweepRetention, configuration.RetentionDataDir, logger, 15*time.Minute)

@@ -294,7 +294,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('All channels require legacy delivery.'),
+        find.textContaining('Resuming delivery can send queued messages.'),
         findsOneWidget,
       );
       expect(find.text('Work email'), findsOneWidget);

@@ -23,7 +23,7 @@ func (s *Store) leaseClock() string {
 // AcquireWorkerLease must precede recovery. Use database time so process clock
 // skew cannot fence a healthy owner. The returned release runs after draining.
 func (s *Store) AcquireWorkerLease(parent context.Context, queue string) (context.Context, func(), error) {
-	if queue != "ai" && queue != "portal" {
+	if queue != "ai" && queue != "portal" && queue != "notification" {
 		return nil, nil, ErrValidation
 	}
 	owner, err := randomid.New("worker_")

@@ -163,6 +163,7 @@ type Server struct {
 	portalWorker      *jobs.PortalWorker
 	dispatchReady     chan struct{}
 	startupStops      []func(context.Context) error
+	stopNotifications func(context.Context) error
 	handler           http.Handler
 }
 
@@ -220,6 +221,32 @@ func WithUnitWorker(lifetime context.Context, worker *jobs.UnitWorker) Option {
 		}
 		return nil
 	}
+}
+
+func WithNotificationDelivery(lifetime context.Context) Option {
+	return func(server *Server) error {
+		if !server.config.Standalone || !server.config.NotificationDelivery {
+			return nil
+		}
+		db, ok := server.store.(*store.Store)
+		if !ok {
+			return fmt.Errorf("notification delivery requires the standalone database")
+		}
+		stop, err := jobs.StartNotificationDelivery(lifetime, db, server.config.Secret, server.config.NotificationTargets, server.sendNotification, server.logger, server.dispatchReady)
+		if err != nil {
+			return fmt.Errorf("start notification delivery: %w", err)
+		}
+		server.stopNotifications = stop
+		server.startupStops = append(server.startupStops, stop)
+		return nil
+	}
+}
+
+func (s *Server) StopNotificationDelivery(ctx context.Context) error {
+	if s.stopNotifications == nil {
+		return nil
+	}
+	return s.stopNotifications(ctx)
 }
 
 // WithPortalWorker enables only the configured native portal operations.

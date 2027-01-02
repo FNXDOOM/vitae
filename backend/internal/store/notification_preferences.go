@@ -121,6 +121,9 @@ func (s *Store) NotificationPreferences(ctx context.Context, session, key string
 		if c.Revision != edit.Revision {
 			return ErrConflict
 		}
+		if err := s.checkNotificationDispatch(ctx, tx, c.ID); err != nil {
+			return err
+		}
 		stamp := timestampArg(s.dialect, now)
 		switch edit.Action {
 		case "event":

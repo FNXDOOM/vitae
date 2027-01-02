@@ -40,7 +40,7 @@ func startRetention(parent context.Context, sweep retentionSweep, dir string, lo
 					removed, fileErr := removeExpiredDownloads(pass, dir, now)
 					log.Info("retention completed", "jobs", counts.Jobs, "receipts", counts.Receipts,
 						"sessions", counts.Sessions, "pastes", counts.Pastes, "downloads", removed,
-						"download_error", fileErr != nil, "duration_ms", time.Since(now).Milliseconds())
+						"deliveries", counts.Deliveries, "download_error", fileErr != nil, "duration_ms", time.Since(now).Milliseconds())
 				}
 				stop()
 			}

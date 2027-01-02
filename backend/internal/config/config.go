@@ -81,6 +81,8 @@ type Config struct {
 	NotificationPreferences       bool
 	NotificationChannels          bool
 	NotificationTests             bool
+	NotificationDelivery          bool
+	NotificationRetention         bool
 	NotificationTargets           map[string]bool
 	NotificationLog               bool
 	WebhookKeys                   bool
@@ -333,6 +335,8 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_NOTIFICATION_PREFERENCES": &configuration.NotificationPreferences,
 		"DOSSIER_GO_NOTIFICATION_CHANNELS":    &configuration.NotificationChannels,
 		"DOSSIER_GO_NOTIFICATION_TESTS":       &configuration.NotificationTests,
+		"DOSSIER_GO_NOTIFICATION_DELIVERY":    &configuration.NotificationDelivery,
+		"DOSSIER_GO_NOTIFICATION_RETENTION":   &configuration.NotificationRetention,
 		"DOSSIER_GO_NOTIFICATION_LOG":         &configuration.NotificationLog,
 		"DOSSIER_GO_WEBHOOK_KEYS":             &configuration.WebhookKeys,
 	} {
@@ -355,10 +359,16 @@ func Parse(getenv func(string) string) (Config, error) {
 	if !configuration.Standalone && (configuration.FlutterDir != "" || configuration.SourceArchive != "") {
 		problems = append(problems, "serving Flutter or the source archive requires DOSSIER_GO_STANDALONE")
 	}
-	if configuration.NotificationTests {
-		if !configuration.NotificationChannels {
-			problems = append(problems, "DOSSIER_GO_NOTIFICATION_TESTS requires DOSSIER_GO_NOTIFICATION_CHANNELS")
-		}
+	if configuration.NotificationTests && !configuration.NotificationChannels {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_TESTS requires DOSSIER_GO_NOTIFICATION_CHANNELS")
+	}
+	if configuration.NotificationDelivery && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_DELIVERY requires standalone mode")
+	}
+	if configuration.NotificationRetention && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_RETENTION requires standalone mode")
+	}
+	if configuration.NotificationTests || configuration.NotificationDelivery {
 		configuration.NotificationTargets = map[string]bool{}
 		for _, entry := range strings.Split(getenv("DOSSIER_GO_NOTIFICATION_TARGETS"), ",") {
 			kind, address, _ := strings.Cut(strings.TrimSpace(entry), "=")

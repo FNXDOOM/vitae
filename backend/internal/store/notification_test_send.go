@@ -21,16 +21,17 @@ import (
 
 type SendNotification func(context.Context, notification.Target, notification.Message) string
 
-// The reservation survives request cancellation. A crash must never leave a
-// SENDING delivery that the legacy recovery timer could turn into a new send.
-// Release the edit guard after one minute, retaining the receipt indefinitely.
-func (s *Store) checkNotificationTest(ctx context.Context, tx *sql.Tx, id string) error {
+// Guard channel edits through external I/O without holding a database lock.
+// Allow edits again one minute after a crash; never reopen the attempt.
+func (s *Store) checkNotificationDispatch(ctx context.Context, tx *sql.Tx, id string) error {
 	fresh := `julianday("createdAt") >= julianday('now','-1 minute')`
 	if s.dialect == DialectPostgres {
 		fresh = `"createdAt" >= (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 minute'`
 	}
 	var busy bool
-	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRequest" WHERE "resourceId"=? AND operation LIKE 'notification-test:%' AND `+fresh+`)`), "testing:"+id).Scan(&busy); err != nil {
+	active := strings.ReplaceAll(fresh, `"createdAt"`, `"updatedAt"`)
+	if err := tx.QueryRowContext(ctx, s.rebind(`SELECT EXISTS(SELECT 1 FROM "MobileRequest" WHERE "resourceId"=? AND operation LIKE 'notification-test:%' AND `+fresh+`)
+		OR EXISTS(SELECT 1 FROM "NotificationDelivery" WHERE "channelId"=? AND status='FAILED' AND error=? AND `+active+`)`), "testing:"+id, id, deliveryUnknown).Scan(&busy); err != nil {
 		return err
 	}
 	if busy {
@@ -39,7 +40,7 @@ func (s *Store) checkNotificationTest(ctx context.Context, tx *sql.Tx, id string
 	return nil
 }
 
-func testTarget(kind, raw string, encrypted sql.NullString, master string, allow map[string]bool) (notification.Target, error) {
+func notificationTarget(kind, raw string, encrypted sql.NullString, master string, allow map[string]bool) (notification.Target, error) {
 	var t notification.Target
 	if len(raw) > 32<<10 || !utf8.ValidString(raw) {
 		return t, ErrConflict
@@ -99,16 +100,9 @@ func (s *Store) NotificationTest(ctx context.Context, session, key, master strin
 	var message notification.Message
 	var replay bool
 	status := "UNKNOWN"
-	var lock transactionLocks
-	if s.dialect == DialectPostgres {
-		lock = func(ctx context.Context, tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `LOCK TABLE "NotificationChannel","NotificationDelivery" IN SHARE ROW EXCLUSIVE MODE NOWAIT`)
-			return emailLockError(err)
-		}
-	}
 	// This transaction may restart. The transport is called only after a
 	// confirmed commit and never from a transaction callback.
-	err = s.applicationTransactionWithLocks(ctx, lock, func(tx *sql.Tx) error {
+	err = s.applicationTransactionWithLocks(ctx, s.notificationLocks, func(tx *sql.Tx) error {
 		replay = false
 		status = "UNKNOWN"
 		if err := s.requireActiveToken(ctx, tx, session, now, true); err != nil {
@@ -129,7 +123,7 @@ func (s *Store) NotificationTest(ctx context.Context, session, key, master strin
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if err := s.checkNotificationTest(ctx, tx, review.ID); err != nil {
+		if err := s.checkNotificationDispatch(ctx, tx, review.ID); err != nil {
 			return err
 		}
 		k, err := auth.DeriveKey(master, "notification-channel-review")
@@ -149,7 +143,7 @@ func (s *Store) NotificationTest(ctx context.Context, session, key, master strin
 			if err := tx.QueryRowContext(ctx, s.rebind(`SELECT config,"secretEnc" FROM "NotificationChannel" WHERE id=?`), c.ID).Scan(&raw, &encrypted); err != nil {
 				return err
 			}
-			target, err = testTarget(c.Type, raw, encrypted, master, allow)
+			target, err = notificationTarget(c.Type, raw, encrypted, master, allow)
 			if err != nil {
 				return err
 			}

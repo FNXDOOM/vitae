@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ func TestNotificationTestSend(t *testing.T) {
 	outcome := "SENT"
 	e.server.sendNotification = func(ctx context.Context, target notification.Target, msg notification.Message) string {
 		calls++
-		if target.Secret != "synthetic-token" || target.Topic != "synthetic-topic" || target.Kind != "NTFY" || msg.Event != "test" || !msg.Data["test"] || msg.Link != nil || !strings.Contains(msg.Text, "Fixture") {
+		if target.Secret != "synthetic-token" || target.Topic != "synthetic-topic" || target.Kind != "NTFY" || msg.Event != "test" || !reflect.DeepEqual(msg.Data, map[string]bool{"test": true}) || msg.Link != nil || !strings.Contains(msg.Text, "Fixture") {
 			t.Fatal("unexpected dispatch")
 		}
 		if calls == 1 {

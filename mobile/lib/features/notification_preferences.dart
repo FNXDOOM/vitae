@@ -1053,7 +1053,7 @@ class _NotificationPreferencesScreenState
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'All channels require legacy delivery. Verify destinations in legacy settings before enabling alerts or resuming delivery.',
+                          'Resuming delivery can send queued messages. Verify destinations in legacy settings before enabling alerts or resuming delivery.',
                           style: theme.textTheme.bodySmall,
                         ),
                       ),

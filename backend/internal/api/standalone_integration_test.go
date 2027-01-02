@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -121,13 +122,20 @@ func TestStandalonePartialWorkerStartup(t *testing.T) {
 	cfg := e.server.config
 	cfg.Positions, cfg.PositionScore, cfg.GoScoreWorker = true, true, true
 	cfg.PositionSearch, cfg.GoPortalWorker = true, true
-	_, err = New(db, e.auth, cfg, nil, WithUnitWorker(t.Context(), worker), WithPortalWorker(t.Context(), portal))
+	cfg.NotificationDelivery = true
+	cfg.NotificationTargets = map[string]bool{"NTFY=https://127.0.0.1:1": true}
+	_, err = New(db, e.auth, cfg, nil, WithNotificationDelivery(t.Context()), WithUnitWorker(t.Context(), worker), WithPortalWorker(t.Context(), portal))
 	if err == nil || !strings.Contains(err.Error(), "portal worker lease") {
 		t.Fatalf("expected portal lease conflict: %v", err)
 	}
 	if worker.Running() || portal.Running() {
 		t.Fatal("worker still active after failed API startup")
 	}
+	_, releaseNotifications, err := db.AcquireWorkerLease(t.Context(), "notification")
+	if err != nil {
+		t.Fatal("notification lease not released", err)
+	}
+	releaseNotifications()
 	_, unlock, err := db.AcquireWorkerLease(t.Context(), "ai")
 	if err != nil {
 		t.Fatal("AI lease not released", err)
@@ -419,7 +427,7 @@ func TestStandaloneFlutterHTTPS(t *testing.T) {
 		testCalls.Add(1)
 		var msg notification.Message
 		if r.Method != "POST" || r.URL.Path != "/events" || r.Header.Get("X-Dossier-Signature") == "" || r.Header.Get("Authorization") != "" ||
-			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&msg) != nil || msg.Event != "test" || !msg.Data["test"] || !strings.Contains(msg.Text, "Renamed channel") {
+			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&msg) != nil || msg.Event != "test" || !reflect.DeepEqual(msg.Data, map[string]any{"test": true}) || !strings.Contains(msg.Text, "Renamed channel") {
 			t.Error("unexpected webhook sample")
 			w.WriteHeader(400)
 			return

@@ -7,6 +7,7 @@ const _statuses = {
   'SENDING': 'Sending',
   'SENT': 'Sent',
   'FAILED': 'Failed',
+  'UNKNOWN': 'Unconfirmed — check the receiver before resending',
 };
 
 class _Delivery {
