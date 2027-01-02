@@ -487,13 +487,25 @@ In **Notification channels**, verify the saved destination in legacy settings, c
 
 Vitae commits a session-bound receipt before dispatch. The transport has a 15-second deadline. If the response is lost, use only the original retry in the same open screen. An interrupted or ambiguous test returns `UNKNOWN` on replay; check the receiver before starting another test. It leaves no retryable delivery row. Channel edits and key rotation can be blocked for a minute after interruption. Disabling the switch and restarting stops new tests. It cannot recall messages.
 
+### Daily interview and follow-up reminders
+
+`DOSSIER_GO_NOTIFICATION_REMINDERS=true` enables daily queue creation in standalone mode. Stop the legacy daily timer first. Check the saved `browserTimeZone`, the `quietDays` threshold and all subscriptions before enabling it. This covers **all profiles**. Both reminder subscriptions default off. The separate delivery worker can send pending rows immediately to approved services. With delivery off, messages accumulate and can be sent later, including by a restored legacy scheduler.
+
+The first check runs one minute after startup, then every ten minutes. At or after 18:00 in the saved IANA zone (server local time if absent), Go queues one reminder per interview tomorrow and one follow-up digest, longest silence first, per subscribed unpaused channel. It excludes archived and pending-review applications. Sent and Screening applications qualify after the configured number of full 24-hour periods (default seven), counting from the last status event, otherwise sent date, otherwise last edit. More recent manual contact or undismissed mail restarts the count. No application, contact record, calendar or mail is changed.
+
+Messages include application IDs, roles, employers and interview times or days quiet. They omit legacy application links because Flutter does not route those URLs. The timer never checks for new software versions. It shares `notificationsDay` with the legacy daily timer, so switching back that evening also skips its version check until the next day. Do not clear the marker to force a rerun.
+
+The marker commits with all pending rows, even on days without reminders. A later or equal marker suppresses repeats. A failed transaction retries on the next check that evening. Missed days are skipped. Invalid saved zones or dates, malformed channels, or exceeding limits abort the pass. Limits: 500 unpaused channels, 10,000 candidate applications, 8 MiB of selected labels and IDs, 1,000 deliveries, 8 MiB of serialized messages and 1 MiB per envelope. PostgreSQL briefly locks settings, channels and deliveries against concurrent writers. Review warnings and the delivery log during the pilot.
+
+For rollback disable the switch, stop Go, reconcile queued and unconfirmed rows, and keep `notificationsDay` intact before restarting legacy scheduling. Disabling reminders leaves queued rows in place.
+
 ### Notification history cleanup
 
 `DOSSIER_GO_NOTIFICATION_RETENTION=true` independently enables cleanup in standalone mode. Back up history before enabling it. Every minute Go keeps the newest 200 rows across all channels and deletes up to 100 older completed rows, preserving pending, sending and unconfirmed attempts. Disabling the switch and restarting stops future cleanup. Only a backup can recover deleted history. Legacy cleanup can remove unconfirmed rows, so reconcile them before rollback.
 
 ### Delivering queued notifications
 
-`DOSSIER_GO_NOTIFICATION_DELIVERY=true` enables a standalone worker for **existing** `NotificationDelivery` rows. It uses the same type-specific `DOSSIER_GO_NOTIFICATION_TARGETS` list and verified TLS requirements as sample delivery. It is independent of Web, channel management and test sends. Event creation and reminder scheduling remain legacy. Enabling this switch **can immediately send previously queued private data** such as employer names, contacts, links and search results.
+`DOSSIER_GO_NOTIFICATION_DELIVERY=true` enables a standalone worker for **existing** `NotificationDelivery` rows. It uses the same type-specific `DOSSIER_GO_NOTIFICATION_TARGETS` list and verified TLS requirements as sample delivery. It is independent of Web, channel management, reminders and test sends. Other event producers remain legacy. Enabling this switch **can immediately send previously queued private data** such as employer names, contacts, links and search results.
 
 1. Stop the legacy scheduler and all legacy delivery jobs. Never run them alongside the Go worker. Back up the database, review the backlog and verify the exact saved destinations, including recipients, paths and topics. A service allowlist approves the entire origin. Resolve old `SENDING` rows manually with the receiver before switching workers.
 2. Start one instance with the switch and approved targets. The worker acquires the `notification` lease after startup validation and checks ownership when reserving and recording results. It polls every five seconds while idle and sends one message at a time. PostgreSQL briefly excludes other channel and delivery writers before reservation. No database lock spans the network request.

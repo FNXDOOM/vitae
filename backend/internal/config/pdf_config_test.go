@@ -9,9 +9,19 @@ import (
 func TestNotificationDeliveryConfiguration(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "file:/test.db", "DOSSIER_SECRET": "test", "DOSSIER_PASSWORD": "test", "DOSSIER_GO_TRUST_PROXY": "true", "DOSSIER_GO_STANDALONE": "true"}
 	parse := func() (config.Config, error) { return config.Parse(func(k string) string { return env[k] }) }
-	if cfg, err := parse(); err != nil || cfg.NotificationDelivery || cfg.NotificationRetention {
+	if cfg, err := parse(); err != nil || cfg.NotificationDelivery || cfg.NotificationRetention || cfg.NotificationReminders {
 		t.Fatal("default", err)
 	}
+	env["DOSSIER_GO_NOTIFICATION_REMINDERS"] = "true"
+	if cfg, err := parse(); err != nil || !cfg.NotificationReminders || cfg.NotificationDelivery || cfg.NotificationRetention {
+		t.Fatal("independent reminders", err)
+	}
+	delete(env, "DOSSIER_GO_STANDALONE")
+	if _, err := parse(); err == nil {
+		t.Fatal("bridge reminders")
+	}
+	env["DOSSIER_GO_STANDALONE"] = "true"
+	delete(env, "DOSSIER_GO_NOTIFICATION_REMINDERS")
 	env["DOSSIER_GO_NOTIFICATION_RETENTION"] = "true"
 	if cfg, err := parse(); err != nil || !cfg.NotificationRetention || cfg.NotificationDelivery || cfg.Retention {
 		t.Fatal("independent retention", err)

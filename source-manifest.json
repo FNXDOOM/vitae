@@ -133,7 +133,7 @@
   ],
   "backend/cmd/dossier-backend/main.go": [
     "100644",
-    "fed094c08151101b4bc0bdc0555400903c784806269e1349cf534615b2c64e11"
+    "c2faaa0cbf59544c59b7642f2151f5d8a91cd3b413e989f7bbafb5b3d8d49cb5"
   ],
   "backend/cmd/dossier-backend/main_test.go": [
     "100644",
@@ -142,6 +142,14 @@
   "backend/cmd/dossier-backend/password.go": [
     "100644",
     "75ff44e62b3db754e9ce88c58695576fd0a86e99e24f76d7ba2af872316ff713"
+  ],
+  "backend/cmd/dossier-backend/reminders.go": [
+    "100644",
+    "a8ed43999d364edb731c95261a38c84ff863487f5a2dcbf732c7818e11a0ba15"
+  ],
+  "backend/cmd/dossier-backend/reminders_test.go": [
+    "100644",
+    "31a5817f0ca42099be7759e1fd3b3081a1c88301810dcebc11a533de525d449d"
   ],
   "backend/cmd/dossier-backend/retention.go": [
     "100644",
@@ -1057,7 +1065,7 @@
   ],
   "backend/internal/config/config.go": [
     "100644",
-    "c5bb14ffe09e756e45d0505cd6787fab6ffb3ef1a848f8c0a8b87198c1c5a656"
+    "ffd4827b2b77d454e5a64dda1125325315240fa38cfe81fe4dae76d5edbfce8c"
   ],
   "backend/internal/config/config_test.go": [
     "100644",
@@ -1073,7 +1081,7 @@
   ],
   "backend/internal/config/pdf_config_test.go": [
     "100644",
-    "6ecc362d0809eff8de2e76d8f07b7bd923153b7320eb29f363e505cafe34bd5c"
+    "78b72a8c9ce772a74639e1740c19ba3b2b5423319b416bd5dfa4bef230cacf18"
   ],
   "backend/internal/config/portal_flag_test.go": [
     "100644",
@@ -1109,7 +1117,7 @@
   ],
   "backend/internal/domain/dashboard.go": [
     "100644",
-    "ba919dfea8f0ec8735eedd578c40e06da469edfd54d1e3f721e47fdad04ebc60"
+    "f28caa6e11b3321a2f137f65c7e22fea2379dd6f2463d822d9ec12e9cebe96de"
   ],
   "backend/internal/domain/dashboard_test.go": [
     "100644",
@@ -2379,6 +2387,14 @@
     "100644",
     "477f834928a7033528d16942450dd5c56b915c0314e12e9e5f15b24cd5d6ac1c"
   ],
+  "backend/internal/store/notification_reminders.go": [
+    "100644",
+    "cd02738fe938a7827218d2c7c8c382cb1be90b177547c811cb7e279724e18f99"
+  ],
+  "backend/internal/store/notification_reminders_integration_test.go": [
+    "100644",
+    "750bb8f33cd29cdcbb476c59106b734329735705aab21009f83b7d411063d224"
+  ],
   "backend/internal/store/notification_test_send.go": [
     "100644",
     "1bf9c2d2ab673efa44c0a827be83241e4db50be2f678e14c1d80f1b8cb789cb0"
@@ -2925,7 +2941,7 @@
   ],
   "docs/MIGRATION_INVENTORY.md": [
     "100644",
-    "852328baae2f91535d062ec6f3c23fd07de85a8233463c3cb779aa251fb2bb71"
+    "737a7e45d965caf0a55f886ad1292d0632be8f3022f0aa647ce2dc61077a77a3"
   ],
   "docs/MIGRATION_PARITY.md": [
     "100644",
@@ -2953,7 +2969,7 @@
   ],
   "docs/STANDALONE.md": [
     "100644",
-    "c22879378c6d1d3fb03122f7cfa39894d5e4954d91c9c0e18efb549d471a8adb"
+    "bf8842346a3f1f784ced9e4b1005e0a61018c578b48a6a2820a663e6bbc21fbd"
   ],
   "docs/WORKSPACE.md": [
     "100644",
@@ -4897,7 +4913,7 @@
   ],
   "scripts/migration-inventory.mjs": [
     "100644",
-    "adeaf446544d0a43bc991040769c2672ccad8fae7eca64056801ebd207530e80"
+    "eb61d314177005dafcbbd4a450f72074abe65757b513ff8dba986ee8feb43541"
   ],
   "scripts/mobile-icons.mjs": [
     "100644",

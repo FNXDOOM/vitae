@@ -51,6 +51,23 @@ type DashboardRow struct {
 	Created, Updated, Sent, Event, Contact, Mail, Deadline, Interview, DecideBy time.Time
 }
 
+// QuietSince is shared by dashboard priorities and daily follow-up reminders.
+func (row DashboardRow) QuietSince() time.Time {
+	since := row.Event
+	if since.IsZero() {
+		since = row.Sent
+	}
+	if since.IsZero() {
+		since = row.Updated
+	}
+	for _, contact := range []time.Time{row.Contact, row.Mail} {
+		if contact.After(since) {
+			since = contact
+		}
+	}
+	return since
+}
+
 // Add counts reached stages even after rejection or archival. Only visible
 // applications contribute actions. Calendar dates are never converted to instants.
 func (d *Dashboard) Add(row DashboardRow, now time.Time, quietDays int) {
@@ -82,19 +99,7 @@ func (d *Dashboard) Add(row DashboardRow, now time.Time, quietDays int) {
 			}
 		}
 	case "SENT", "SCREENING":
-		since := row.Event
-		if since.IsZero() {
-			since = row.Sent
-		}
-		if since.IsZero() {
-			since = row.Updated
-		}
-		for _, contact := range []time.Time{row.Contact, row.Mail} {
-			if contact.After(since) {
-				since = contact
-			}
-		}
-		p.Action, p.due = "FOLLOW_UP", since.Add(time.Duration(quietDays)*24*time.Hour)
+		p.Action, p.due = "FOLLOW_UP", row.QuietSince().Add(time.Duration(quietDays)*24*time.Hour)
 		if p.due.After(now) {
 			return
 		}

@@ -249,6 +249,10 @@ func run() (err error) {
 			}
 		}()
 	}
+	if configuration.NotificationReminders {
+		stop := startReminders(signalContext, database.QueueDailyReminders, logger, time.Minute, 10*time.Minute)
+		defer stop()
+	}
 	if configuration.NotificationRetention {
 		stop := startRetention(signalContext, database.SweepNotificationHistory, "", logger, time.Minute)
 		defer stop()

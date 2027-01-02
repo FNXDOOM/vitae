@@ -83,6 +83,7 @@ type Config struct {
 	NotificationTests             bool
 	NotificationDelivery          bool
 	NotificationRetention         bool
+	NotificationReminders         bool
 	NotificationTargets           map[string]bool
 	NotificationLog               bool
 	WebhookKeys                   bool
@@ -337,6 +338,7 @@ func Parse(getenv func(string) string) (Config, error) {
 		"DOSSIER_GO_NOTIFICATION_TESTS":       &configuration.NotificationTests,
 		"DOSSIER_GO_NOTIFICATION_DELIVERY":    &configuration.NotificationDelivery,
 		"DOSSIER_GO_NOTIFICATION_RETENTION":   &configuration.NotificationRetention,
+		"DOSSIER_GO_NOTIFICATION_REMINDERS":   &configuration.NotificationReminders,
 		"DOSSIER_GO_NOTIFICATION_LOG":         &configuration.NotificationLog,
 		"DOSSIER_GO_WEBHOOK_KEYS":             &configuration.WebhookKeys,
 	} {
@@ -367,6 +369,9 @@ func Parse(getenv func(string) string) (Config, error) {
 	}
 	if configuration.NotificationRetention && !configuration.Standalone {
 		problems = append(problems, "DOSSIER_GO_NOTIFICATION_RETENTION requires standalone mode")
+	}
+	if configuration.NotificationReminders && !configuration.Standalone {
+		problems = append(problems, "DOSSIER_GO_NOTIFICATION_REMINDERS requires standalone mode")
 	}
 	if configuration.NotificationTests || configuration.NotificationDelivery {
 		configuration.NotificationTargets = map[string]bool{}
